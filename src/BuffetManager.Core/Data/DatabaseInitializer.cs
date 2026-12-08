@@ -220,6 +220,6 @@ public static class DatabaseInitializer
             );
         """);
 
-        return existingCols.Contains("IsOnboardingCompleted") && await TableExistsAsync(conn, "PendingScanJobs");
+        return existingCols.Contains("HighWasteItemThresholdPercent") && await TableExistsAsync(conn, "PendingScanJobs");
     }
 }

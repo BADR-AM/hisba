@@ -9,6 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.App.ViewModels;
 
+public partial class SelectableCycleVm : ObservableObject
+{
+    public TrainingCycle Cycle { get; init; } = new();
+    [ObservableProperty] private bool _isSelected;
+}
+
 public partial class ReportsViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
@@ -36,6 +42,11 @@ public partial class ReportsViewModel : ObservableObject
     // Tab 3: Gameya Statement
     [ObservableProperty] private GameyaStatementReport _gameyaStatement = new();
 
+    // Tab 4: Cycle-over-Cycle Comparison (#9)
+    [ObservableProperty] private ObservableCollection<SelectableCycleVm> _selectableCycles = new();
+    [ObservableProperty] private CycleComparisonReport _cycleComparison = new();
+    [ObservableProperty] private CycleComparisonReport? _previousCycleComparison;
+
     [ObservableProperty] private string _statusMessage = string.Empty;
 
     public List<int> AvailableYears { get; } = Enumerable.Range(DateTime.Today.Year - 2, 5).ToList();
@@ -50,7 +61,15 @@ public partial class ReportsViewModel : ObservableObject
         Cycles = new ObservableCollection<TrainingCycle>(allCycles);
         SelectedCycle ??= allCycles.FirstOrDefault(c => c.Id == active.Id) ?? allCycles.FirstOrDefault();
 
+        SelectableCycles = new ObservableCollection<SelectableCycleVm>(
+            allCycles.Select((c, idx) => new SelectableCycleVm
+            {
+                Cycle = c,
+                IsSelected = idx < 2
+            }));
+
         await GenerateAllReportsAsync();
+        await RunCycleComparisonAsync();
     }
 
     [RelayCommand]
@@ -67,6 +86,34 @@ public partial class ReportsViewModel : ObservableObject
             ProfitToDate,
             $"من {ProfitFromDate:yyyy-MM-dd} إلى {ProfitToDate:yyyy-MM-dd}");
         GameyaStatement = await acct.GetGameyaStatementAsync(SelectedCycle.Id);
+
+        var prev = await db.TrainingCycles
+            .Where(c => c.Id != SelectedCycle.Id && c.StartDate <= SelectedCycle.StartDate)
+            .OrderByDescending(c => c.StartDate)
+            .ThenByDescending(c => c.Id)
+            .FirstOrDefaultAsync();
+
+        PreviousCycleComparison = prev != null
+            ? await acct.CompareCyclesAsync(new[] { prev.Id, SelectedCycle.Id })
+            : null;
+    }
+
+    [RelayCommand]
+    public async Task RunCycleComparisonAsync()
+    {
+        var ids = SelectableCycles.Where(c => c.IsSelected).Select(c => c.Cycle.Id).ToList();
+        if (ids.Count == 0 && Cycles.Count >= 2)
+            ids = Cycles.Take(2).Select(c => c.Id).ToList();
+
+        if (ids.Count == 0)
+        {
+            CycleComparison = new CycleComparisonReport();
+            return;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        CycleComparison = await acct.CompareCyclesAsync(ids);
     }
 
     [RelayCommand]

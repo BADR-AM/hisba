@@ -17,6 +17,44 @@
                 <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource AccentGreenBrush}" FontSize="13.5" FontWeight="Bold" />
             </Border>
 
+            <!-- مسودات الجرد الواردة من الموبايل PWA (#10) -->
+            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.5"
+                    Visibility="{Binding HasPendingAuditDrafts, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="مسودات الجرد الفعلي الواردة من تطبيق الموبايل (PWA)" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,8" />
+                    <ItemsControl ItemsSource="{Binding PendingAuditDrafts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock FontWeight="Bold" FontSize="13">
+                                                <Run Text="الأرضية الفعلية المرصودة: " />
+                                                <Run Text="{Binding ActualFloor, StringFormat=N2}" FlowDirection="LeftToRight" />
+                                                <Run Text=" ج.م" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Notes}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <ui:Button Content="نقل لخانة الجرد" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
+                                                       Command="{Binding DataContext.ApplyAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                            <ui:Button Content="تجاهل" Appearance="Danger" Padding="10,4"
+                                                       Command="{Binding DataContext.DismissAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- الدورات والجرد الفعلي -->
             <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
@@ -135,9 +173,11 @@
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
@@ -145,10 +185,14 @@
                                 <ui:TextBox Text="{Binding WasteAlertThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
+                                <TextBlock Text="تنبيه شراء عالي الهالك (%)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                <ui:TextBox Text="{Binding HighWasteItemThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
                                 <TextBlock Text="سقف دين الجمعية (ج.م)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
                                 <ui:TextBox Text="{Binding GameyaDebtAlertLimit, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
                             </StackPanel>
-                            <StackPanel Grid.Column="4">
+                            <StackPanel Grid.Column="6">
                                 <TextBlock Text="حفظ صور الـ AI (يوم)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
                                 <ui:TextBox Text="{Binding CompletedScanImageRetentionDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
                             </StackPanel>

@@ -135,7 +135,11 @@ public static class ReportExportService
         }).GeneratePdf(outputPath);
     }
 
-    public static void ExportGeneralProfitPdf(GeneralProfitReport report, string buffetTitle, string outputPath)
+    public static void ExportGeneralProfitPdf(
+        GeneralProfitReport report,
+        string buffetTitle,
+        string outputPath,
+        CycleComparisonReport? comparison = null)
     {
         Document.Create(container =>
         {
@@ -290,6 +294,46 @@ public static class ReportExportService
                         vc.Item().Text($"أرضية أول المدة: {Fmt(report.PeriodStartFloor)} ج  |  أرضية آخر المدة: {Fmt(report.PeriodEndFloor)} ج  |  إجمالي مبيعات مخصومة: {Fmt(report.TotalDailySalesDeducted)} ج").FontSize(9);
                         vc.Item().Text($"صافي الكاش المحصل: {Fmt(report.TotalNetCashCollected)} ج  |  مدفوعات سداد الجمعية: {Fmt(report.TotalGameyaPaid)} ج  |  ربح معادلة التحقق: {Fmt(report.BalanceVerificationProfit)} ج").Bold().FontSize(9).FontColor("#0F766E");
                     });
+
+                    // Cycle-over-cycle comparison section (#9)
+                    if (comparison != null && comparison.Cycles.Count >= 2)
+                    {
+                        col.Item().PaddingTop(6).Text("رابعاً: مقارنة مع الدورة السابقة").Bold().FontSize(11).FontColor("#1E3A5F");
+                        col.Item().Table(t =>
+                        {
+                            t.ColumnsDefinition(c =>
+                            {
+                                c.RelativeColumn(1.5f);
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                            });
+
+                            static IContainer HdrC(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                            static IContainer CellC(IContainer c, bool alt = false) =>
+                                c.Background(alt ? "#F8FAFC" : "#FFFFFF").BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(5).AlignCenter();
+
+                            t.Header(h =>
+                            {
+                                foreach (var s in new[] { "الدورة", "الأيام", "المبيعات", "متوسط اليومي", "صافي الربح", "نسبة الهالك" })
+                                    h.Cell().Element(HdrC).Text(s).Bold().FontColor(Colors.White).FontSize(8.5f);
+                            });
+
+                            int ci = 0;
+                            foreach (var row in comparison.Cycles)
+                            {
+                                bool alt = ci++ % 2 == 1;
+                                t.Cell().Element(c => CellC(c, alt)).Text(row.CycleName).Bold();
+                                t.Cell().Element(c => CellC(c, alt)).Text(row.ActiveDaysCount.ToString());
+                                t.Cell().Element(c => CellC(c, alt)).Text(FmtDelta(row.TotalSales, row.SalesDeltaPercent));
+                                t.Cell().Element(c => CellC(c, alt)).Text(FmtDelta(row.DailyAverageSales, row.DailySalesDeltaPercent));
+                                t.Cell().Element(c => CellC(c, alt)).Text(FmtDelta(row.NetProfit, row.NetProfitDeltaPercent)).Bold().FontColor(row.NetProfit >= 0 ? "#059669" : "#DC2626");
+                                t.Cell().Element(c => CellC(c, alt)).Text($"{row.WasteRatioPercent:N2}%");
+                            }
+                        });
+                    }
                 });
 
                 page.Footer().AlignCenter().Text(t =>
@@ -513,7 +557,15 @@ public static class ReportExportService
         wb.SaveAs(outputPath);
     }
 
-    public static void ExportGeneralProfitExcel(GeneralProfitReport report, string outputPath)
+    private static string FmtDelta(decimal val, decimal? deltaPercent) =>
+        deltaPercent.HasValue
+            ? $"{Fmt(val)} ({deltaPercent.Value:+#,##0.0;-#,##0.0;0.0}%)"
+            : Fmt(val);
+
+    public static void ExportGeneralProfitExcel(
+        GeneralProfitReport report,
+        string outputPath,
+        CycleComparisonReport? comparison = null)
     {
         using var wb = new XLWorkbook();
         wb.RightToLeft = true;
@@ -554,6 +606,309 @@ public static class ReportExportService
             r++;
         }
         ws.Row(r - 1).Style.Font.Bold = true;
+
+        ws.Columns().AdjustToContents();
+
+        if (comparison != null && comparison.Cycles.Count >= 2)
+        {
+            AddComparisonSheet(wb, comparison, "مقارنة مع الدورة السابقة");
+        }
+
+        wb.SaveAs(outputPath);
+    }
+
+    public static void ExportCycleComparisonPdf(CycleComparisonReport report, string buffetTitle, string outputPath)
+    {
+        Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(22);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9).FontColor(Colors.Grey.Darken4));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Row(r =>
+                    {
+                        r.RelativeItem().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
+                        r.ConstantItem(200).AlignLeft().Text($"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}").FontSize(8).FontColor(Colors.Grey.Darken1);
+                    });
+                    col.Item().PaddingTop(4).Text($"تقرير مقارنة الدورات — المرجع: {report.ReferenceCycleName}").Bold().FontSize(12).FontColor("#2563EB");
+                    col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
+                });
+
+                page.Content().Column(col =>
+                {
+                    col.Spacing(10);
+
+                    col.Item().Text("أولاً: مقارنة الأداء المالي والمتوسطات اليومية بين الدورات").Bold().FontSize(11).FontColor("#1E3A5F");
+                    col.Item().Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(1.5f);
+                            c.ConstantColumn(52);
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                        });
+
+                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                        static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
+
+                        t.Header(h =>
+                        {
+                            foreach (var s in new[] { "الدورة", "الأيام", "المبيعات", "متوسط المبيعات/يوم", "صافي الربح", "تغير الربح %", "هامش الربح %", "نسبة الهالك %" })
+                                h.Cell().Element(Hdr).Text(s).Bold().FontColor(Colors.White).FontSize(8.5f);
+                        });
+
+                        int idx = 0;
+                        foreach (var c in report.Cycles)
+                        {
+                            var bg = idx++ % 2 == 0 ? "#FFFFFF" : "#F8FAFC";
+                            t.Cell().Element(x => Cell(x, bg)).Text(c.CycleName).Bold();
+                            t.Cell().Element(x => Cell(x, bg)).Text(c.ActiveDaysCount.ToString());
+                            t.Cell().Element(x => Cell(x, bg)).Text(Fmt(c.TotalSales));
+                            t.Cell().Element(x => Cell(x, bg)).Text(Fmt(c.DailyAverageSales));
+                            t.Cell().Element(x => Cell(x, bg)).Text(Fmt(c.NetProfit)).Bold().FontColor(c.NetProfit >= 0 ? "#059669" : "#DC2626");
+                            t.Cell().Element(x => Cell(x, bg)).Text(c.NetProfitDeltaPercent.HasValue ? $"{c.NetProfitDeltaPercent.Value:+#,##0.0;-#,##0.0;0.0}%" : "مرجع");
+                            t.Cell().Element(x => Cell(x, bg)).Text($"{c.ProfitMarginPercent:N2}%");
+                            t.Cell().Element(x => Cell(x, bg)).Text($"{c.WasteRatioPercent:N2}%");
+                        }
+                    });
+
+                    if (report.CategoryRows.Any())
+                    {
+                        col.Item().Text("ثانياً: مقارنة التصنيفات والمجموعات").Bold().FontSize(11).FontColor("#1E3A5F");
+                        col.Item().Table(t =>
+                        {
+                            t.ColumnsDefinition(c =>
+                            {
+                                c.RelativeColumn(1.4f);
+                                c.RelativeColumn(1.2f);
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                            });
+
+                            static IContainer Hdr2(IContainer c) => c.Background("#334155").Padding(5).AlignCenter();
+                            static IContainer Cell2(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
+
+                            t.Header(h =>
+                            {
+                                foreach (var s in new[] { "المجموعة / الفئة", "الدورة", "التكلفة", "المتربح", "صافي الربح", "التغير عن المرجع %" })
+                                    h.Cell().Element(Hdr2).Text(s).Bold().FontColor(Colors.White).FontSize(8.5f);
+                            });
+
+                            int idx2 = 0;
+                            foreach (var row in report.CategoryRows)
+                            {
+                                var bg = idx2++ % 2 == 0 ? "#FFFFFF" : "#F8FAFC";
+                                t.Cell().Element(x => Cell2(x, bg)).Text(row.CategoryName).Bold();
+                                t.Cell().Element(x => Cell2(x, bg)).Text(row.CycleName);
+                                t.Cell().Element(x => Cell2(x, bg)).Text(Fmt(row.TotalCost));
+                                t.Cell().Element(x => Cell2(x, bg)).Text(Fmt(row.TotalSellValue));
+                                t.Cell().Element(x => Cell2(x, bg)).Text(Fmt(row.NetProfit)).FontColor(row.NetProfit >= 0 ? "#059669" : "#DC2626");
+                                t.Cell().Element(x => Cell2(x, bg)).Text(row.ProfitDeltaPercent.HasValue ? $"{row.ProfitDeltaPercent.Value:+#,##0.0;-#,##0.0;0.0}%" : "-");
+                            }
+                        });
+                    }
+                });
+
+                page.Footer().AlignCenter().Text(t =>
+                {
+                    t.Span("صفحة ");
+                    t.CurrentPageNumber();
+                    t.Span(" من ");
+                    t.TotalPages();
+                });
+            });
+        }).GeneratePdf(outputPath);
+    }
+
+    public static void ExportCycleComparisonExcel(CycleComparisonReport report, string outputPath)
+    {
+        using var wb = new XLWorkbook();
+        wb.RightToLeft = true;
+        AddComparisonSheet(wb, report, "مقارنة الدورات");
+
+        var wsCat = wb.Worksheets.Add("مقارنة التصنيفات");
+        wsCat.Cell(1, 1).Value = "مقارنة التصنيفات والمجموعات";
+        wsCat.Range(1, 1, 1, 6).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+        string[] catHeaders = { "المجموعة", "الدورة", "التكلفة", "المتربح", "صافي الربح", "التغير %" };
+        for (int i = 0; i < catHeaders.Length; i++)
+        {
+            var c = wsCat.Cell(3, i + 1);
+            c.Value = catHeaders[i];
+            c.Style.Font.Bold = true;
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#334155");
+            c.Style.Font.FontColor = XLColor.White;
+        }
+        int cr = 4;
+        foreach (var row in report.CategoryRows)
+        {
+            wsCat.Cell(cr, 1).Value = row.CategoryName;
+            wsCat.Cell(cr, 2).Value = row.CycleName;
+            wsCat.Cell(cr, 3).Value = row.TotalCost;
+            wsCat.Cell(cr, 4).Value = row.TotalSellValue;
+            wsCat.Cell(cr, 5).Value = row.NetProfit;
+            wsCat.Cell(cr, 6).Value = row.ProfitDeltaPercent.HasValue ? $"{row.ProfitDeltaPercent.Value:+#,##0.0;-#,##0.0;0.0}%" : "-";
+            wsCat.Range(cr, 3, cr, 5).Style.NumberFormat.Format = "#,##0.00";
+            cr++;
+        }
+        wsCat.Columns().AdjustToContents();
+
+        wb.SaveAs(outputPath);
+    }
+
+    private static void AddComparisonSheet(XLWorkbook wb, CycleComparisonReport report, string sheetName)
+    {
+        var ws = wb.Worksheets.Add(sheetName);
+        ws.Cell(1, 1).Value = $"مقارنة الأداء بين الدورات — المرجع: {report.ReferenceCycleName}";
+        ws.Range(1, 1, 1, 9).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+
+        string[] headers =
+        {
+            "الدورة", "الأيام", "إجمالي المبيعات", "متوسط المبيعات اليومي",
+            "صافي الربح", "تغير الربح %", "هامش الربح %", "قيمة الهالك", "نسبة الهالك %"
+        };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            var c = ws.Cell(3, i + 1);
+            c.Value = headers[i];
+            c.Style.Font.Bold = true;
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Font.FontColor = XLColor.White;
+        }
+
+        int r = 4;
+        foreach (var row in report.Cycles)
+        {
+            ws.Cell(r, 1).Value = row.CycleName;
+            ws.Cell(r, 2).Value = row.ActiveDaysCount;
+            ws.Cell(r, 3).Value = row.TotalSales;
+            ws.Cell(r, 4).Value = row.DailyAverageSales;
+            ws.Cell(r, 5).Value = row.NetProfit;
+            ws.Cell(r, 6).Value = row.NetProfitDeltaPercent.HasValue ? $"{row.NetProfitDeltaPercent.Value:+#,##0.0;-#,##0.0;0.0}%" : "مرجع";
+            ws.Cell(r, 7).Value = row.ProfitMarginPercent;
+            ws.Cell(r, 8).Value = row.WasteAmount;
+            ws.Cell(r, 9).Value = row.WasteRatioPercent;
+            ws.Range(r, 3, r, 5).Style.NumberFormat.Format = "#,##0.00";
+            ws.Cell(r, 8).Style.NumberFormat.Format = "#,##0.00";
+            r++;
+        }
+
+        ws.Columns().AdjustToContents();
+    }
+
+    public static void ExportGameyaOrderPdf(
+        IReadOnlyList<ReorderSuggestionDto> items,
+        string buffetTitle,
+        int targetDays,
+        string outputPath)
+    {
+        var orderable = items.Where(i => i.SuggestedOrderQuantity > 0).ToList();
+        Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(24);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9.5f).FontColor(Colors.Grey.Darken4));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
+                    col.Item().Text($"مقترح طلبية الجمعية الذكية (تغطية {targetDays} يوماً)").Bold().FontSize(12).FontColor("#059669");
+                    col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
+                });
+
+                page.Content().Column(col =>
+                {
+                    col.Spacing(8);
+                    col.Item().Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(2.2f);
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                            c.RelativeColumn();
+                        });
+
+                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                        static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
+
+                        t.Header(h =>
+                        {
+                            foreach (var s in new[] { "الصنف", "متوسط السحب/يوم", "نسبة الهالك %", "الكمية المقترحة", "سعر التكلفة", "التكلفة التقديرية" })
+                                h.Cell().Element(Hdr).Text(s).Bold().FontColor(Colors.White).FontSize(8.5f);
+                        });
+
+                        int idx = 0;
+                        foreach (var item in orderable)
+                        {
+                            var bg = item.IsHighWasteWarning ? "#FEF3C7" : (idx % 2 == 0 ? "#FFFFFF" : "#F8FAFC");
+                            idx++;
+                            t.Cell().Element(x => Cell(x, bg)).Text(item.ItemName).Bold();
+                            t.Cell().Element(x => Cell(x, bg)).Text($"{item.AverageDailyConsumption:N2}");
+                            t.Cell().Element(x => Cell(x, bg)).Text($"{item.WastePercent:N1}%");
+                            t.Cell().Element(x => Cell(x, bg)).Text(item.SuggestedOrderQuantity.ToString()).Bold();
+                            t.Cell().Element(x => Cell(x, bg)).Text(Fmt(item.UnitCostPrice));
+                            t.Cell().Element(x => Cell(x, bg)).Text(Fmt(item.EstimatedOrderCost)).Bold();
+                        }
+                    });
+
+                    col.Item().Background("#ECFDF5").Padding(8).Text($"إجمالي التكلفة التقديرية للطلبية ({orderable.Count} صنف): {Fmt(orderable.Sum(i => i.EstimatedOrderCost))} ج.م")
+                        .Bold().FontSize(11).FontColor("#065F46");
+                });
+            });
+        }).GeneratePdf(outputPath);
+    }
+
+    public static void ExportGameyaOrderExcel(
+        IReadOnlyList<ReorderSuggestionDto> items,
+        int targetDays,
+        string outputPath)
+    {
+        using var wb = new XLWorkbook();
+        wb.RightToLeft = true;
+        var ws = wb.Worksheets.Add("طلبية الجمعية المقترحة");
+        ws.Cell(1, 1).Value = $"مقترح طلبية الجمعية الذكية — مدة التغطية: {targetDays} يوماً";
+        ws.Range(1, 1, 1, 7).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+
+        string[] headers = { "الصنف", "المجموعة", "متوسط السحب اليومي", "نسبة الهالك %", "الكمية المقترحة", "تكلفة الوحدة", "التكلفة التقديرية" };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            var c = ws.Cell(3, i + 1);
+            c.Value = headers[i];
+            c.Style.Font.Bold = true;
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Font.FontColor = XLColor.White;
+        }
+
+        int r = 4;
+        foreach (var item in items.Where(i => i.SuggestedOrderQuantity > 0))
+        {
+            ws.Cell(r, 1).Value = item.ItemName;
+            ws.Cell(r, 2).Value = item.CategoryName;
+            ws.Cell(r, 3).Value = item.AverageDailyConsumption;
+            ws.Cell(r, 4).Value = item.WastePercent;
+            ws.Cell(r, 5).Value = item.SuggestedOrderQuantity;
+            ws.Cell(r, 6).Value = item.UnitCostPrice;
+            ws.Cell(r, 7).Value = item.EstimatedOrderCost;
+            ws.Range(r, 6, r, 7).Style.NumberFormat.Format = "#,##0.00";
+            r++;
+        }
 
         ws.Columns().AdjustToContents();
         wb.SaveAs(outputPath);

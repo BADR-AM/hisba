@@ -62,7 +62,7 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
             await initDb.Database.EnsureCreatedAsync();
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiModel;");
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiApiKey;");
-            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount, IsOnboardingCompleted, WasteAlertThresholdPercent, GameyaDebtAlertLimit, CompletedScanImageRetentionDays) VALUES (1, 'بوفيه قديم', 1, 1, 14, 1, '5.0', '100000.0', 30);");
+            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount, IsOnboardingCompleted, WasteAlertThresholdPercent, GameyaDebtAlertLimit, CompletedScanImageRetentionDays, HighWasteItemThresholdPercent) VALUES (1, 'بوفيه قديم', 1, 1, 14, 1, '5.0', '100000.0', 30, '10.0');");
         }
         await using var legacyDb = new BuffetDbContext(legacyOpts);
         await DatabaseInitializer.EnsureInitializedAsync(legacyDb);

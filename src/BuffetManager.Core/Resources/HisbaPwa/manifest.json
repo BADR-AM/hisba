@@ -1,0 +1,21 @@
+{
+  "name": "حِسبة | الموبايل الميداني",
+  "short_name": "حِسبة",
+  "description": "التطبيق الميداني لإدارة الفواتير والجرد والمزامنة المحلية لبوفيه حِسبة",
+  "start_url": "/hisba-sync",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "orientation": "portrait",
+  "theme_color": "#0F172A",
+  "background_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/hisba-sync/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

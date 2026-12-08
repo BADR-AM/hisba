@@ -55,6 +55,7 @@ public partial class MainWindow : FluentWindow
             if (PageHost.Content is IAsyncLoadable loadable)
                 await loadable.LoadAsync();
         });
+        _syncServer.AuditDraftReceived += _ => Dispatcher.Invoke(() => _appState.NotifyDataActivity("audit-draft"));
         _scanQueue.QueueChanged += () => Dispatcher.Invoke(async () =>
         {
             _appState.NotifyDataActivity("scan-queue");

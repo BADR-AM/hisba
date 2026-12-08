@@ -201,4 +201,81 @@ public class SecurityAndSyncTests
             SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
         }
     }
+
+    [Fact]
+    public async Task MobilePwa_ServesAssets_Catalog_AuditDraft_AndRejectsOversizedUpload()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaPwaTest_{Guid.NewGuid():N}.db");
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+            }
+
+            using var server = new LocalSyncServerService(factory);
+            server.Start(0);
+            using var http = new HttpClient();
+            var baseUrl = $"http://127.0.0.1:{server.BoundPort}";
+
+            // PWA shell & manifest
+            var manifest = await http.GetStringAsync($"{baseUrl}/hisba-sync/manifest.json");
+            Assert.Contains("\"dir\": \"rtl\"", manifest);
+            var sw = await http.GetStringAsync($"{baseUrl}/hisba-sync/sw.js");
+            Assert.Contains("CACHE_NAME", sw);
+
+            // /api/catalog requires token
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/catalog")).StatusCode);
+            using var catReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/catalog?q={Uri.EscapeDataString("شاي")}");
+            catReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            var catResp = await http.SendAsync(catReq);
+            Assert.Equal(System.Net.HttpStatusCode.OK, catResp.StatusCode);
+            Assert.Contains("شاي", await catResp.Content.ReadAsStringAsync());
+
+            // Oversized image (> 5 MB) must be rejected with 413
+            var oversizedBytes = new byte[(5 * 1024 * 1024) + 512];
+            var bigB64 = Convert.ToBase64String(oversizedBytes);
+            using var bigReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/sync/invoice-photo");
+            bigReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            bigReq.Content = new StringContent(
+                $"{{\"note\":\"كبير\",\"sourceType\":1,\"imageBase64\":\"data:image/jpeg;base64,{bigB64}\"}}",
+                System.Text.Encoding.UTF8, "application/json");
+            Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, (await http.SendAsync(bigReq)).StatusCode);
+
+            // Valid invoice-photo with enqueueAi=true creates MobileInboxItem + PendingScanJob
+            var tinyB64 = Convert.ToBase64String(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+            using var okPhotoReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/sync/invoice-photo");
+            okPhotoReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            okPhotoReq.Content = new StringContent(
+                $"{{\"note\":\"فاتورة PWA\",\"sourceType\":1,\"enqueueAi\":true,\"imageBase64\":\"data:image/jpeg;base64,{tinyB64}\"}}",
+                System.Text.Encoding.UTF8, "application/json");
+            var okPhotoResp = await http.SendAsync(okPhotoReq);
+            Assert.Equal(System.Net.HttpStatusCode.OK, okPhotoResp.StatusCode);
+
+            // Audit draft saves as IsDraft=true without distorting live FloorBalance
+            using var draftReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/sync/audit-draft");
+            draftReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            draftReq.Content = new StringContent(
+                "{\"actualFloor\":12500,\"notes\":\"جرد مسودة\",\"countedBy\":\"جوال الكاشير\"}",
+                System.Text.Encoding.UTF8, "application/json");
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await http.SendAsync(draftReq)).StatusCode);
+
+            await using var checkDb = await factory.CreateDbContextAsync();
+            Assert.Equal(1, await checkDb.PendingScanJobs.CountAsync());
+            var draft = await checkDb.InventoryAudits.FirstOrDefaultAsync(a => a.IsDraft);
+            Assert.NotNull(draft);
+            Assert.Equal(12500m, draft.ActualFloor);
+
+            // Ensure draft did not alter ComputeFloorBalanceAsync
+            var acct = new AccountingService(checkDb);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
+            Assert.Equal(0m, await acct.ComputeFloorBalanceAsync(cycle.Id));
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+        }
+    }
 }

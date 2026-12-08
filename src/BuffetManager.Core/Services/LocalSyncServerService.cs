@@ -13,6 +13,7 @@ namespace BuffetManager.Core.Services;
 
 public class LocalSyncServerService : IDisposable
 {
+    private const int MaxUploadedImageBytes = 5 * 1024 * 1024;
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly ConcurrentDictionary<Guid, NetworkStream> _wsClients = new();
     private TcpListener? _listener;
@@ -36,6 +37,7 @@ public class LocalSyncServerService : IDisposable
 
     public event Action? StatusChanged;
     public event Action<MobileInboxItem>? InboxItemReceived;
+    public event Action<InventoryAudit>? AuditDraftReceived;
 
     private static string GenerateNewToken()
     {
@@ -210,8 +212,30 @@ public class LocalSyncServerService : IDisposable
                 return;
             }
 
+            if (req.Path.Equals("/hisba-sync/manifest.json", StringComparison.OrdinalIgnoreCase))
+            {
+                var manifestBytes = ReadEmbeddedPwaBytes("manifest.json");
+                await WriteHttpResponseAsync(stream, 200, "application/manifest+json; charset=utf-8", manifestBytes);
+                return;
+            }
+
+            if (req.Path.Equals("/hisba-sync/sw.js", StringComparison.OrdinalIgnoreCase))
+            {
+                var swBytes = ReadEmbeddedPwaBytes("sw.js");
+                await WriteHttpResponseAsync(stream, 200, "application/javascript; charset=utf-8", swBytes);
+                return;
+            }
+
+            if (req.Path.Equals("/hisba-sync/icon.svg", StringComparison.OrdinalIgnoreCase))
+            {
+                var iconBytes = ReadEmbeddedPwaBytes("icon.svg");
+                await WriteHttpResponseAsync(stream, 200, "image/svg+xml; charset=utf-8", iconBytes);
+                return;
+            }
+
             if (req.Path.Equals("/", StringComparison.OrdinalIgnoreCase) ||
-                req.Path.StartsWith("/hisba-sync", StringComparison.OrdinalIgnoreCase))
+                req.Path.Equals("/hisba-sync", StringComparison.OrdinalIgnoreCase) ||
+                req.Path.Equals("/hisba-sync/", StringComparison.OrdinalIgnoreCase))
             {
                 if (!IsTokenValid(req, allowQueryToken: true))
                 {
@@ -224,6 +248,73 @@ public class LocalSyncServerService : IDisposable
                 MarkMobileActivity();
                 var html = Encoding.UTF8.GetBytes(GetMobileWebAppHtml(_sessionToken));
                 await WriteHttpResponseAsync(stream, 200, "text/html; charset=utf-8", html);
+                return;
+            }
+
+            if (req.Path.StartsWith("/api/catalog", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                var json = await BuildCatalogJsonAsync(req.QuerySearch);
+                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+                return;
+            }
+
+            if (req.Method == "POST" && req.Path.StartsWith("/api/sync/invoice-photo", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                try
+                {
+                    var (item, job) = await SaveMobilePhotoAndOptionalQueueAsync(req.Body);
+                    var respJson = JsonSerializer.Serialize(new
+                    {
+                        ok = true,
+                        id = item.Id,
+                        queuedJobId = job?.Id,
+                        message = job != null
+                            ? "تم استلام الصورة وإضافتها لطابور الذكاء الاصطناعي"
+                            : "تم استلام الفاتورة على جهاز الضابط بنجاح"
+                    });
+                    await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                    InboxItemReceived?.Invoke(item);
+                    _ = BroadcastStateAsync();
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("5 MB"))
+                {
+                    await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
+                }
+                return;
+            }
+
+            if (req.Method == "POST" && req.Path.StartsWith("/api/sync/audit-draft", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                var (audit, inboxItem) = await SaveMobileAuditDraftAsync(req.Body);
+                var respJson = JsonSerializer.Serialize(new
+                {
+                    ok = true,
+                    auditId = audit.Id,
+                    message = "تم حفظ مسودة الجرد وإرسالها للمراجعة على جهاز الضابط"
+                });
+                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                AuditDraftReceived?.Invoke(audit);
+                InboxItemReceived?.Invoke(inboxItem);
+                _ = BroadcastStateAsync();
                 return;
             }
 
@@ -264,11 +355,19 @@ public class LocalSyncServerService : IDisposable
                     return;
                 }
                 MarkMobileActivity();
-                var item = await SaveMobileInboxPayloadAsync(req.Body);
-                var respJson = JsonSerializer.Serialize(new { ok = true, id = item.Id, message = "تم استلام الإرسال على جهاز الضابط بنجاح" });
-                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
-                InboxItemReceived?.Invoke(item);
-                _ = BroadcastStateAsync();
+                try
+                {
+                    var item = await SaveMobileInboxPayloadAsync(req.Body);
+                    var respJson = JsonSerializer.Serialize(new { ok = true, id = item.Id, message = "تم استلام الإرسال على جهاز الضابط بنجاح" });
+                    await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                    InboxItemReceived?.Invoke(item);
+                    _ = BroadcastStateAsync();
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("5 MB"))
+                {
+                    await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
+                }
                 return;
             }
 
@@ -430,6 +529,109 @@ public class LocalSyncServerService : IDisposable
         return JsonSerializer.Serialize(new { cycleName = cycle.Name, invoices, settlements });
     }
 
+    private async Task<string> BuildCatalogJsonAsync(string? query)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var items = await db.CatalogItems
+            .Include(c => c.Category)
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.Name)
+            .ToListAsync();
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var norm = GeminiInvoiceScannerService.NormalizeArabic(query);
+            items = items
+                .Where(c => GeminiInvoiceScannerService.NormalizeArabic(c.Name).Contains(norm, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        return JsonSerializer.Serialize(items.Take(80).Select(c => new
+        {
+            id = c.Id,
+            name = c.Name,
+            categoryName = c.Category?.Name ?? "عام",
+            pricingMode = c.PricingMode.ToString(),
+            unitsPerPack = c.UnitsPerPack,
+            defaultCostPrice = c.DefaultCostPrice,
+            defaultSellPrice = c.DefaultSellPrice
+        }), new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
+
+    private async Task<(MobileInboxItem Item, PendingScanJob? QueuedJob)> SaveMobilePhotoAndOptionalQueueAsync(byte[] bodyBytes)
+    {
+        var item = await SaveMobileInboxPayloadAsync(bodyBytes);
+        PendingScanJob? queuedJob = null;
+
+        var json = Encoding.UTF8.GetString(bodyBytes);
+        using var doc = JsonDocument.Parse(json);
+        bool enqueueAi = doc.RootElement.TryGetProperty("enqueueAi", out var eqEl) && eqEl.ValueKind == JsonValueKind.True;
+
+        if (enqueueAi && !string.IsNullOrWhiteSpace(item.ImagePath) && File.Exists(item.ImagePath))
+        {
+            var queueCopy = BackupService.SaveScanQueueCopy(item.ImagePath);
+            queuedJob = new PendingScanJob
+            {
+                ImageFilePath = queueCopy,
+                CreatedAtUtc = DateTime.UtcNow,
+                Status = PendingScanStatus.Queued,
+                SourceTypeHint = item.SourceTypeHint,
+                Notes = item.Note,
+                MobileInboxItemId = item.Id
+            };
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            db.PendingScanJobs.Add(queuedJob);
+            await db.SaveChangesAsync();
+        }
+
+        return (item, queuedJob);
+    }
+
+    private async Task<(InventoryAudit Audit, MobileInboxItem InboxNotification)> SaveMobileAuditDraftAsync(byte[] bodyBytes)
+    {
+        var json = Encoding.UTF8.GetString(bodyBytes);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        decimal actualFloor = root.TryGetProperty("actualFloor", out var afEl) && afEl.TryGetDecimal(out var af) ? af : 0m;
+        string? notes = root.TryGetProperty("notes", out var nEl) ? nEl.GetString() : null;
+        string? countedBy = root.TryGetProperty("countedBy", out var cbEl) ? cbEl.GetString() : "جوال الكاشير";
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        var expectedFloor = await acct.ComputeFloorBalanceAsync(cycle.Id);
+
+        var audit = new InventoryAudit
+        {
+            CycleId = cycle.Id,
+            AuditDate = DateTime.Today,
+            ExpectedFloor = expectedFloor,
+            ActualFloor = actualFloor,
+            Variance = actualFloor - expectedFloor,
+            IsDraft = true,
+            DraftDetailsJson = json,
+            Notes = string.IsNullOrWhiteSpace(notes) ? $"مسودة جرد ميداني من {countedBy}" : notes.Trim()
+        };
+        db.InventoryAudits.Add(audit);
+
+        var inbox = new MobileInboxItem
+        {
+            ReceivedAt = DateTime.Now,
+            SenderLabel = string.IsNullOrWhiteSpace(countedBy) ? "جوال الكاشير" : countedBy.Trim(),
+            SourceTypeHint = InvoiceSourceType.Gameya,
+            Note = $"[مسودة جرد ميداني #{cycle.Name}] الفعلي: {actualFloor:N2} ج — {audit.Notes}",
+            IsProcessed = false
+        };
+        db.MobileInboxItems.Add(inbox);
+        await db.SaveChangesAsync();
+
+        return (audit, inbox);
+    }
+
     private async Task<MobileInboxItem> SaveMobileInboxPayloadAsync(byte[] bodyBytes)
     {
         var json = Encoding.UTF8.GetString(bodyBytes);
@@ -447,6 +649,8 @@ public class LocalSyncServerService : IDisposable
             var commaIdx = imageBase64.IndexOf(',');
             var rawB64 = commaIdx >= 0 ? imageBase64[(commaIdx + 1)..] : imageBase64;
             var imgBytes = Convert.FromBase64String(rawB64);
+            if (imgBytes.Length > MaxUploadedImageBytes)
+                throw new InvalidOperationException("حجم الصورة يتجاوز الحد الأقصى المسموح (5 MB).");
             var fileName = $"mobile_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..5]}.jpg";
             savedImagePath = Path.Combine(BackupService.GetAttachmentsDirectory(), fileName);
             await File.WriteAllBytesAsync(savedImagePath, imgBytes);
@@ -499,6 +703,7 @@ public class LocalSyncServerService : IDisposable
         public string Method { get; init; } = "GET";
         public string Path { get; init; } = "/";
         public string? QueryToken { get; init; }
+        public string? QuerySearch { get; init; }
         public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public byte[] Body { get; init; } = Array.Empty<byte>();
     }
@@ -561,16 +766,21 @@ public class LocalSyncServerService : IDisposable
         var qIdx = rawPath.IndexOf('?');
         var cleanPath = qIdx >= 0 ? rawPath[..qIdx] : rawPath;
         string? queryToken = null;
+        string? querySearch = null;
         if (qIdx >= 0 && qIdx + 1 < rawPath.Length)
         {
             var query = rawPath[(qIdx + 1)..];
             foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
                 var eq = part.IndexOf('=');
-                if (eq > 0 && part[..eq].Equals("token", StringComparison.OrdinalIgnoreCase))
+                if (eq > 0)
                 {
-                    queryToken = Uri.UnescapeDataString(part[(eq + 1)..]);
-                    break;
+                    var key = part[..eq];
+                    var val = Uri.UnescapeDataString(part[(eq + 1)..]);
+                    if (key.Equals("token", StringComparison.OrdinalIgnoreCase))
+                        queryToken = val;
+                    else if (key.Equals("q", StringComparison.OrdinalIgnoreCase))
+                        querySearch = val;
                 }
             }
         }
@@ -580,6 +790,7 @@ public class LocalSyncServerService : IDisposable
             Method = firstParts[0].ToUpperInvariant(),
             Path = cleanPath,
             QueryToken = queryToken,
+            QuerySearch = querySearch,
             Headers = headers,
             Body = body
         };
@@ -592,6 +803,7 @@ public class LocalSyncServerService : IDisposable
             200 => "OK",
             204 => "No Content",
             401 => "Unauthorized",
+            413 => "Payload Too Large",
             _ => "Not Found"
         };
         var headers =
@@ -610,164 +822,22 @@ public class LocalSyncServerService : IDisposable
         await stream.FlushAsync();
     }
 
-    private static string GetMobileWebAppHtml(string sessionToken) => MobileWebAppTemplate
-        .Replace("__HISBA_SESSION_TOKEN__", JsonSerializer.Serialize(sessionToken), StringComparison.Ordinal);
-
-    private const string MobileWebAppTemplate = """
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-<title>حِسبة | مزامنة الموبايل</title>
-<style>
-  :root { --bg: #0F172A; --card: #111827; --border: #1E293B; --em: #10B981; --amb: #F59E0B; --cyan: #06B6D4; --txt: #FFFFFF; --sub: #94A3B8; }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--txt); padding: 16px; }
-  .wrap { max-width: 480px; margin: 0 auto; }
-  .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .brand { font-size: 20px; font-weight: 800; color: var(--em); }
-  .badge { font-size: 12px; padding: 5px 10px; border-radius: 99px; background: rgba(16,185,129,.15); color: var(--em); border: 1px solid rgba(16,185,129,.4); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
-  .lbl { font-size: 12px; color: var(--sub); margin-bottom: 4px; }
-  .val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .em { color: var(--em); } .amb { color: var(--amb); } .cyan { color: var(--cyan); }
-  label { display: block; font-size: 13px; color: var(--sub); margin: 10px 0 6px; }
-  select, input[type=text], textarea { width: 100%; background: #0B1120; color: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px; }
-  .btn { width: 100%; background: var(--em); color: #fff; border: 0; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; margin-top: 12px; cursor: pointer; }
-  .btn:disabled { opacity: .6; }
-  .msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--em); text-align: center; }
-  .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="hdr">
-    <div>
-      <div class="brand">حِسبة | HISBA</div>
-      <div id="cycle" style="font-size:12px;color:var(--sub)">جاري التحميل...</div>
-    </div>
-    <div id="wsBadge" class="badge">● متصل بالشبكة المحلية</div>
-  </div>
-
-  <div class="grid">
-    <div class="card"><div class="lbl">الأرضية الحالية</div><div id="floor" class="val cyan">0.00 ج.م</div></div>
-    <div class="card"><div class="lbl">دين الجمعية</div><div id="debt" class="val amb">0.00 ج.م</div></div>
-    <div class="card"><div class="lbl">كاش اليوم</div><div id="cash" class="val">0.00 ج.م</div></div>
-    <div class="card"><div class="lbl">ربح الشهر</div><div id="profit" class="val em">0.00 ج.م</div></div>
-  </div>
-
-  <div class="card" style="margin-bottom:14px">
-    <div style="font-weight:700;margin-bottom:6px">إرسال فاتورة / صورة لجهاز الضابط</div>
-    <label>نوع الفاتورة</label>
-    <select id="srcType">
-      <option value="1">فاتورة جمعية (آجل)</option>
-      <option value="2">فاتورة خارجية (بضاعة فورية)</option>
-      <option value="3">مصروف تشغيلي (بدون بضاعة)</option>
-    </select>
-    <label>صورة الفاتورة (كاميرا أو معرض)</label>
-    <input id="photo" type="file" accept="image/*" capture="environment" style="color:var(--sub)" />
-    <label>ملاحظة أو مبلغ المبيعات اليومية</label>
-    <input id="note" type="text" placeholder="مثلاً: فاتورة الجمعية رقم 3 أو مبيعات اليوم..." />
-    <button id="sendBtn" class="btn" onclick="sendInbox()">إرسال لجهاز الضابط</button>
-    <div id="statusMsg" class="msg"></div>
-  </div>
-
-  <div class="card">
-    <div style="font-weight:700;margin-bottom:6px">آخر المرسلات</div>
-    <div id="recentList" style="color:var(--sub);font-size:13px">لا توجد مرسلات بعد</div>
-  </div>
-</div>
-
-<script>
-const SESSION_TOKEN = __HISBA_SESSION_TOKEN__;
-const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
-function applyData(d) {
-  document.getElementById('cycle').textContent = d.buffetTitle + ' • ' + d.cycleName;
-  document.getElementById('floor').textContent = fmt(d.currentFloor);
-  document.getElementById('debt').textContent = fmt(d.currentGameyaDebt);
-  document.getElementById('cash').textContent = fmt(d.todayNetCash);
-  document.getElementById('profit').textContent = fmt(d.monthNetProfit);
-  const list = document.getElementById('recentList');
-  if (d.recentInbox && d.recentInbox.length) {
-    list.innerHTML = d.recentInbox.map(x => `<div class="item"><span>${x.note}</span><span>${x.time} • ${x.processed ? 'تم الاعتماد' : 'قيد المراجعة'}</span></div>`).join('');
-  }
-}
-async function fetchStatus() {
-  try {
-    const r = await fetch('/api/status', { headers: { 'X-Hisba-Token': SESSION_TOKEN } });
-    if (r.status === 401) {
-      document.getElementById('wsBadge').textContent = '● الجلسة منتهية (امسح QR جديد)';
-      return;
+    private static byte[] ReadEmbeddedPwaBytes(string fileName)
+    {
+        var asm = typeof(LocalSyncServerService).Assembly;
+        var resName = $"BuffetManager.Core.Resources.HisbaPwa.{fileName}";
+        using var s = asm.GetManifestResourceStream(resName)
+            ?? throw new FileNotFoundException($"Embedded PWA asset missing: {resName}");
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
     }
-    if (r.ok) applyData(await r.json());
-  } catch {}
-}
-function connectWs() {
-  try {
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?token=' + encodeURIComponent(SESSION_TOKEN));
-    ws.onmessage = e => { try { applyData(JSON.parse(e.data)); } catch {} };
-    ws.onclose = () => setTimeout(connectWs, 4000);
-  } catch {}
-}
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 1400;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        const c = document.createElement('canvas');
-        c.width = img.width * scale; c.height = img.height * scale;
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = reject;
-      img.src = ev.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-async function sendInbox() {
-  const btn = document.getElementById('sendBtn');
-  const msg = document.getElementById('statusMsg');
-  const file = document.getElementById('photo').files[0];
-  const note = document.getElementById('note').value.trim();
-  const sourceType = parseInt(document.getElementById('srcType').value, 10);
-  if (!file && !note) { msg.textContent = 'اختر صورة أو اكتب ملاحظة أولاً'; return; }
-  btn.disabled = true; msg.textContent = 'جاري الإرسال...';
-  try {
-    const imageBase64 = file ? await compressImage(file) : null;
-    const res = await fetch('/api/mobile-inbox', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': SESSION_TOKEN },
-      body: JSON.stringify({ note, sourceType, imageBase64, sender: 'جوال الكاشير' })
-    });
-    if (res.status === 401) {
-      msg.textContent = 'انتهت صلاحية الجلسة — امسح كود QR الجديد من جهاز الضابط';
-      return;
+
+    private static string GetMobileWebAppHtml(string sessionToken)
+    {
+        var template = Encoding.UTF8.GetString(ReadEmbeddedPwaBytes("index.html"));
+        return template.Replace("__HISBA_SESSION_TOKEN__", JsonSerializer.Serialize(sessionToken), StringComparison.Ordinal);
     }
-    const data = await res.json();
-    msg.textContent = data.message || 'تم الإرسال بنجاح!';
-    document.getElementById('photo').value = '';
-    document.getElementById('note').value = '';
-    fetchStatus();
-  } catch (e) {
-    msg.textContent = 'تعذر الإرسال — تأكد من الاتصال بالواي فاي';
-  } finally {
-    btn.disabled = false;
-  }
-}
-fetchStatus();
-connectWs();
-setInterval(fetchStatus, 10000);
-</script>
-</body>
-</html>
-""";
 
     public void Dispose()
     {

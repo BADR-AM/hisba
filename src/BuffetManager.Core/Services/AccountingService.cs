@@ -117,7 +117,7 @@ public class AccountingService
         var invQuery = _db.Invoices.Where(i => i.CycleId == cycleId && i.SourceType != InvoiceSourceType.ExternalExpense);
         var setQuery = _db.DailySettlements.Where(s => s.CycleId == cycleId);
         var retQuery = _db.Returns.Where(r => r.CycleId == cycleId);
-        var audQuery = _db.InventoryAudits.Where(a => a.CycleId == cycleId);
+        var audQuery = _db.InventoryAudits.Where(a => a.CycleId == cycleId && !a.IsDraft);
 
         if (upToDateInclusive.HasValue)
         {
@@ -295,7 +295,7 @@ public class AccountingService
         var invoices = await _db.Invoices.Where(i => i.CycleId == cycleId).ToListAsync();
         var returns = await _db.Returns.Where(r => r.CycleId == cycleId).ToListAsync();
         var payments = await _db.GameyaPayments.Where(p => p.CycleId == cycleId).ToListAsync();
-        var audits = await _db.InventoryAudits.Where(a => a.CycleId == cycleId).ToListAsync();
+        var audits = await _db.InventoryAudits.Where(a => a.CycleId == cycleId && !a.IsDraft).ToListAsync();
 
         foreach (var s in settlements)
         {
@@ -578,7 +578,7 @@ public class AccountingService
             .Where(p => p.CycleId == cycleId && p.PaymentDate.Date <= end)
             .ToListAsync();
         var audits = await _db.InventoryAudits
-            .Where(a => a.CycleId == cycleId && a.AuditDate.Date <= end)
+            .Where(a => a.CycleId == cycleId && !a.IsDraft && a.AuditDate.Date <= end)
             .ToListAsync();
 
         var activeDates = new SortedSet<DateTime>();
@@ -675,7 +675,7 @@ public class AccountingService
             .ToListAsync();
 
         var audits = await _db.InventoryAudits
-            .Where(a => a.CycleId == cycleId && a.AuditDate.Date >= from && a.AuditDate.Date <= to)
+            .Where(a => a.CycleId == cycleId && !a.IsDraft && a.AuditDate.Date >= from && a.AuditDate.Date <= to)
             .ToListAsync();
 
         var dayBefore = from.AddDays(-1);
@@ -976,5 +976,129 @@ public class AccountingService
         }
 
         return alerts;
+    }
+
+    public async Task<CycleComparisonReport> CompareCyclesAsync(IReadOnlyList<int> cycleIds)
+    {
+        if (cycleIds == null || cycleIds.Count == 0)
+            return new CycleComparisonReport();
+
+        var distinctIds = cycleIds.Distinct().ToList();
+        var cycles = await _db.TrainingCycles
+            .Where(c => distinctIds.Contains(c.Id))
+            .OrderBy(c => c.StartDate)
+            .ThenBy(c => c.Id)
+            .ToListAsync();
+
+        if (cycles.Count == 0)
+            return new CycleComparisonReport();
+
+        var report = new CycleComparisonReport
+        {
+            ReferenceCycleName = cycles[0].Name
+        };
+
+        CycleComparisonDto? baseline = null;
+        var baselineCategoryProfit = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var wasteItems = new List<HighWasteItemSummaryDto>();
+
+        foreach (var cycle in cycles)
+        {
+            var effectiveEnd = (cycle.EndDate ?? DateTime.Today).Date;
+            int activeDays = Math.Max(1, (effectiveEnd - cycle.StartDate.Date).Days + 1);
+            var profitReport = await GetGeneralProfitReportAsync(cycle.Id, cycle.StartDate, effectiveEnd, cycle.Name);
+
+            var purchasesCost = profitReport.TotalInvoicesCost;
+            var wasteAmount = profitReport.WasteSellLoss;
+            var wasteRatio = purchasesCost > 0m ? Math.Round((wasteAmount / purchasesCost) * 100m, 2) : 0m;
+            var dailySales = Math.Round(profitReport.TotalDailySalesDeducted / activeDays, 2);
+            var dailyProfit = Math.Round(profitReport.NetAccountingProfit / activeDays, 2);
+
+            var dto = new CycleComparisonDto
+            {
+                CycleId = cycle.Id,
+                CycleName = cycle.Name,
+                StartDate = cycle.StartDate,
+                EndDate = cycle.EndDate,
+                ActiveDaysCount = activeDays,
+                TotalSales = profitReport.TotalDailySalesDeducted,
+                TotalPurchasesCost = purchasesCost,
+                OperatingExpensesCost = profitReport.OperatingExpensesCost,
+                NetProfit = profitReport.NetAccountingProfit,
+                ProfitMarginPercent = profitReport.ProfitMarginPercent,
+                DailyAverageSales = dailySales,
+                DailyAverageProfit = dailyProfit,
+                WasteAmount = wasteAmount,
+                WasteRatioPercent = wasteRatio,
+                IsReferenceCycle = baseline == null
+            };
+
+            if (baseline != null)
+            {
+                dto.SalesDeltaPercent = SafeDeltaPercent(dto.TotalSales, baseline.TotalSales);
+                dto.DailySalesDeltaPercent = SafeDeltaPercent(dto.DailyAverageSales, baseline.DailyAverageSales);
+                dto.NetProfitDeltaPercent = SafeDeltaPercent(dto.NetProfit, baseline.NetProfit);
+                dto.WasteRatioDeltaPoints = Math.Round(dto.WasteRatioPercent - baseline.WasteRatioPercent, 2);
+            }
+            else
+            {
+                baseline = dto;
+            }
+
+            report.Cycles.Add(dto);
+
+            foreach (var cat in profitReport.CategoryBreakdown)
+            {
+                decimal? catDelta = null;
+                if (baseline.CycleId == cycle.Id)
+                {
+                    baselineCategoryProfit[cat.CategoryName] = cat.NetProfit;
+                }
+                else if (baselineCategoryProfit.TryGetValue(cat.CategoryName, out var baseProf))
+                {
+                    catDelta = SafeDeltaPercent(cat.NetProfit, baseProf);
+                }
+
+                report.CategoryRows.Add(new CategoryComparisonRowDto
+                {
+                    CategoryName = cat.CategoryName,
+                    CycleId = cycle.Id,
+                    CycleName = cycle.Name,
+                    TotalCost = cat.TotalCost,
+                    TotalSellValue = cat.TotalSellValue,
+                    NetProfit = cat.NetProfit,
+                    ProfitPercent = cat.ProfitPercent,
+                    ProfitDeltaPercent = catDelta
+                });
+            }
+
+            var cycleWasteRecords = await _db.Returns
+                .Where(r => r.CycleId == cycle.Id && r.SourceType == ReturnSourceType.WasteOrDamage)
+                .ToListAsync();
+            foreach (var w in cycleWasteRecords)
+            {
+                wasteItems.Add(new HighWasteItemSummaryDto
+                {
+                    ItemName = string.IsNullOrWhiteSpace(w.Description) ? "هالك غير محدد" : w.Description,
+                    CycleName = cycle.Name,
+                    WasteCost = w.TotalCostReturned,
+                    WasteSellValue = w.TotalSellReturned
+                });
+            }
+        }
+
+        report.TopWasteItems = wasteItems
+            .OrderByDescending(w => w.WasteSellValue)
+            .ThenByDescending(w => w.WasteCost)
+            .Take(15)
+            .ToList();
+
+        return report;
+    }
+
+    private static decimal? SafeDeltaPercent(decimal current, decimal baseline)
+    {
+        if (baseline == 0m) return null;
+        return Math.Round(((current - baseline) / Math.Abs(baseline)) * 100m, 2);
     }
 }

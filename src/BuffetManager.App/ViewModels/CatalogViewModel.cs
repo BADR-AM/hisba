@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
@@ -10,11 +12,15 @@ namespace BuffetManager.App.ViewModels;
 public partial class CatalogViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly AppStateService _appState;
 
-    public CatalogViewModel(IDbContextFactory<BuffetDbContext> dbFactory)
+    public CatalogViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
     {
         _dbFactory = dbFactory;
+        _appState = appState;
     }
+
+    public string GetBuffetTitle() => _appState.BuffetTitle;
 
     [ObservableProperty] private ObservableCollection<CatalogItem> _items = new();
     [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
@@ -30,6 +36,15 @@ public partial class CatalogViewModel : ObservableObject
     [ObservableProperty] private decimal _defaultCostPrice;
     [ObservableProperty] private decimal _defaultSellPrice;
     [ObservableProperty] private ItemCategory? _selectedCategory;
+    [ObservableProperty] private bool _itemIsActive = true;
+
+    // Smart Purchase Reorder Suggestions (#11)
+    [ObservableProperty] private int _targetCycleDays = 30;
+    [ObservableProperty] private ObservableCollection<ReorderSuggestionDto> _reorderSuggestions = new();
+    [ObservableProperty] private decimal _estimatedOrderTotalCost;
+    [ObservableProperty] private int _highWasteItemsCount;
+    public bool HasHighWasteItems => HighWasteItemsCount > 0;
+    partial void OnHighWasteItemsCountChanged(int value) => OnPropertyChanged(nameof(HasHighWasteItems));
 
     // New Category / Group
     [ObservableProperty] private string _newCategoryName = string.Empty;
@@ -68,6 +83,24 @@ public partial class CatalogViewModel : ObservableObject
         Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
         Suppliers = new ObservableCollection<Supplier>(await db.Suppliers.OrderByDescending(s => s.IsGameya).ToListAsync());
         await LoadItemsOnlyAsync();
+        await ComputeReorderSuggestionsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ComputeReorderSuggestionsAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var forecast = new DemandForecastService(db);
+        var list = await forecast.GenerateReorderSuggestionsAsync(TargetCycleDays);
+        ReorderSuggestions = new ObservableCollection<ReorderSuggestionDto>(list);
+        HighWasteItemsCount = list.Count(i => i.IsHighWasteWarning);
+        RefreshOrderTotalCost();
+    }
+
+    [RelayCommand]
+    public void RefreshOrderTotalCost()
+    {
+        EstimatedOrderTotalCost = ReorderSuggestions.Sum(s => s.EstimatedOrderCost);
     }
 
     private async Task LoadItemsOnlyAsync()
@@ -105,6 +138,7 @@ public partial class CatalogViewModel : ObservableObject
                 DefaultCostPrice = DefaultCostPrice,
                 DefaultSellPrice = DefaultSellPrice,
                 CategoryId = SelectedCategory?.Id,
+                IsActive = ItemIsActive,
                 UpdatedAt = DateTime.Now
             });
         }
@@ -120,6 +154,7 @@ public partial class CatalogViewModel : ObservableObject
                 existing.DefaultCostPrice = DefaultCostPrice;
                 existing.DefaultSellPrice = DefaultSellPrice;
                 existing.CategoryId = SelectedCategory?.Id;
+                existing.IsActive = ItemIsActive;
                 existing.UpdatedAt = DateTime.Now;
             }
         }
@@ -142,6 +177,7 @@ public partial class CatalogViewModel : ObservableObject
         DefaultCostPrice = item.DefaultCostPrice;
         DefaultSellPrice = item.DefaultSellPrice;
         SelectedCategory = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
+        ItemIsActive = item.IsActive;
     }
 
     [RelayCommand]
@@ -171,6 +207,7 @@ public partial class CatalogViewModel : ObservableObject
         DefaultCostPrice = 0m;
         DefaultSellPrice = 0m;
         SelectedCategory = null;
+        ItemIsActive = true;
     }
 
     [RelayCommand]

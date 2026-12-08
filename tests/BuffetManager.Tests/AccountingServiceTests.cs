@@ -293,4 +293,105 @@ public class AccountingServiceTests : IDisposable
         Assert.Equal(-100m, profit.NetAccountingProfit);
         Assert.Equal(profit.NetAccountingProfit, profit.BalanceVerificationProfit);
     }
+
+    [Fact]
+    public async Task CompareCyclesAsync_NormalizesByDays_HandlesZeroBaseline_AndExportsPdfExcel()
+    {
+        var zeroCycle = await _service.GetOrCreateActiveCycleAsync();
+        zeroCycle.Name = "دورة صفرية";
+        zeroCycle.StartDate = new DateTime(2026, 10, 1);
+        zeroCycle.EndDate = new DateTime(2026, 10, 1); // 1 day, zero sales
+        zeroCycle.IsClosed = true;
+
+        var cycleA = new TrainingCycle
+        {
+            Name = "دورة أكتوبر 10 أيام",
+            StartDate = new DateTime(2026, 10, 2),
+            EndDate = new DateTime(2026, 10, 11), // 10 days
+            OpeningFloor = 20_000m,
+            IsClosed = true
+        };
+        var cycleB = new TrainingCycle
+        {
+            Name = "دورة نوفمبر 5 أيام",
+            StartDate = new DateTime(2026, 11, 1),
+            EndDate = new DateTime(2026, 11, 5), // 5 days
+            OpeningFloor = 20_000m,
+            IsClosed = false
+        };
+        _db.TrainingCycles.AddRange(cycleA, cycleB);
+        await _db.SaveChangesAsync();
+
+        var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
+
+        await _service.SaveInvoiceAsync(new Invoice
+        {
+            CycleId = cycleA.Id,
+            SupplierId = gameya.Id,
+            SourceType = InvoiceSourceType.Gameya,
+            InvoiceDate = new DateTime(2026, 10, 3),
+            Lines = new List<InvoiceLine> { new() { ItemName = "شيبسي", Quantity = 10, UnitCostPrice = 400m, PricingMode = PricingMode.DirectPrice, UnitSellPrice = 500m } }
+        }, false);
+        await _service.RecordDailySettlementAsync(cycleA.Id, new DateTime(2026, 10, 5), 4_000m);
+
+        await _service.SaveInvoiceAsync(new Invoice
+        {
+            CycleId = cycleB.Id,
+            SupplierId = gameya.Id,
+            SourceType = InvoiceSourceType.Gameya,
+            InvoiceDate = new DateTime(2026, 11, 2),
+            Lines = new List<InvoiceLine> { new() { ItemName = "شيبسي", Quantity = 10, UnitCostPrice = 400m, PricingMode = PricingMode.DirectPrice, UnitSellPrice = 600m } }
+        }, false);
+        await _service.RecordDailySettlementAsync(cycleB.Id, new DateTime(2026, 11, 4), 3_000m);
+        await _service.RecordReturnAsync(new ReturnRecord
+        {
+            CycleId = cycleB.Id,
+            ReturnDate = new DateTime(2026, 11, 5),
+            SourceType = ReturnSourceType.WasteOrDamage,
+            Description = "تالف شيبسي",
+            TotalCostReturned = 200m,
+            TotalSellReturned = 250m
+        });
+
+        // Verify zero-baseline comparison doesn't throw DivideByZeroException
+        var zeroCmp = await _service.CompareCyclesAsync(new[] { zeroCycle.Id, cycleA.Id });
+        Assert.Null(zeroCmp.Cycles[1].SalesDeltaPercent);
+        Assert.Equal(1, zeroCmp.Cycles[0].ActiveDaysCount);
+
+        // Compare cycleA (10d, 4000 sales => 400/day, profit 1000) vs cycleB (5d, 3000 sales => 600/day, profit 1750)
+        var cmp = await _service.CompareCyclesAsync(new[] { cycleA.Id, cycleB.Id });
+        Assert.Equal(2, cmp.Cycles.Count);
+        Assert.Equal(10, cmp.Cycles[0].ActiveDaysCount);
+        Assert.Equal(400m, cmp.Cycles[0].DailyAverageSales);
+        Assert.Equal(5, cmp.Cycles[1].ActiveDaysCount);
+        Assert.Equal(600m, cmp.Cycles[1].DailyAverageSales);
+        Assert.Equal(50m, cmp.Cycles[1].DailySalesDeltaPercent); // 400 -> 600 = +50%
+        Assert.Equal(75m, cmp.Cycles[1].NetProfitDeltaPercent);  // 1000 -> 1750 = +75%
+        Assert.Single(cmp.TopWasteItems);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"HisbaCompareExp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var cmpPdf = Path.Combine(tempDir, "cmp.pdf");
+            var cmpXlsx = Path.Combine(tempDir, "cmp.xlsx");
+            var profitPdf = Path.Combine(tempDir, "profit_with_cmp.pdf");
+            var profitXlsx = Path.Combine(tempDir, "profit_with_cmp.xlsx");
+
+            var profitB = await _service.GetGeneralProfitReportAsync(cycleB.Id, cycleB.StartDate, DateTime.Today, cycleB.Name);
+            ReportExportService.ExportCycleComparisonPdf(cmp, "بوفيه", cmpPdf);
+            ReportExportService.ExportCycleComparisonExcel(cmp, cmpXlsx);
+            ReportExportService.ExportGeneralProfitPdf(profitB, "بوفيه", profitPdf, cmp);
+            ReportExportService.ExportGeneralProfitExcel(profitB, profitXlsx, cmp);
+
+            Assert.True(new FileInfo(cmpPdf).Length > 1000);
+            Assert.True(new FileInfo(cmpXlsx).Length > 1000);
+            Assert.True(new FileInfo(profitPdf).Length > 1000);
+            Assert.True(new FileInfo(profitXlsx).Length > 1000);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }

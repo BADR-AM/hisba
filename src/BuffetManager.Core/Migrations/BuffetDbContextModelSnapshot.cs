@@ -53,6 +53,9 @@ namespace BuffetManager.Core.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("HighWasteItemThresholdPercent")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<bool>("IsDarkTheme")
                         .HasColumnType("INTEGER");
 
@@ -99,6 +102,9 @@ namespace BuffetManager.Core.Migrations
 
                     b.Property<decimal>("DefaultUnitSellPrice")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -225,8 +231,14 @@ namespace BuffetManager.Core.Migrations
                     b.Property<int>("CycleId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("DraftDetailsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal>("ExpectedFloor")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsDraft")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)

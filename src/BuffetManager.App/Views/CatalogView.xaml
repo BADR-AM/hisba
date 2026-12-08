@@ -14,12 +14,21 @@
         </x:Array>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <StackPanel Margin="0,0,0,16">
-                <TextBlock Text="كتالوج الأصناف ومجموعات الربح والموردين" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                <TextBlock Text="عرّف الأصناف وأسعارها الافتراضية وخامات التشغيل (السكر والأكواب) لسرعة التربيح التلقائي في الفواتير" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
-            </StackPanel>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="كتالوج الأصناف ومجموعات الربح ومقترح الشراء الذكي" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="عرّف الأصناف وأسعارها، وتابع مقترح طلبية الجمعية الذكية بناءً على معدل السحب الفعلي ونسبة الهالك" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <TabControl Grid.Row="1">
+            <TabItem Header="إدارة الأصناف والمجموعات والموردين">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <StackPanel>
 
             <!-- بطاقة إضافة / تعديل صنف -->
             <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{StaticResource AccentPurpleBrush}" BorderThickness="1.5">
@@ -86,7 +95,8 @@
 
                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                         <ui:Button Content="حفظ الصنف" Appearance="Primary" Height="38" Padding="18,0" Margin="0,0,8,0" Command="{Binding SaveItemCommand}" />
-                        <ui:Button Content="مسح / صنف جديد" Appearance="Secondary" Height="38" Command="{Binding ClearItemFormCommand}" />
+                        <ui:Button Content="مسح / صنف جديد" Appearance="Secondary" Height="38" Margin="0,0,14,0" Command="{Binding ClearItemFormCommand}" />
+                        <CheckBox Content="صنف نشط (يدخل في التنبؤ والشراء)" IsChecked="{Binding ItemIsActive}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource AccentGreenBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0" />
                     </StackPanel>
                 </StackPanel>
@@ -112,6 +122,7 @@
                             <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="التكلفة" Binding="{Binding DefaultCostPrice, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="البيع المتربح" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="110" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="56" />
                             <DataGridTemplateColumn Header="إجراءات" Width="138">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -187,6 +198,72 @@
                     </StackPanel>
                 </Border>
             </Grid>
-        </StackPanel>
-    </ScrollViewer>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- تبويب 2: مقترح الشراء الذكي (#11 Demand Forecast) -->
+            <TabItem Header="مقترح الشراء الذكي وطلبية الجمعية">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="{StaticResource AccentEmeraldBrush}" BorderThickness="1.5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="عدد أيام الدورة المستهدفة:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                                    <ui:TextBox Width="85" Text="{Binding TargetCycleDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="36" Margin="0,0,12,0" />
+                                    <ui:Button Content="حساب مقترح الطلبية" Appearance="Primary" Height="36" Command="{Binding ComputeReorderSuggestionsCommand}" />
+                                    <Border Background="#30F59E0B" CornerRadius="8" Padding="10,4" Margin="14,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding HasHighWasteItems, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding HighWasteItemsCount, StringFormat='{}⚠ {0} صنف هالكه مرتفع'}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <ui:Button Content="تصدير طلبية الجمعية PDF" Appearance="Success" Height="36" Margin="0,0,8,0" Click="ExportGameyaOrderPdf_Click" />
+                                    <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Click="ExportGameyaOrderExcel_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12">
+                            <DataGrid Style="{StaticResource ModernDataGridStyle}"
+                                      ItemsSource="{Binding ReorderSuggestions}"
+                                      CellEditEnding="ReorderGrid_CellEditEnding"
+                                      MaxHeight="420">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHighWasteWarning}" Value="True">
+                                                <Setter Property="Background" Value="#2AF59E0B" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" IsReadOnly="True" Width="1.7*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="السحب اليومي" Binding="{Binding AverageDailyConsumption, StringFormat=N2}" IsReadOnly="True" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="المتبقي التقديري" Binding="{Binding EstimatedCurrentRemainingQty, StringFormat=N1}" IsReadOnly="True" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="نسبة الهالك %" Binding="{Binding WastePercent, StringFormat='{}{0:N1}%'}" IsReadOnly="True" Width="88" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="الكمية المقترحة (قابل للتعديل)" Binding="{Binding SuggestedOrderQuantity, UpdateSourceTrigger=PropertyChanged}" Width="125" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedOrderCost, StringFormat=N2}" IsReadOnly="True" Width="110" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="الملاحظة / التحذير" Binding="{Binding StatusNote}" IsReadOnly="True" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Style="{StaticResource CompactCardStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="إجمالي التكلفة التقديرية لطلبية الجمعية:" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding EstimatedOrderTotalCost, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
 </UserControl>

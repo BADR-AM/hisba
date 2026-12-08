@@ -60,7 +60,7 @@ public partial class ReportsView : UserControl, IAsyncLoadable
         };
         if (dlg.ShowDialog() == true)
         {
-            ReportExportService.ExportGeneralProfitPdf(_vm.GeneralProfitReport, _vm.GetBuffetTitle(), dlg.FileName);
+            ReportExportService.ExportGeneralProfitPdf(_vm.GeneralProfitReport, _vm.GetBuffetTitle(), dlg.FileName, _vm.PreviousCycleComparison);
             Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
         }
     }
@@ -75,7 +75,7 @@ public partial class ReportsView : UserControl, IAsyncLoadable
         };
         if (dlg.ShowDialog() == true)
         {
-            ReportExportService.ExportGeneralProfitExcel(_vm.GeneralProfitReport, dlg.FileName);
+            ReportExportService.ExportGeneralProfitExcel(_vm.GeneralProfitReport, dlg.FileName, _vm.PreviousCycleComparison);
             Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
         }
     }
@@ -106,6 +106,36 @@ public partial class ReportsView : UserControl, IAsyncLoadable
         if (dlg.ShowDialog() == true)
         {
             ReportExportService.ExportGameyaStatementExcel(_vm.GameyaStatement, dlg.FileName);
+            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+        }
+    }
+
+    private void ExportComparisonPdf_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "حفظ مقارنة الدورات PDF",
+            Filter = "PDF Document|*.pdf",
+            FileName = $"CycleComparison_{DateTime.Today:yyyyMMdd}.pdf"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            ReportExportService.ExportCycleComparisonPdf(_vm.CycleComparison, _vm.GetBuffetTitle(), dlg.FileName);
+            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+        }
+    }
+
+    private void ExportComparisonExcel_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "تصدير مقارنة الدورات Excel",
+            Filter = "Excel Workbook|*.xlsx",
+            FileName = $"CycleComparison_{DateTime.Today:yyyyMMdd}.xlsx"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            ReportExportService.ExportCycleComparisonExcel(_vm.CycleComparison, dlg.FileName);
             Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
         }
     }

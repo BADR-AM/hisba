@@ -91,6 +91,8 @@ public class CatalogItem
     public int? CategoryId { get; set; }
     public ItemCategory? Category { get; set; }
 
+    public bool IsActive { get; set; } = true;
+
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 }
 
@@ -335,6 +337,10 @@ public class InventoryAudit
     [Column(TypeName = "decimal(18,2)")]
     public decimal Variance { get; set; }
 
+    public bool IsDraft { get; set; }
+
+    public string? DraftDetailsJson { get; set; }
+
     [MaxLength(500)]
     public string? Notes { get; set; }
 }
@@ -381,6 +387,9 @@ public class AppSettings
     public decimal GameyaDebtAlertLimit { get; set; } = 100_000m;
 
     public int CompletedScanImageRetentionDays { get; set; } = 30;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal HighWasteItemThresholdPercent { get; set; } = 10m;
 }
 
 public class MobileInboxItem

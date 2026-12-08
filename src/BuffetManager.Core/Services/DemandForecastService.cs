@@ -1,0 +1,207 @@
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.Core.Services;
+
+/// <summary>
+/// خدمة التنبؤ بالطلب ومقترح الشراء الذكي لطلبية الجمعية بناءً على استهلاك الدورات السابقة والهالك
+/// </summary>
+public class DemandForecastService
+{
+    private readonly BuffetDbContext _db;
+
+    public DemandForecastService(BuffetDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<List<ReorderSuggestionDto>> GenerateReorderSuggestionsAsync(
+        int targetCycleDays = 30,
+        int lookbackClosedCycles = 3)
+    {
+        if (targetCycleDays <= 0) targetCycleDays = 30;
+        lookbackClosedCycles = Math.Clamp(lookbackClosedCycles, 1, 6);
+
+        var settings = await _db.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+        var highWasteThreshold = settings?.HighWasteItemThresholdPercent > 0m
+            ? settings.HighWasteItemThresholdPercent
+            : 10m;
+
+        var activeItems = await _db.CatalogItems
+            .Include(c => c.Category)
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.Name)
+            .ToListAsync();
+
+        if (activeItems.Count == 0)
+            return new List<ReorderSuggestionDto>();
+
+        var closedCycles = await _db.TrainingCycles
+            .Where(c => c.IsClosed)
+            .OrderByDescending(c => c.StartDate)
+            .ThenByDescending(c => c.Id)
+            .Take(lookbackClosedCycles)
+            .ToListAsync();
+
+        var activeCycle = await _db.TrainingCycles
+            .Where(c => !c.IsClosed)
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefaultAsync();
+
+        var recentTwoClosedIds = closedCycles.Take(2).Select(c => c.Id).ToHashSet();
+        var lookbackCycleIds = closedCycles.Select(c => c.Id).ToList();
+
+        // Fallback if fewer than 2 closed cycles exist yet: include active cycle in recency check if closedCycles is empty
+        var totalLookbackDays = closedCycles.Sum(c =>
+        {
+            var end = (c.EndDate ?? DateTime.Today).Date;
+            return Math.Max(1, (end - c.StartDate.Date).Days + 1);
+        });
+
+        var lookbackInvoiceLines = lookbackCycleIds.Count > 0
+            ? await _db.InvoiceLines
+                .Include(l => l.Invoice)
+                .Where(l => l.Invoice != null &&
+                            lookbackCycleIds.Contains(l.Invoice.CycleId) &&
+                            l.Invoice.SourceType != InvoiceSourceType.ExternalExpense)
+                .ToListAsync()
+            : new List<InvoiceLine>();
+
+        var lookbackReturnLines = lookbackCycleIds.Count > 0
+            ? await _db.ReturnLines
+                .Include(rl => rl.ReturnRecord)
+                .Where(rl => rl.ReturnRecord != null &&
+                             lookbackCycleIds.Contains(rl.ReturnRecord.CycleId))
+                .ToListAsync()
+            : new List<ReturnLine>();
+
+        var lookbackWasteRecords = lookbackCycleIds.Count > 0
+            ? await _db.Returns
+                .Where(r => lookbackCycleIds.Contains(r.CycleId) && r.SourceType == ReturnSourceType.WasteOrDamage)
+                .ToListAsync()
+            : new List<ReturnRecord>();
+
+        // Incorporate latest InventoryAudit closing adjustment factor on stock velocity
+        var lookbackAudits = lookbackCycleIds.Count > 0
+            ? await _db.InventoryAudits
+                .Where(a => lookbackCycleIds.Contains(a.CycleId) && !a.IsDraft)
+                .ToListAsync()
+            : new List<InventoryAudit>();
+        var totalAuditVariance = lookbackAudits.Sum(a => a.Variance);
+
+        // Current active cycle purchases to estimate remaining stock
+        var activeInvoiceLines = activeCycle != null
+            ? await _db.InvoiceLines
+                .Include(l => l.Invoice)
+                .Where(l => l.Invoice != null &&
+                            l.Invoice.CycleId == activeCycle.Id &&
+                            l.Invoice.SourceType != InvoiceSourceType.ExternalExpense)
+                .ToListAsync()
+            : new List<InvoiceLine>();
+
+        int activeElapsedDays = activeCycle != null
+            ? Math.Max(1, (DateTime.Today - activeCycle.StartDate.Date).Days + 1)
+            : 0;
+
+        var suggestions = new List<ReorderSuggestionDto>();
+
+        foreach (var item in activeItems)
+        {
+            var normItemName = GeminiInvoiceScannerService.NormalizeArabic(item.Name);
+
+            bool MatchesLine(int? catId, string lineName) =>
+                (catId.HasValue && catId.Value == item.Id) ||
+                (!string.IsNullOrEmpty(normItemName) &&
+                 GeminiInvoiceScannerService.NormalizeArabic(lineName) == normItemName);
+
+            var itemInvLines = lookbackInvoiceLines
+                .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
+                .ToList();
+
+            var appearancesInLastTwo = itemInvLines
+                .Where(l => l.Invoice != null && recentTwoClosedIds.Contains(l.Invoice.CycleId))
+                .Select(l => l.Invoice!.CycleId)
+                .Distinct()
+                .Count();
+
+            if (recentTwoClosedIds.Count == 0 || appearancesInLastTwo == 0)
+            {
+                suggestions.Add(new ReorderSuggestionDto
+                {
+                    CatalogItemId = item.Id,
+                    ItemName = item.Name,
+                    CategoryName = item.Category?.Name ?? "عام",
+                    HasInsufficientData = true,
+                    StatusNote = "بيانات غير كافية",
+                    UnitCostPrice = item.DefaultCostPrice,
+                    SuggestedOrderQuantity = 0
+                });
+                continue;
+            }
+
+            var totalPurchasedQty = itemInvLines.Sum(l => l.Quantity);
+            var supplierReturnedQty = lookbackReturnLines
+                .Where(rl => rl.ReturnRecord!.SourceType != ReturnSourceType.WasteOrDamage && MatchesLine(rl.CatalogItemId, rl.ItemName))
+                .Sum(rl => rl.Quantity);
+
+            var wasteLinesQty = lookbackReturnLines
+                .Where(rl => rl.ReturnRecord!.SourceType == ReturnSourceType.WasteOrDamage && MatchesLine(rl.CatalogItemId, rl.ItemName))
+                .Sum(rl => rl.Quantity);
+
+            var wasteRecordFallbackQty = wasteLinesQty > 0m
+                ? 0m
+                : lookbackWasteRecords
+                    .Where(w => GeminiInvoiceScannerService.NormalizeArabic(w.Description).Contains(normItemName, StringComparison.Ordinal))
+                    .Sum(w => item.DefaultCostPrice > 0m ? Math.Round(w.TotalCostReturned / item.DefaultCostPrice, 2) : 0m);
+
+            var totalWasteQty = wasteLinesQty + wasteRecordFallbackQty;
+            var netConsumedQty = Math.Max(0m, totalPurchasedQty - supplierReturnedQty);
+
+            // Slight conservation adjustment when historical audits showed net floor deficit
+            decimal auditVelocityScale = totalAuditVariance < 0m ? 0.98m : 1.00m;
+            decimal avgDaily = totalLookbackDays > 0
+                ? Math.Round((netConsumedQty / totalLookbackDays) * auditVelocityScale, 3)
+                : 0m;
+
+            decimal wastePercent = totalPurchasedQty > 0m
+                ? Math.Round((totalWasteQty / totalPurchasedQty) * 100m, 2)
+                : 0m;
+            bool isHighWaste = wastePercent >= highWasteThreshold;
+
+            var activePurchasedQty = activeInvoiceLines
+                .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
+                .Sum(l => l.Quantity);
+            var estimatedRemaining = Math.Max(0m, Math.Round(activePurchasedQty - (avgDaily * activeElapsedDays), 2));
+
+            decimal safetyMultiplier = isHighWaste ? 0.90m : 1.10m;
+            decimal rawNeed = (avgDaily * targetCycleDays * safetyMultiplier) - estimatedRemaining;
+            int suggestedQty = rawNeed > 0m ? (int)Math.Ceiling(rawNeed) : 0;
+
+            suggestions.Add(new ReorderSuggestionDto
+            {
+                CatalogItemId = item.Id,
+                ItemName = item.Name,
+                CategoryName = item.Category?.Name ?? "عام",
+                AverageDailyConsumption = avgDaily,
+                EstimatedCurrentRemainingQty = estimatedRemaining,
+                TotalPurchasedInLookback = totalPurchasedQty,
+                TotalWasteInLookback = totalWasteQty,
+                WastePercent = wastePercent,
+                IsHighWasteWarning = isHighWaste,
+                HasInsufficientData = false,
+                StatusNote = isHighWaste
+                    ? $"هالك مرتفع ({wastePercent:N1}%) — يُنصح بتقليل الكمية"
+                    : "طلب متوازن",
+                UnitCostPrice = item.DefaultCostPrice,
+                SuggestedOrderQuantity = suggestedQty
+            });
+        }
+
+        return suggestions
+            .OrderBy(s => s.HasInsufficientData)
+            .ThenByDescending(s => s.IsHighWasteWarning)
+            .ThenByDescending(s => s.SuggestedOrderQuantity)
+            .ToList();
+    }
+}

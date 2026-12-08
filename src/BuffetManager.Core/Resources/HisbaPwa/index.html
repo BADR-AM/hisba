@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0F172A" />
+<link rel="manifest" href="/hisba-sync/manifest.json" />
+<link rel="icon" href="/hisba-sync/icon.svg" type="image/svg+xml" />
+<title>حِسبة | الموبايل الميداني (PWA)</title>
+<style>
+  :root {
+    --bg: #0F172A; --card: #111827; --sidebar: #0E1524; --border: #1E293B;
+    --em: #10B981; --amb: #F59E0B; --cyan: #06B6D4; --red: #EF4444;
+    --txt: #FFFFFF; --sub: #94A3B8;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--txt); padding: 14px 14px 76px; }
+  .wrap { max-width: 520px; margin: 0 auto; }
+  .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .brand { font-size: 20px; font-weight: 800; color: var(--em); }
+  .badge { font-size: 11.5px; padding: 5px 10px; border-radius: 99px; background: rgba(16,185,129,.15); color: var(--em); border: 1px solid rgba(16,185,129,.4); }
+  .badge.err { background: rgba(239,68,68,.15); color: #F87171; border-color: rgba(239,68,68,.4); }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+  .tab { background: var(--card); color: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
+  .tab.active { background: var(--em); color: #fff; border-color: var(--em); }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .lbl { font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+  .val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .em { color: var(--em); } .amb { color: var(--amb); } .cyan { color: var(--cyan); }
+  label { display: block; font-size: 12.5px; color: var(--sub); margin: 10px 0 5px; }
+  select, input[type=text], input[type=number] { width: 100%; background: #0B1120; color: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--txt); margin-top: 10px; }
+  .btn { width: 100%; background: var(--em); color: #fff; border: 0; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; margin-top: 12px; cursor: pointer; }
+  .btn.sec { background: #1E293B; }
+  .btn:disabled { opacity: .55; }
+  .msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--em); text-align: center; }
+  .msg.err { color: #F87171; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 8px; }
+  .qty-input { width: 78px !important; text-align: center; padding: 6px !important; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div>
+      <div class="brand">حِسبة | HISBA PWA</div>
+      <div id="cycle" style="font-size:12px;color:var(--sub)">جاري التحميل...</div>
+    </div>
+    <div id="wsBadge" class="badge">● متصل</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('photoPane', this)">📸 تصوير فاتورة</button>
+    <button class="tab" onclick="switchTab('auditPane', this)">📋 جرد سريع</button>
+    <button class="tab" onclick="switchTab('summaryPane', this)">📊 ملخص اليوم</button>
+  </div>
+
+  <!-- الشاشة 1: تصوير فاتورة -->
+  <div id="photoPane" class="pane active">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">إرسال فاتورة / صورة لجهاز الضابط</div>
+      <label>نوع الفاتورة</label>
+      <select id="srcType">
+        <option value="1">فاتورة جمعية (آجل)</option>
+        <option value="2">فاتورة خارجية (بضاعة فورية)</option>
+        <option value="3">مصروف تشغيلي (بدون بضاعة)</option>
+      </select>
+      <label>صورة الفاتورة (حد أقصى 5 MB)</label>
+      <input id="photo" type="file" accept="image/*" capture="environment" style="color:var(--sub)" />
+      <label>ملاحظة أو بيان مختصر</label>
+      <input id="note" type="text" placeholder="مثلاً: فاتورة الجمعية رقم 3..." />
+      <label class="chk">
+        <input id="enqueueAi" type="checkbox" checked />
+        <span>دفع الصورة تلقائياً لطابور القراءة بالذكاء الاصطناعي (AI)</span>
+      </label>
+      <button id="sendBtn" class="btn" onclick="sendInvoicePhoto()">إرسال الفاتورة الآن</button>
+      <div id="statusMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- الشاشة 2: جرد سريع -->
+  <div id="auditPane" class="pane">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">جرد الأصناف وإرسال مسودة للمراجعة</div>
+      <label>بحث في الكتالوج</label>
+      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف..." oninput="loadCatalog()" />
+      <div id="catalogList" style="max-height:240px;overflow-y:auto;margin-top:8px"></div>
+      <label>إجمالي الجرد الفعلي المقدر (ج.م)</label>
+      <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700" />
+      <label>اسم القائم بالجرد / ملاحظات</label>
+      <input id="auditNotes" type="text" placeholder="مثلاً: جرد نهاية اليوم..." />
+      <button id="auditBtn" class="btn" onclick="submitAuditDraft()">إرسال مسودة الجرد لجهاز الضابط</button>
+      <div id="auditMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- الشاشة 3: ملخص اليوم -->
+  <div id="summaryPane" class="pane">
+    <div class="grid">
+      <div class="card" style="margin:0"><div class="lbl">الأرضية الحالية</div><div id="floor" class="val cyan">0.00 ج.م</div></div>
+      <div class="card" style="margin:0"><div class="lbl">دين الجمعية</div><div id="debt" class="val amb">0.00 ج.م</div></div>
+      <div class="card" style="margin:0"><div class="lbl">كاش اليوم</div><div id="cash" class="val">0.00 ج.م</div></div>
+      <div class="card" style="margin:0"><div class="lbl">ربح الشهر</div><div id="profit" class="val em">0.00 ج.م</div></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">آخر المرسلات والعمليات</div>
+      <div id="recentList" style="color:var(--sub);font-size:13px">لا توجد مرسلات بعد</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const URL_TOKEN = __HISBA_SESSION_TOKEN__;
+if (URL_TOKEN) {
+  try { sessionStorage.setItem('hisba_session_token', URL_TOKEN); } catch {}
+}
+const getToken = () => {
+  try { return sessionStorage.getItem('hisba_session_token') || URL_TOKEN || ''; } catch { return URL_TOKEN || ''; }
+};
+const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
+const auditCounts = {};
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/hisba-sync/sw.js').catch(() => {});
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'auditPane' && !document.getElementById('catalogList').children.length) loadCatalog();
+}
+
+function setTokenExpiredUi(targetMsgEl) {
+  const b = document.getElementById('wsBadge');
+  b.textContent = '● الجلسة منتهية — امسح QR';
+  b.classList.add('err');
+  if (targetMsgEl) {
+    targetMsgEl.textContent = 'انتهت صلاحية رمز الجلسة — يُرجى إعادة مسح كود QR من شاشة حِسبة.';
+    targetMsgEl.classList.add('err');
+  }
+}
+
+function applyData(d) {
+  document.getElementById('cycle').textContent = d.buffetTitle + ' • ' + d.cycleName;
+  document.getElementById('floor').textContent = fmt(d.currentFloor);
+  document.getElementById('debt').textContent = fmt(d.currentGameyaDebt);
+  document.getElementById('cash').textContent = fmt(d.todayNetCash);
+  document.getElementById('profit').textContent = fmt(d.monthNetProfit);
+  const list = document.getElementById('recentList');
+  if (d.recentInbox && d.recentInbox.length) {
+    list.innerHTML = d.recentInbox.map(x => `<div class="item"><span>${x.note}</span><span>${x.time} • ${x.processed ? 'تم الاعتماد' : 'قيد المراجعة'}</span></div>`).join('');
+  }
+}
+
+async function fetchStatus() {
+  try {
+    const r = await fetch('/api/status', { headers: { 'X-Hisba-Token': getToken() } });
+    if (r.status === 401) { setTokenExpiredUi(); return; }
+    if (r.ok) applyData(await r.json());
+  } catch {}
+}
+
+function connectWs() {
+  try {
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?token=' + encodeURIComponent(getToken()));
+    ws.onmessage = e => { try { applyData(JSON.parse(e.data)); } catch {} };
+    ws.onclose = () => setTimeout(connectWs, 4000);
+  } catch {}
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1400;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const c = document.createElement('canvas');
+        c.width = img.width * scale; c.height = img.height * scale;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.80));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function sendInvoicePhoto() {
+  const btn = document.getElementById('sendBtn');
+  const msg = document.getElementById('statusMsg');
+  msg.classList.remove('err');
+  const file = document.getElementById('photo').files[0];
+  const note = document.getElementById('note').value.trim();
+  const sourceType = parseInt(document.getElementById('srcType').value, 10);
+  const enqueueAi = document.getElementById('enqueueAi').checked;
+  if (!file && !note) { msg.textContent = 'اختر صورة أو اكتب ملاحظة أولاً'; return; }
+  btn.disabled = true; msg.textContent = 'جاري الضغط والإرسال...';
+  try {
+    const imageBase64 = file ? await compressImage(file) : null;
+    if (imageBase64 && imageBase64.length * 0.75 > 5 * 1024 * 1024) {
+      msg.textContent = 'حجم الصورة يتجاوز الحد الأقصى المسموح (5 MB)';
+      msg.classList.add('err');
+      return;
+    }
+    const res = await fetch('/api/sync/invoice-photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': getToken() },
+      body: JSON.stringify({ note, sourceType, imageBase64, enqueueAi, sender: 'جوال الكاشير' })
+    });
+    if (res.status === 401) { setTokenExpiredUi(msg); return; }
+    if (res.status === 413) { msg.textContent = 'الصورة أكبر من 5 MB'; msg.classList.add('err'); return; }
+    const data = await res.json();
+    msg.textContent = data.message || 'تم الإرسال بنجاح!';
+    document.getElementById('photo').value = '';
+    document.getElementById('note').value = '';
+    fetchStatus();
+  } catch {
+    msg.textContent = 'تعذر الإرسال — تأكد من الاتصال بالواي فاي';
+    msg.classList.add('err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadCatalog() {
+  const q = document.getElementById('catalogSearch').value.trim();
+  const list = document.getElementById('catalogList');
+  try {
+    const r = await fetch('/api/catalog?q=' + encodeURIComponent(q), { headers: { 'X-Hisba-Token': getToken() } });
+    if (r.status === 401) { setTokenExpiredUi(document.getElementById('auditMsg')); return; }
+    if (!r.ok) return;
+    const items = await r.json();
+    list.innerHTML = items.map(it => {
+      const val = auditCounts[it.id] ?? '';
+      return `<div class="item">
+        <div><strong>${it.name}</strong><div style="font-size:11px;color:var(--sub)">${it.categoryName} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}</div></div>
+        <input type="number" step="0.5" class="qty-input" value="${val}" placeholder="الكمية" onchange="auditCounts[${it.id}]=this.value;recomputeAuditEstimate()" data-sell="${it.defaultSellPrice}" />
+      </div>`;
+    }).join('');
+  } catch {}
+}
+
+function recomputeAuditEstimate() {
+  // Optional auto-assist left cleanly to user input if they prefer total floor entry
+}
+
+async function submitAuditDraft() {
+  const btn = document.getElementById('auditBtn');
+  const msg = document.getElementById('auditMsg');
+  msg.classList.remove('err');
+  const actualFloor = parseFloat(document.getElementById('auditActualFloor').value || '0');
+  const notes = document.getElementById('auditNotes').value.trim();
+  const countedItems = Object.entries(auditCounts).filter(([,v]) => v !== '' && Number(v) >= 0).map(([id, qty]) => ({ catalogItemId: Number(id), quantity: Number(qty) }));
+  if (actualFloor <= 0 && countedItems.length === 0) {
+    msg.textContent = 'أدخل إجمالي الجرد أو كمية صنف واحد على الأقل';
+    return;
+  }
+  btn.disabled = true; msg.textContent = 'جاري إرسال مسودة الجرد...';
+  try {
+    const res = await fetch('/api/sync/audit-draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': getToken() },
+      body: JSON.stringify({ actualFloor, notes, countedItems, countedBy: 'جوال الكاشير' })
+    });
+    if (res.status === 401) { setTokenExpiredUi(msg); return; }
+    const data = await res.json();
+    msg.textContent = data.message || 'تم إرسال مسودة الجرد بنجاح!';
+    document.getElementById('auditNotes').value = '';
+    fetchStatus();
+  } catch {
+    msg.textContent = 'تعذر إرسال الجرد — تأكد من الاتصال بالشبكة';
+    msg.classList.add('err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+fetchStatus();
+connectWs();
+setInterval(fetchStatus, 10000);
+</script>
+</body>
+</html>
