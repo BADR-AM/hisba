@@ -41,23 +41,23 @@
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#1E2563EB" Offset="0" />
-        <GradientStop Color="#062563EB" Offset="1" />
+        <GradientStop Color="#382563EB" Offset="0" />
+        <GradientStop Color="#141E3A8A" Offset="1" />
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#1EF59E0B" Offset="0" />
-        <GradientStop Color="#06F59E0B" Offset="1" />
+        <GradientStop Color="#38F59E0B" Offset="0" />
+        <GradientStop Color="#1478350F" Offset="1" />
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#1E06B6D4" Offset="0" />
-        <GradientStop Color="#0606B6D4" Offset="1" />
+        <GradientStop Color="#3806B6D4" Offset="0" />
+        <GradientStop Color="#14164E63" Offset="1" />
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#2210B981" Offset="0" />
-        <GradientStop Color="#0810B981" Offset="1" />
+        <GradientStop Color="#4210B981" Offset="0" />
+        <GradientStop Color="#18065F46" Offset="1" />
     </LinearGradientBrush>
 
     <DropShadowEffect x:Key="SoftCardShadow" Color="#000000" BlurRadius="16" ShadowDepth="3" Opacity="0.24" Direction="270" />

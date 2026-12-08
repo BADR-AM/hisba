@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
@@ -31,8 +32,10 @@ public partial class MainWindow : FluentWindow
 
         _appState.StateChanged += UpdateSidebarInfo;
         _appState.NavigateRequested += NavigateToTag;
+        _syncServer.StatusChanged += UpdateFooterStatus;
         _syncServer.InboxItemReceived += _ => Dispatcher.Invoke(async () =>
         {
+            UpdateFooterStatus();
             if (PageHost.Content is IAsyncLoadable loadable)
                 await loadable.LoadAsync();
         });
@@ -40,6 +43,7 @@ public partial class MainWindow : FluentWindow
         Loaded += async (_, _) =>
         {
             UpdateSidebarInfo();
+            UpdateFooterStatus();
             await NavigateAsync("dashboard");
         };
     }
@@ -68,6 +72,25 @@ public partial class MainWindow : FluentWindow
             SidebarFloorText.Text = $"\u200E{_appState.LiveFloorBalance:N2} ج.م";
             SidebarDebtText.Text = $"\u200E{_appState.LiveGameyaDebt:N2} ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
+            UpdateFooterStatus();
+        });
+    }
+
+    private void UpdateFooterStatus()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var dbPath = BackupService.GetDatabasePath();
+            var sizeKb = File.Exists(dbPath) ? new FileInfo(dbPath).Length / 1024.0 : 0;
+            FooterDbText.Text = sizeKb >= 1024
+                ? $"قاعدة البيانات: SQLite نشطة ({sizeKb / 1024.0:N1} MB)"
+                : $"قاعدة البيانات: SQLite نشطة ({sizeKb:N0} KB)";
+
+            FooterServerText.Text = _syncServer.IsRunning
+                ? $"الخادم المحلي: Active • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}"
+                : "الخادم المحلي: متوقف";
+            FooterDevicesText.Text = $"الأجهزة المتصلة: {_syncServer.ConnectedClientsCount}";
+            FooterVersionText.Text = $"نظام حِسبة {AppStateService.AppVersion} • Windows x64";
         });
     }
 

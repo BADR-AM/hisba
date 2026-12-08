@@ -60,56 +60,96 @@ public partial class AnimatedRevenueChart : UserControl
         double h = LinesCanvas.ActualHeight;
         if (w <= 10 || h <= 10) return;
 
-        // Find max scale matching heights computed in VM (maxChartHeight = 195)
         double maxH = 195.0;
         double colW = w / list.Count;
 
-        var cashPts = new PointCollection();
-        var floorPts = new PointCollection();
+        var cashPts = new List<Point>();
+        var floorPts = new List<Point>();
 
-        // Notice parent Grid is FlowDirection=RightToLeft, so UniformGrid places item 0 on the right!
-        // In Canvas (FlowDirection=LeftToRight), item i center X = w - (i + 0.5) * colW
         for (int i = 0; i < list.Count; i++)
         {
             double x = w - (i + 0.5) * colW;
-            double yCash = h - Math.Min(h - 6, (list[i].NetCashHeight / maxH) * (h - 10));
-            double yFloor = h - Math.Min(h - 6, (list[i].FloorAddedHeight / maxH) * (h - 10));
+            double yCash = h - Math.Min(h - 8, (list[i].NetCashHeight / maxH) * (h - 10));
+            double yFloor = h - Math.Min(h - 8, (list[i].FloorAddedHeight / maxH) * (h - 10));
 
             cashPts.Add(new Point(x, yCash));
             floorPts.Add(new Point(x, yFloor));
         }
 
-        DrawSeriesLine(floorPts, Color.FromRgb(0x25, 0x63, 0xEB));
-        DrawSeriesLine(cashPts, Color.FromRgb(0x06, 0xB6, 0xD4));
+        DrawSmoothSplineWithArea(floorPts, h, Color.FromRgb(0x25, 0x63, 0xEB), areaAlpha: 38);
+        DrawSmoothSplineWithArea(cashPts, h, Color.FromRgb(0x06, 0xB6, 0xD4), areaAlpha: 44);
     }
 
-    private void DrawSeriesLine(PointCollection pts, Color color)
+    private void DrawSmoothSplineWithArea(List<Point> pts, double bottomY, Color color, byte areaAlpha)
     {
-        var brush = new SolidColorBrush(color);
+        if (pts.Count == 0) return;
+
         if (pts.Count > 1)
         {
-            var poly = new Polyline
+            // Build smooth cubic Bezier segments through all points
+            var strokeFigure = new PathFigure { StartPoint = pts[0], IsClosed = false };
+            var areaFigure = new PathFigure { StartPoint = new Point(pts[0].X, bottomY), IsClosed = true };
+            areaFigure.Segments.Add(new LineSegment(pts[0], false));
+
+            for (int i = 0; i < pts.Count - 1; i++)
             {
-                Points = pts,
-                Stroke = brush,
-                StrokeThickness = 2.5,
-                StrokeLineJoin = PenLineJoin.Round
+                var p0 = i > 0 ? pts[i - 1] : pts[0];
+                var p1 = pts[i];
+                var p2 = pts[i + 1];
+                var p3 = i + 2 < pts.Count ? pts[i + 2] : p2;
+
+                var cp1 = new Point(
+                    p1.X + (p2.X - p0.X) / 6.0,
+                    p1.Y + (p2.Y - p0.Y) / 6.0);
+                var cp2 = new Point(
+                    p2.X - (p3.X - p1.X) / 6.0,
+                    p2.Y - (p3.Y - p1.Y) / 6.0);
+
+                strokeFigure.Segments.Add(new BezierSegment(cp1, cp2, p2, true));
+                areaFigure.Segments.Add(new BezierSegment(cp1, cp2, p2, true));
+            }
+
+            areaFigure.Segments.Add(new LineSegment(new Point(pts[^1].X, bottomY), false));
+
+            var areaBrush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0, 1),
+                GradientStops = new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(areaAlpha, color.R, color.G, color.B), 0),
+                    new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1)
+                }
             };
-            LinesCanvas.Children.Add(poly);
+
+            LinesCanvas.Children.Add(new Path
+            {
+                Data = new PathGeometry(new[] { areaFigure }),
+                Fill = areaBrush
+            });
+
+            LinesCanvas.Children.Add(new Path
+            {
+                Data = new PathGeometry(new[] { strokeFigure }),
+                Stroke = new SolidColorBrush(color),
+                StrokeThickness = 2.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round
+            });
         }
 
         foreach (var pt in pts)
         {
             var dot = new Ellipse
             {
-                Width = 8,
-                Height = 8,
-                Fill = brush,
+                Width = 8.5,
+                Height = 8.5,
+                Fill = new SolidColorBrush(color),
                 Stroke = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A)),
-                StrokeThickness = 1.5
+                StrokeThickness = 1.8
             };
-            Canvas.SetLeft(dot, pt.X - 4);
-            Canvas.SetTop(dot, pt.Y - 4);
+            Canvas.SetLeft(dot, pt.X - 4.25);
+            Canvas.SetTop(dot, pt.Y - 4.25);
             LinesCanvas.Children.Add(dot);
         }
     }
