@@ -1,0 +1,229 @@
+<UserControl x:Class="BuffetManager.App.Views.ReturnsAndPaymentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:models="clr-namespace:BuffetManager.Core.Models;assembly=BuffetManager.Core"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}">
+
+    <UserControl.Resources>
+        <x:Array x:Key="ReturnTypesList" Type="{x:Type models:ReturnSourceType}">
+            <models:ReturnSourceType>Gameya</models:ReturnSourceType>
+            <models:ReturnSourceType>External</models:ReturnSourceType>
+            <models:ReturnSourceType>WasteOrDamage</models:ReturnSourceType>
+        </x:Array>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="المرتجعات وسداد دين الجمعية" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="سجّل مرتجعات الجمعية أو الخارجي أو الهالك، وتابع سدادات الجمعية الآجلة ورصيدها التراكمي" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <TabControl Grid.Row="1">
+            <!-- تبويب 1: سداد الجمعية وكشف الحساب -->
+            <TabItem Header="سداد دين الجمعية وكشف الحساب">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="1.65*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- بطاقة تسجيل دفعة سداد -->
+                            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1.5">
+                                <StackPanel>
+                                    <TextBlock Text="الرصيد المستحق للجمعية حالياً" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,4,0,16" />
+
+                                    <TextBlock Text="تسجيل دفعة سداد آجل" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
+
+                                    <TextBlock Text="تاريخ السداد" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <DatePicker SelectedDate="{Binding PaymentDate}" Height="38" FlowDirection="LeftToRight" Margin="0,0,0,10" />
+
+                                    <TextBlock Text="المبلغ المسدد (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding PaymentAmount, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" FontSize="17" FontWeight="Bold" Height="42" Margin="0,0,0,10" />
+
+                                    <TextBlock Text="رقم الإيصال / المرجع" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding PaymentReceiptRef, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: إيصال توريد 504" Height="38" Margin="0,0,0,10" />
+
+                                    <CheckBox Content="تم السداد من نقدية البوفيه المحصلة" IsChecked="{Binding PaidFromBuffetCash}" Margin="0,0,0,10" />
+
+                                    <TextBlock Text="ملاحظات" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding PaymentNotes, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,14" />
+
+                                    <ui:Button Content="تسجيل دفعة السداد" Appearance="Primary" Height="42" HorizontalAlignment="Stretch" FontWeight="Bold"
+                                               Command="{Binding SavePaymentCommand}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- كشف حساب الجمعية التراكمي -->
+                            <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="كشف حساب الجمعية (الرصيد قبل / بعد)" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="الرصيد الافتتاحي:" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                                            <TextBlock Text="{Binding Statement.OpeningDebt, Converter={StaticResource CurrencyConverter}}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Statement.Rows}" IsReadOnly="True" MaxHeight="360">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="96" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="الحركة" Binding="{Binding TransactionType}" Width="118" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="البيان" Binding="{Binding Reference}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="الرصيد قبل" Binding="{Binding BalanceBefore, StringFormat=N2}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="مدين (+)" Binding="{Binding DebitAdded, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="دائن (-)" Binding="{Binding CreditDeducted, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="الرصيد بعد" Binding="{Binding BalanceAfter, StringFormat=N2}" Width="105" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="سجل دفعات السداد المسجلة" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
+                                <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding PaymentsHistory}" IsReadOnly="True" MaxHeight="220">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding PaymentDate, StringFormat='yyyy-MM-dd'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="المبلغ المسدد" Binding="{Binding Amount, StringFormat=N2}" Width="125" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptRef}" Width="145" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTemplateColumn Header="حذف" Width="70">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3" HorizontalAlignment="Center"
+                                                               Command="{Binding DataContext.DeletePaymentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- تبويب 2: المرتجعات والهالك -->
+            <TabItem Header="المرتجعات والهالك">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{StaticResource AccentRedBrush}" BorderThickness="1.5">
+                            <StackPanel>
+                                <TextBlock Text="تسجيل مرتجع (جمعية / خارجي) أو تالف" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" Margin="0,0,0,12" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.2*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="0.95*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="1.6*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="0.9*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="0.95*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="0.9*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="نوع المرتجع" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ComboBox ItemsSource="{StaticResource ReturnTypesList}" SelectedItem="{Binding ReturnSourceType}" Height="38">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource EnumArabic}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="التاريخ" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <DatePicker SelectedDate="{Binding ReturnDate}" Height="38" FlowDirection="LeftToRight" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="البيان / الصنف المرتجع" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding ReturnDescription, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: مرتجع 2 كرتونة عصير" Height="38" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="6">
+                                        <TextBlock Text="قيمة التكلفة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding ReturnCost, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="8">
+                                        <TextBlock Text="المتربح (يخصم من الأرضية)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding ReturnSellValue, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="10" IsEnabled="{Binding IsExternalReturn}">
+                                        <TextBlock Text="كاش مسترد (للخارجي)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding ReturnCashRefunded, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0" Text="{Binding ReturnNotes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="ملاحظات إضافية..." Height="38" />
+                                    <ui:Button Grid.Column="2" Content="حفظ المرتجع" Appearance="Danger" Height="40" Padding="26,0" FontWeight="Bold"
+                                               Command="{Binding SaveReturnCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#1E10B981" BorderBrush="{StaticResource AccentGreenBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,10"
+                                Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
+                            <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource AccentGreenBrush}" FontWeight="SemiBold" />
+                        </Border>
+
+                        <Border Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="سجل المرتجعات والهالك" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
+                                <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding ReturnsHistory}" IsReadOnly="True" MaxHeight="300">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding ReturnDate, StringFormat='yyyy-MM-dd'}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding SourceType, Converter={StaticResource EnumArabic}}" Width="155" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="البيان" Binding="{Binding Description}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCostReturned, StringFormat=N2}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="المخصوم من الأرضية" Binding="{Binding TotalSellReturned, StringFormat=N2}" Width="140" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="كاش مسترد" Binding="{Binding CashRefunded, StringFormat=N2}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTemplateColumn Header="حذف" Width="70">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3" HorizontalAlignment="Center"
+                                                               Command="{Binding DataContext.DeleteReturnCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

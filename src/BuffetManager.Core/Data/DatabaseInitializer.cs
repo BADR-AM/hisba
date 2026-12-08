@@ -1,0 +1,98 @@
+using BuffetManager.Core.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.Core.Data;
+
+public static class DatabaseInitializer
+{
+    public static async Task EnsureInitializedAsync(BuffetDbContext db)
+    {
+        await db.Database.EnsureCreatedAsync();
+
+        if (!await db.AppSettings.AnyAsync())
+        {
+            db.AppSettings.Add(new AppSettings
+            {
+                Id = 1,
+                BuffetTitle = "حِسبة — بوفيه مركز تدريب المجندين",
+                IsDarkTheme = true,
+                AutoBackupEnabled = true
+            });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.Suppliers.AnyAsync())
+        {
+            db.Suppliers.AddRange(
+                new Supplier { Name = "جمعية الأبطال 44 بوسط الدلتا", IsGameya = true, Notes = "المورد الرئيسي الآجل (الجمعية)" },
+                new Supplier { Name = "مشتريات خارجية عامة", IsGameya = false, Notes = "تجار وموردون من خارج المركز (دفع فوري)" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.ItemCategories.AnyAsync())
+        {
+            var teaGroup = new ItemCategory { Name = "ركن الشاي والأعشاب", IsProfitGroup = true, ColorHex = "#10B981" };
+            var indomieGroup = new ItemCategory { Name = "ركن الإندومي", IsProfitGroup = true, ColorHex = "#F59E0B" };
+            var snacks = new ItemCategory { Name = "سناكس وشيبسي", IsProfitGroup = false, ColorHex = "#3B82F6" };
+            var drinks = new ItemCategory { Name = "عصائر ومياه غازية", IsProfitGroup = false, ColorHex = "#06B6D4" };
+            var biscuits = new ItemCategory { Name = "بسكويت وكيك", IsProfitGroup = false, ColorHex = "#8B5CF6" };
+            var tobacco = new ItemCategory { Name = "سجائر", IsProfitGroup = false, ColorHex = "#64748B" };
+            var general = new ItemCategory { Name = "أصناف عامة ومستلزمات", IsProfitGroup = false, ColorHex = "#EC4899" };
+
+            db.ItemCategories.AddRange(teaGroup, indomieGroup, snacks, drinks, biscuits, tobacco, general);
+            await db.SaveChangesAsync();
+
+            db.CatalogItems.AddRange(
+                // سناكس وشيبسي
+                new CatalogItem { Name = "كرتونة شيبسي تايجر 5ج - 24ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 24, DefaultUnitSellPrice = 5m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = snacks.Id },
+                new CatalogItem { Name = "كرتونة سناكس جاجوار 5ج - 12ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 5m, DefaultCostPrice = 51m, DefaultSellPrice = 60m, CategoryId = snacks.Id },
+                new CatalogItem { Name = "تايجر اكسلانس 10ج - 20ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 200m, CategoryId = snacks.Id },
+
+                // عصائر ومياه غازية
+                new CatalogItem { Name = "بالتة عصير أصلان 200 ملل - 27", PricingMode = PricingMode.UnitBased, UnitsPerPack = 27, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 270m, CategoryId = drinks.Id },
+                new CatalogItem { Name = "بالتة ستينج 250 ملل بيبسي بلاستيك - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 129m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
+                new CatalogItem { Name = "كوكاكولا أكشن 300 ملل - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 130m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
+                new CatalogItem { Name = "كرتونة مياه صغيرة 0.60 لتر أكوا فينا - 20", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 6m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = drinks.Id },
+
+                // بسكويت وكيك
+                new CatalogItem { Name = "بسكويت سايلو سادة وملح", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 600m, DefaultCostPrice = 420m, DefaultSellPrice = 600m, CategoryId = biscuits.Id },
+                new CatalogItem { Name = "بسكويت ويفر 8 علبة", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 576m, DefaultCostPrice = 240m, DefaultSellPrice = 576m, CategoryId = biscuits.Id },
+                new CatalogItem { Name = "كرتونة كيك إيديتا هوهوز / توينكز 8*24", PricingMode = PricingMode.UnitBased, UnitsPerPack = 192, DefaultUnitSellPrice = 6m, DefaultCostPrice = 800m, DefaultSellPrice = 1152m, CategoryId = biscuits.Id },
+
+                // سجائر
+                new CatalogItem { Name = "سجائر كليوباترا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 60m, DefaultCostPrice = 53m, DefaultSellPrice = 60m, CategoryId = tobacco.Id },
+                new CatalogItem { Name = "سجائر LM", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 40m, DefaultCostPrice = 28m, DefaultSellPrice = 40m, CategoryId = tobacco.Id },
+
+                // ركن الشاي والأعشاب (المشروب يُسعّر والخامات بدون تربيح منفصل)
+                new CatalogItem { Name = "شاي العروسة 100 فتلة", PricingMode = PricingMode.UnitBased, UnitsPerPack = 100, DefaultUnitSellPrice = 5m, DefaultCostPrice = 68m, DefaultSellPrice = 500m, CategoryId = teaGroup.Id },
+                new CatalogItem { Name = "أعشاب وسط الدلتا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 240m, DefaultCostPrice = 20m, DefaultSellPrice = 240m, CategoryId = teaGroup.Id },
+                new CatalogItem { Name = "كوب شاي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 29.5m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
+                new CatalogItem { Name = "سكر أبيض", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 35m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
+
+                // ركن الإندومي
+                new CatalogItem { Name = "إندومي 44 كيس", PricingMode = PricingMode.UnitBased, UnitsPerPack = 44, DefaultUnitSellPrice = 11m, DefaultCostPrice = 310m, DefaultSellPrice = 484m, CategoryId = indomieGroup.Id },
+                new CatalogItem { Name = "كوب للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 49m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
+                new CatalogItem { Name = "ملعقة - شوكة للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 16m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
+
+                // عامة
+                new CatalogItem { Name = "عمود مناديل زينة - 12", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 30m, DefaultCostPrice = 20m, DefaultSellPrice = 30m, CategoryId = general.Id }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.TrainingCycles.AnyAsync())
+        {
+            db.TrainingCycles.Add(new TrainingCycle
+            {
+                Name = $"دورة {DateTime.Today:yyyy-MM}",
+                StartDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
+                OpeningFloor = 0m,
+                OpeningGameyaDebt = 0m,
+                IsClosed = false,
+                Notes = "الدورة الافتراضية الحالية"
+            });
+            await db.SaveChangesAsync();
+        }
+    }
+}

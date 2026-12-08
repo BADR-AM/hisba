@@ -1,0 +1,23 @@
+﻿<Application x:Class="BuffetManager.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:conv="clr-namespace:BuffetManager.App.Converters">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+                <ResourceDictionary Source="Styles/AppTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:CurrencyConverter x:Key="CurrencyConverter" />
+            <conv:PlainDecimalConverter x:Key="PlainDecimalConverter" />
+            <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
+            <conv:NullOrEmptyToVisibilityConverter x:Key="NotEmptyToVis" />
+            <conv:PositiveNegativeBrushConverter x:Key="PosNegBrush" />
+            <conv:EnumToArabicConverter x:Key="EnumArabic" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

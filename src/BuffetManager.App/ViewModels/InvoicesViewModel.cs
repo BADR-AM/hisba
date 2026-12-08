@@ -1,0 +1,459 @@
+using System.Collections.ObjectModel;
+using BuffetManager.App.Services;
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.App.ViewModels;
+
+public partial class InvoiceLineVm : ObservableObject
+{
+    private bool _isUpdating;
+    public Action? TotalsChanged { get; set; }
+
+    public int? CatalogItemId { get; set; }
+
+    [ObservableProperty] private string _itemName = string.Empty;
+    [ObservableProperty] private int? _categoryId;
+    [ObservableProperty] private decimal _quantity = 1m;
+    [ObservableProperty] private decimal _unitCostPrice;
+    [ObservableProperty] private decimal _totalCost;
+    [ObservableProperty] private PricingMode _pricingMode = PricingMode.UnitBased;
+    [ObservableProperty] private int _unitsPerPack = 1;
+    [ObservableProperty] private decimal _unitSellPrice;
+    [ObservableProperty] private decimal _sellPricePerPack;
+    [ObservableProperty] private decimal _totalSellValue;
+    [ObservableProperty] private decimal _lineProfit;
+
+    public bool IsUnitBased => PricingMode == PricingMode.UnitBased;
+    public bool IsConsumable => PricingMode == PricingMode.ConsumableZero;
+
+    partial void OnQuantityChanged(decimal value) => RecalculateFromUnitInputs();
+    partial void OnUnitCostPriceChanged(decimal value) => RecalculateFromUnitInputs();
+    partial void OnUnitsPerPackChanged(int value) => RecalculateFromUnitInputs();
+    partial void OnUnitSellPriceChanged(decimal value) => RecalculateFromUnitInputs();
+
+    partial void OnPricingModeChanged(PricingMode value)
+    {
+        OnPropertyChanged(nameof(IsUnitBased));
+        OnPropertyChanged(nameof(IsConsumable));
+        RecalculateFromUnitInputs();
+    }
+
+    partial void OnTotalSellValueChanged(decimal value)
+    {
+        if (_isUpdating) return;
+        _isUpdating = true;
+        try
+        {
+            if (PricingMode == PricingMode.ConsumableZero)
+            {
+                TotalSellValue = 0m;
+                SellPricePerPack = 0m;
+                UnitSellPrice = 0m;
+            }
+            else if (Quantity > 0)
+            {
+                var perPack = Math.Round(value / Quantity, 2);
+                SellPricePerPack = perPack;
+                if (PricingMode == PricingMode.UnitBased && UnitsPerPack > 0)
+                    UnitSellPrice = Math.Round(perPack / UnitsPerPack, 2);
+                else
+                {
+                    PricingMode = PricingMode.DirectPrice;
+                    UnitSellPrice = perPack;
+                }
+            }
+            LineProfit = TotalSellValue - TotalCost;
+            TotalsChanged?.Invoke();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+
+    public void RecalculateFromUnitInputs()
+    {
+        if (_isUpdating) return;
+        _isUpdating = true;
+        try
+        {
+            var model = new InvoiceLine
+            {
+                Quantity = Quantity,
+                UnitCostPrice = UnitCostPrice,
+                PricingMode = PricingMode,
+                UnitsPerPack = UnitsPerPack,
+                UnitSellPrice = UnitSellPrice
+            };
+            AccountingService.ComputeLineTotals(model, InvoiceSourceType.Gameya);
+            TotalCost = model.TotalCost;
+            SellPricePerPack = model.SellPricePerPack;
+            TotalSellValue = model.TotalSellValue;
+            LineProfit = model.LineProfit;
+            TotalsChanged?.Invoke();
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+    }
+
+    public void ApplyCatalogItem(CatalogItem item)
+    {
+        _isUpdating = true;
+        try
+        {
+            CatalogItemId = item.Id;
+            ItemName = item.Name;
+            CategoryId = item.CategoryId;
+            PricingMode = item.PricingMode;
+            UnitsPerPack = Math.Max(1, item.UnitsPerPack);
+            if (UnitCostPrice == 0m) UnitCostPrice = item.DefaultCostPrice;
+            UnitSellPrice = item.PricingMode == PricingMode.DirectPrice
+                ? item.DefaultSellPrice
+                : item.DefaultUnitSellPrice;
+        }
+        finally
+        {
+            _isUpdating = false;
+        }
+        RecalculateFromUnitInputs();
+    }
+}
+
+public partial class InvoicesViewModel : ObservableObject
+{
+    private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly AppStateService _appState;
+
+    public InvoicesViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    {
+        _dbFactory = dbFactory;
+        _appState = appState;
+    }
+
+    [ObservableProperty] private ObservableCollection<Supplier> _suppliers = new();
+    [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
+    [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
+    [ObservableProperty] private ObservableCollection<InvoiceLineVm> _lines = new();
+    [ObservableProperty] private ObservableCollection<Invoice> _invoiceHistory = new();
+
+    // Header fields
+    [ObservableProperty] private int _editingInvoiceId;
+    [ObservableProperty] private InvoiceSourceType _sourceType = InvoiceSourceType.Gameya;
+    [ObservableProperty] private Supplier? _selectedSupplier;
+    [ObservableProperty] private DateTime _invoiceDate = DateTime.Today;
+    [ObservableProperty] private string _statementNumber = string.Empty;
+    [ObservableProperty] private string _receiptNumber = string.Empty;
+    [ObservableProperty] private string _notes = string.Empty;
+    [ObservableProperty] private string? _imagePath;
+
+    // Fast entry line bar
+    [ObservableProperty] private CatalogItem? _selectedCatalogItem;
+    [ObservableProperty] private string _quickItemName = string.Empty;
+    [ObservableProperty] private decimal _quickQty = 1m;
+    [ObservableProperty] private decimal _quickUnitCost;
+    [ObservableProperty] private PricingMode _quickPricingMode = PricingMode.UnitBased;
+    [ObservableProperty] private int _quickUnitsPerPack = 1;
+    [ObservableProperty] private decimal _quickUnitSellPrice;
+    [ObservableProperty] private ItemCategory? _quickCategory;
+
+    // Live totals
+    [ObservableProperty] private decimal _totalCost;
+    [ObservableProperty] private decimal _totalSellValue;
+    [ObservableProperty] private decimal _profitMargin;
+    [ObservableProperty] private decimal _debtBefore;
+    [ObservableProperty] private decimal _debtAfter;
+
+    // Filters & status
+    [ObservableProperty] private string _historySearchText = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _updateCatalogOnSave = true;
+
+    public bool IsExpenseOnly => SourceType == InvoiceSourceType.ExternalExpense;
+    public bool IsGameya => SourceType == InvoiceSourceType.Gameya;
+
+    partial void OnSourceTypeChanged(InvoiceSourceType value)
+    {
+        OnPropertyChanged(nameof(IsExpenseOnly));
+        OnPropertyChanged(nameof(IsGameya));
+
+        if (Suppliers.Any())
+        {
+            SelectedSupplier = value == InvoiceSourceType.Gameya
+                ? Suppliers.FirstOrDefault(s => s.IsGameya) ?? Suppliers.First()
+                : Suppliers.FirstOrDefault(s => !s.IsGameya) ?? Suppliers.First();
+        }
+
+        if (value == InvoiceSourceType.ExternalExpense)
+        {
+            QuickPricingMode = PricingMode.ConsumableZero;
+        }
+        RecalculateInvoiceSummary();
+    }
+
+    partial void OnSelectedCatalogItemChanged(CatalogItem? value)
+    {
+        if (value == null) return;
+        QuickItemName = value.Name;
+        QuickPricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : value.PricingMode;
+        QuickUnitsPerPack = Math.Max(1, value.UnitsPerPack);
+        QuickUnitCost = value.DefaultCostPrice;
+        QuickUnitSellPrice = value.PricingMode == PricingMode.DirectPrice
+            ? value.DefaultSellPrice
+            : value.DefaultUnitSellPrice;
+        QuickCategory = Categories.FirstOrDefault(c => c.Id == value.CategoryId);
+    }
+
+    public async Task LoadAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        Suppliers = new ObservableCollection<Supplier>(await db.Suppliers.OrderByDescending(s => s.IsGameya).ToListAsync());
+        CatalogItems = new ObservableCollection<CatalogItem>(await db.CatalogItems.Include(c => c.Category).OrderBy(c => c.Name).ToListAsync());
+        Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
+
+        if (SelectedSupplier == null && Suppliers.Any())
+        {
+            SelectedSupplier = SourceType == InvoiceSourceType.Gameya
+                ? Suppliers.FirstOrDefault(s => s.IsGameya) ?? Suppliers.First()
+                : Suppliers.FirstOrDefault(s => !s.IsGameya) ?? Suppliers.First();
+        }
+
+        await LoadHistoryAsync();
+        await RefreshDebtPreviewAsync();
+    }
+
+    [RelayCommand]
+    public async Task LoadHistoryAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+
+        var query = db.Invoices
+            .Include(i => i.Supplier)
+            .Include(i => i.Lines)
+            .Where(i => i.CycleId == cycle.Id);
+
+        if (!string.IsNullOrWhiteSpace(HistorySearchText))
+        {
+            var term = HistorySearchText.Trim();
+            query = query.Where(i =>
+                (i.StatementNumber != null && i.StatementNumber.Contains(term)) ||
+                (i.ReceiptNumber != null && i.ReceiptNumber.Contains(term)) ||
+                (i.Notes != null && i.Notes.Contains(term)) ||
+                i.Lines.Any(l => l.ItemName.Contains(term)));
+        }
+
+        var list = await query
+            .OrderByDescending(i => i.InvoiceDate)
+            .ThenByDescending(i => i.Id)
+            .ToListAsync();
+
+        InvoiceHistory = new ObservableCollection<Invoice>(list);
+    }
+
+    private async Task RefreshDebtPreviewAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        DebtBefore = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
+        if (EditingInvoiceId > 0)
+        {
+            var existing = await db.Invoices.FindAsync(EditingInvoiceId);
+            if (existing != null && existing.SourceType == InvoiceSourceType.Gameya)
+                DebtBefore -= existing.TotalCost;
+        }
+        DebtAfter = IsGameya ? DebtBefore + TotalCost : DebtBefore;
+    }
+
+    [RelayCommand]
+    private void AddQuickLine()
+    {
+        var name = string.IsNullOrWhiteSpace(QuickItemName) ? SelectedCatalogItem?.Name : QuickItemName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusMessage = "يرجى كتابة اسم الصنف أو اختياره من الكتالوج.";
+            return;
+        }
+
+        var matchedCatalog = SelectedCatalogItem ?? CatalogItems.FirstOrDefault(c => c.Name == name);
+        var line = new InvoiceLineVm
+        {
+            CatalogItemId = matchedCatalog?.Id,
+            ItemName = name,
+            CategoryId = QuickCategory?.Id ?? matchedCatalog?.CategoryId,
+            Quantity = QuickQty > 0 ? QuickQty : 1m,
+            UnitCostPrice = QuickUnitCost,
+            PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : QuickPricingMode,
+            UnitsPerPack = Math.Max(1, QuickUnitsPerPack),
+            UnitSellPrice = QuickUnitSellPrice,
+            TotalsChanged = RecalculateInvoiceSummary
+        };
+        line.RecalculateFromUnitInputs();
+        Lines.Add(line);
+
+        // Reset quick inputs for rapid entry of next row
+        SelectedCatalogItem = null;
+        QuickItemName = string.Empty;
+        QuickQty = 1m;
+        QuickUnitCost = 0m;
+        QuickUnitsPerPack = 1;
+        QuickUnitSellPrice = 0m;
+        StatusMessage = string.Empty;
+        RecalculateInvoiceSummary();
+    }
+
+    [RelayCommand]
+    private void AddBlankLine()
+    {
+        var line = new InvoiceLineVm
+        {
+            ItemName = "صنف جديد",
+            Quantity = 1m,
+            PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : PricingMode.DirectPrice,
+            TotalsChanged = RecalculateInvoiceSummary
+        };
+        line.RecalculateFromUnitInputs();
+        Lines.Add(line);
+        RecalculateInvoiceSummary();
+    }
+
+    [RelayCommand]
+    private void RemoveLine(InvoiceLineVm? line)
+    {
+        if (line == null) return;
+        Lines.Remove(line);
+        RecalculateInvoiceSummary();
+    }
+
+    public void RecalculateInvoiceSummary()
+    {
+        TotalCost = Lines.Sum(l => l.TotalCost);
+        TotalSellValue = IsExpenseOnly ? 0m : Lines.Sum(l => l.TotalSellValue);
+        ProfitMargin = IsExpenseOnly ? 0m : TotalSellValue - TotalCost;
+        DebtAfter = IsGameya ? DebtBefore + TotalCost : DebtBefore;
+    }
+
+    [RelayCommand]
+    private async Task SaveInvoiceAsync()
+    {
+        if (!Lines.Any())
+        {
+            StatusMessage = "لا يمكن حفظ فاتورة فارغة — أضف صنفاً واحداً على الأقل.";
+            return;
+        }
+        if (SelectedSupplier == null)
+        {
+            StatusMessage = "يرجى اختيار المورد.";
+            return;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+
+        var invoice = new Invoice
+        {
+            Id = EditingInvoiceId,
+            CycleId = cycle.Id,
+            SupplierId = SelectedSupplier.Id,
+            SourceType = SourceType,
+            InvoiceDate = InvoiceDate.Date,
+            StatementNumber = string.IsNullOrWhiteSpace(StatementNumber) ? null : StatementNumber.Trim(),
+            ReceiptNumber = string.IsNullOrWhiteSpace(ReceiptNumber) ? null : ReceiptNumber.Trim(),
+            ImagePath = ImagePath,
+            Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
+            Lines = Lines.Select(l => new InvoiceLine
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName.Trim(),
+                CategoryId = l.CategoryId,
+                Quantity = l.Quantity,
+                UnitCostPrice = l.UnitCostPrice,
+                PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : l.PricingMode,
+                UnitsPerPack = l.UnitsPerPack,
+                UnitSellPrice = l.UnitSellPrice
+            }).ToList()
+        };
+
+        await acct.SaveInvoiceAsync(invoice, UpdateCatalogOnSave);
+        await _appState.RefreshStateAsync();
+        await LoadAsync();
+
+        var savedCost = invoice.TotalCost;
+        var savedSell = invoice.TotalSellValue;
+        ClearForm();
+        StatusMessage = $"تم حفظ الفاتورة بنجاح! (التكلفة: {savedCost:N2} ج | المتربح المضاف للأرضية: {savedSell:N2} ج)";
+    }
+
+    [RelayCommand]
+    private async Task EditInvoiceAsync(Invoice? invoice)
+    {
+        if (invoice == null) return;
+        EditingInvoiceId = invoice.Id;
+        SourceType = invoice.SourceType;
+        SelectedSupplier = Suppliers.FirstOrDefault(s => s.Id == invoice.SupplierId);
+        InvoiceDate = invoice.InvoiceDate;
+        StatementNumber = invoice.StatementNumber ?? string.Empty;
+        ReceiptNumber = invoice.ReceiptNumber ?? string.Empty;
+        Notes = invoice.Notes ?? string.Empty;
+        ImagePath = invoice.ImagePath;
+
+        Lines.Clear();
+        foreach (var l in invoice.Lines)
+        {
+            var vm = new InvoiceLineVm
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                CategoryId = l.CategoryId,
+                Quantity = l.Quantity,
+                UnitCostPrice = l.UnitCostPrice,
+                PricingMode = l.PricingMode,
+                UnitsPerPack = l.UnitsPerPack,
+                UnitSellPrice = l.UnitSellPrice,
+                TotalsChanged = RecalculateInvoiceSummary
+            };
+            vm.RecalculateFromUnitInputs();
+            Lines.Add(vm);
+        }
+
+        RecalculateInvoiceSummary();
+        await RefreshDebtPreviewAsync();
+        StatusMessage = $"جاري تعديل الفاتورة رقم #{invoice.Id}";
+    }
+
+    [RelayCommand]
+    private async Task DeleteInvoiceAsync(Invoice? invoice)
+    {
+        if (invoice == null) return;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        await acct.DeleteInvoiceAsync(invoice.Id);
+        if (EditingInvoiceId == invoice.Id) ClearForm();
+        await _appState.RefreshStateAsync();
+        await LoadAsync();
+        StatusMessage = "تم حذف الفاتورة وإعادة احتساب الأرضية والدين.";
+    }
+
+    [RelayCommand]
+    private void ClearForm()
+    {
+        EditingInvoiceId = 0;
+        InvoiceDate = DateTime.Today;
+        StatementNumber = string.Empty;
+        ReceiptNumber = string.Empty;
+        Notes = string.Empty;
+        ImagePath = null;
+        Lines.Clear();
+        RecalculateInvoiceSummary();
+        _ = RefreshDebtPreviewAsync();
+    }
+}

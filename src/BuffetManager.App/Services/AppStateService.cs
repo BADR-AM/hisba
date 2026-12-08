@@ -1,0 +1,98 @@
+using System.Windows;
+using System.Windows.Media;
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
+using Microsoft.EntityFrameworkCore;
+using Wpf.Ui.Appearance;
+
+namespace BuffetManager.App.Services;
+
+public class AppStateService
+{
+    private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+
+    public AppStateService(IDbContextFactory<BuffetDbContext> dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public const string AppVersion = "v0.1";
+    public int ActiveCycleId { get; private set; }
+    public string ActiveCycleName { get; private set; } = string.Empty;
+    public string BuffetTitle { get; private set; } = "حِسبة — بوفيه مركز تدريب المجندين";
+    public bool IsDarkTheme { get; private set; } = true;
+    public decimal LiveFloorBalance { get; private set; }
+    public decimal LiveGameyaDebt { get; private set; }
+
+    public event Action? StateChanged;
+    public event Action<string>? NavigateRequested;
+
+    public async Task RefreshStateAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+
+        ActiveCycleId = cycle.Id;
+        ActiveCycleName = cycle.Name;
+        BuffetTitle = settings?.BuffetTitle ?? "حِسبة — بوفيه مركز تدريب المجندين";
+        IsDarkTheme = settings?.IsDarkTheme ?? true;
+        LiveFloorBalance = await acct.ComputeFloorBalanceAsync(cycle.Id);
+        LiveGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
+
+        StateChanged?.Invoke();
+    }
+
+    public void RequestNavigate(string pageTag)
+    {
+        NavigateRequested?.Invoke(pageTag);
+    }
+
+    public async Task ToggleThemeAsync()
+    {
+        IsDarkTheme = !IsDarkTheme;
+        ApplyTheme(IsDarkTheme);
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings != null)
+        {
+            settings.IsDarkTheme = IsDarkTheme;
+            await db.SaveChangesAsync();
+        }
+        StateChanged?.Invoke();
+    }
+
+    public static void ApplyTheme(bool isDark)
+    {
+        ApplicationThemeManager.Apply(isDark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+
+        var res = Application.Current.Resources;
+        if (isDark)
+        {
+            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x20));
+            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0x11, 0x1A, 0x2E));
+            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0x17, 0x22, 0x3B));
+            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x2B, 0x48));
+            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0x23, 0x32, 0x54));
+            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0x2B, 0x3C, 0x5E));
+            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
+            res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
+            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+        }
+        else
+        {
+            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
+            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
+            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0xEB, 0xF2, 0xFF));
+            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
+            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+            res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
+            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+        }
+    }
+}

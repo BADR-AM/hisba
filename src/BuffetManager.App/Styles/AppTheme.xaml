@@ -1,0 +1,250 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- الخط العربي المدمج الحديث (Tajawal) -->
+    <FontFamily x:Key="AppFontFamily">pack://application:,,,/Resources/Fonts/#Tajawal, Segoe UI, Tahoma</FontFamily>
+
+    <!-- الألوان الدلالية الثابتة -->
+    <Color x:Key="AccentBlueColor">#3B82F6</Color>
+    <Color x:Key="AccentGreenColor">#10B981</Color>
+    <Color x:Key="AccentAmberColor">#F59E0B</Color>
+    <Color x:Key="AccentRedColor">#EF4444</Color>
+    <Color x:Key="AccentCyanColor">#06B6D4</Color>
+    <Color x:Key="AccentPurpleColor">#8B5CF6</Color>
+
+    <SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlueColor}" />
+    <SolidColorBrush x:Key="AccentGreenBrush" Color="{StaticResource AccentGreenColor}" />
+    <SolidColorBrush x:Key="AccentAmberBrush" Color="{StaticResource AccentAmberColor}" />
+    <SolidColorBrush x:Key="AccentRedBrush" Color="{StaticResource AccentRedColor}" />
+    <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}" />
+    <SolidColorBrush x:Key="AccentPurpleBrush" Color="{StaticResource AccentPurpleColor}" />
+
+    <!-- ألوان ديناميكية تتبدل بين الوضع الليلي والنهاري -->
+    <SolidColorBrush x:Key="PageBgBrush" Color="#0B1120" />
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#111A2E" />
+    <SolidColorBrush x:Key="CardBgBrush" Color="#17223B" />
+    <SolidColorBrush x:Key="CardAltBgBrush" Color="#1E2B48" />
+    <SolidColorBrush x:Key="CardHoverBrush" Color="#233254" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#2B3C5E" />
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="#0F172A" />
+
+    <!-- تدرجات حديثة للبطاقات -->
+    <LinearGradientBrush x:Key="PrimaryGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2563EB" Offset="0" />
+        <GradientStop Color="#0EA5E9" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="SuccessGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#059669" Offset="0" />
+        <GradientStop Color="#10B981" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#223B82F6" Offset="0" />
+        <GradientStop Color="#083B82F6" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#22F59E0B" Offset="0" />
+        <GradientStop Color="#08F59E0B" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2206B6D4" Offset="0" />
+        <GradientStop Color="#0806B6D4" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2210B981" Offset="0" />
+        <GradientStop Color="#0810B981" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- ظلال ناعمة وتوهج -->
+    <DropShadowEffect x:Key="SoftCardShadow" Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.22" Direction="270" />
+    <DropShadowEffect x:Key="SubtleGlowBlue" Color="#3B82F6" BlurRadius="20" ShadowDepth="0" Opacity="0.18" />
+
+    <!-- تطبيق الخط وجودة الرسم على جميع النصوص -->
+    <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
+    </Style>
+
+    <Style TargetType="Control">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+    </Style>
+
+    <!-- ستايل البطاقات القياسي -->
+    <Style x:Key="ModernCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="18" />
+        <Setter Property="Effect" Value="{StaticResource SoftCardShadow}" />
+    </Style>
+
+    <!-- بطاقة تفاعلية مع تأثير حركة وتوهج عند التمرير -->
+    <Style x:Key="InteractiveKpiCardStyle" TargetType="Border" BasedOn="{StaticResource ModernCardStyle}">
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <TranslateTransform Y="0" />
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <EventTrigger RoutedEvent="MouseEnter">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                         To="-3" Duration="0:0:0.18">
+                            <DoubleAnimation.EasingFunction>
+                                <CubicEase EasingMode="EaseOut" />
+                            </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+            <EventTrigger RoutedEvent="MouseLeave">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                         To="0" Duration="0:0:0.2">
+                            <DoubleAnimation.EasingFunction>
+                                <CubicEase EasingMode="EaseOut" />
+                            </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="CompactCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource CardAltBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="13" />
+    </Style>
+
+    <!-- ستايل شريط التبويبات الحديث (Pills) -->
+    <Style TargetType="TabControl">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="TabBorder"
+                            Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="16,9"
+                            Margin="0,0,8,4">
+                        <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource CardAltBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource AccentBlueBrush}" />
+                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource AccentBlueBrush}" />
+                            <Setter Property="Foreground" Value="White" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ستايل خلايا الأرقام والتواريخ لمنع انقلاب إشارة السالب أو التاريخ في RTL -->
+    <Style x:Key="LtrCellStyle" TargetType="TextBlock">
+        <Setter Property="FlowDirection" Value="LeftToRight" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+    </Style>
+
+    <Style x:Key="RtlCellStyle" TargetType="TextBlock">
+        <Setter Property="FlowDirection" Value="RightToLeft" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- ستايل جداول البيانات الحديث -->
+    <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
+        <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="RowBackground" Value="{DynamicResource CardBgBrush}" />
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource CardAltBgBrush}" />
+        <Setter Property="GridLinesVisibility" Value="Horizontal" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="AutoGenerateColumns" Value="False" />
+        <Setter Property="CanUserAddRows" Value="False" />
+        <Setter Property="CanUserDeleteRows" Value="False" />
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="RowHeight" Value="42" />
+        <Setter Property="ColumnHeaderHeight" Value="44" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style TargetType="DataGridColumnHeader">
+        <Setter Property="Background" Value="{DynamicResource CardAltBgBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style TargetType="DataGridRow">
+        <Setter Property="Background" Value="Transparent" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#1E3B82F6" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="#303B82F6" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridCell">
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

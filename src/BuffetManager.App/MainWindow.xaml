@@ -1,0 +1,237 @@
+﻿<ui:FluentWindow x:Class="BuffetManager.App.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="حِسبة v0.1 — إدارة البوفيه"
+                 Width="1380"
+                 Height="860"
+                 MinWidth="1120"
+                 MinHeight="720"
+                 WindowStartupLocation="CenterScreen"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 Background="{DynamicResource PageBgBrush}">
+
+    <Window.Resources>
+        <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="NavGroup" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="Transparent"
+                                CornerRadius="11"
+                                Padding="12,0"
+                                BorderThickness="1"
+                                BorderBrush="Transparent">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="AccentPill"
+                                        Width="4" Height="22" CornerRadius="2"
+                                        Background="{StaticResource AccentBlueBrush}"
+                                        Visibility="Collapsed"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,10,0" />
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#243B82F6" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#453B82F6" />
+                                <Setter TargetName="AccentPill" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="حِسبة v0.1 — بوفيه مركز تدريب المجندين" FlowDirection="RightToLeft" />
+
+        <Grid Grid.Row="1" FlowDirection="RightToLeft">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="262" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- القائمة الجانبية اليمنى -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SidebarBgBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="14,16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- بطاقة الهوية والأرصدة الحية -->
+                    <Border Grid.Row="0" Margin="0,0,0,16" Padding="14" CornerRadius="14"
+                            Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            Effect="{StaticResource SoftCardShadow}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10" Margin="0,0,10,0"
+                                        Effect="{StaticResource SubtleGlowBlue}">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#2563EB" Offset="0" />
+                                            <GradientStop Color="#10B981" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <ui:SymbolIcon Symbol="StoreMicrosoft24" Foreground="White" FontSize="20" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SidebarBuffetTitle" Text="حِسبة" FontWeight="Bold" FontSize="14"
+                                               Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SidebarCycleName" Text="الإصدار v0.1" FontSize="12"
+                                               Foreground="{StaticResource AccentCyanBrush}" FontWeight="Medium" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Background="{DynamicResource CardAltBgBrush}" CornerRadius="10" Padding="10,8"
+                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="الأرضية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SidebarFloorText" Grid.Column="1" Text="0.00 ج.م" FontSize="12.5" FontWeight="Bold"
+                                                   Foreground="{StaticResource AccentBlueBrush}" HorizontalAlignment="Left" FlowDirection="RightToLeft" />
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="دين الجمعية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SidebarDebtText" Grid.Column="1" Text="0.00 ج.م" FontSize="12.5" FontWeight="Bold"
+                                                   Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Left" FlowDirection="RightToLeft" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- أزرار التنقل -->
+                    <StackPanel Grid.Row="1">
+                        <RadioButton x:Name="NavDashboard" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="True" Tag="dashboard" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Home24" FontSize="19" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="لوحة التحكم" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavInvoices" Style="{StaticResource SidebarNavButtonStyle}" Tag="invoices" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Receipt24" FontSize="19" Foreground="{StaticResource AccentGreenBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="الفواتير والتربيح" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavSettlement" Style="{StaticResource SidebarNavButtonStyle}" Tag="settlement" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="MoneyHand24" FontSize="19" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="التقفيل الليلي (التنزيل)" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavReturns" Style="{StaticResource SidebarNavButtonStyle}" Tag="returns" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="ArrowUndo24" FontSize="19" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="المرتجعات وسداد الجمعية" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavCatalog" Style="{StaticResource SidebarNavButtonStyle}" Tag="catalog" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Box24" FontSize="19" Foreground="{StaticResource AccentPurpleBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="الأصناف والمجموعات" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavReports" Style="{StaticResource SidebarNavButtonStyle}" Tag="reports" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="DocumentTable24" FontSize="19" Foreground="{StaticResource AccentGreenBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="التقارير الشهرية والأرباح" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="NavSettings" Style="{StaticResource SidebarNavButtonStyle}" Tag="settings" Click="NavButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="19" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="الدورات والجرد والإعدادات" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+
+                    <!-- أسفل القائمة: نسخ احتياطي سريع + تبديل الثيم -->
+                    <StackPanel Grid.Row="2">
+                        <ui:Button x:Name="QuickBackupButton"
+                                   HorizontalAlignment="Stretch"
+                                   Appearance="Secondary"
+                                   Click="QuickBackupButton_Click"
+                                   Height="38"
+                                   Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Save24" Foreground="{StaticResource AccentGreenBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="نسخ احتياطي سريع" />
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button x:Name="ThemeToggleButton"
+                                   HorizontalAlignment="Stretch"
+                                   Appearance="Secondary"
+                                   Click="ThemeToggleButton_Click"
+                                   Height="38">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="WeatherMoon24" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,8,0" />
+                                <TextBlock x:Name="ThemeButtonText" Text="تبديل للوضع النهاري" />
+                            </StackPanel>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- محتوى الشاشة الحالية مع حركة انتقال ناعمة -->
+            <Border Grid.Column="1" Padding="22,16,22,22" RenderTransformOrigin="0.5,0.5">
+                <ContentControl x:Name="PageHost">
+                    <ContentControl.RenderTransform>
+                        <TranslateTransform x:Name="PageSlideTransform" Y="0" />
+                    </ContentControl.RenderTransform>
+                </ContentControl>
+            </Border>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

@@ -1,0 +1,194 @@
+using System.Collections.ObjectModel;
+using BuffetManager.App.Services;
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.App.ViewModels;
+
+public partial class CyclesAndSettingsViewModel : ObservableObject
+{
+    private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly AppStateService _appState;
+
+    public CyclesAndSettingsViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    {
+        _dbFactory = dbFactory;
+        _appState = appState;
+    }
+
+    // Active Cycle & Audit
+    [ObservableProperty] private TrainingCycle _activeCycle = new();
+    [ObservableProperty] private decimal _openingFloorInput;
+    [ObservableProperty] private decimal _openingGameyaDebtInput;
+    [ObservableProperty] private decimal _expectedCurrentFloor;
+    [ObservableProperty] private decimal _actualClosingFloorInput;
+    [ObservableProperty] private decimal _previewVariance;
+    [ObservableProperty] private string _newCycleName = $"دورة {DateTime.Today.AddMonths(1):yyyy-MM}";
+    [ObservableProperty] private string _auditNotes = string.Empty;
+    [ObservableProperty] private ObservableCollection<TrainingCycle> _allCycles = new();
+
+    // Settings & Security
+    [ObservableProperty] private string _buffetTitle = "حِسبة — بوفيه مركز تدريب المجندين";
+    [ObservableProperty] private bool _isDarkTheme = true;
+    [ObservableProperty] private bool _autoBackupEnabled = true;
+    [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
+    [ObservableProperty] private string _lastBackupText = "لم يتم النسخ الاحتياطي بعد";
+
+    // Change Password
+    [ObservableProperty] private string _currentPassword = string.Empty;
+    [ObservableProperty] private string _newPassword = string.Empty;
+    [ObservableProperty] private string _confirmPassword = string.Empty;
+
+    [ObservableProperty] private string _statusMessage = string.Empty;
+
+    partial void OnActualClosingFloorInputChanged(decimal value)
+    {
+        PreviewVariance = value - ExpectedCurrentFloor;
+    }
+
+    public async Task LoadAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+
+        ActiveCycle = await acct.GetOrCreateActiveCycleAsync();
+        OpeningFloorInput = ActiveCycle.OpeningFloor;
+        OpeningGameyaDebtInput = ActiveCycle.OpeningGameyaDebt;
+        ExpectedCurrentFloor = await acct.ComputeFloorBalanceAsync(ActiveCycle.Id);
+        ActualClosingFloorInput = ExpectedCurrentFloor;
+        PreviewVariance = 0m;
+
+        AllCycles = new ObservableCollection<TrainingCycle>(
+            await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync());
+
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings != null)
+        {
+            BuffetTitle = settings.BuffetTitle;
+            IsDarkTheme = settings.IsDarkTheme;
+            AutoBackupEnabled = settings.AutoBackupEnabled;
+            BackupFolderPath = string.IsNullOrWhiteSpace(settings.BackupFolderPath)
+                ? BackupService.GetDefaultBackupDirectory()
+                : settings.BackupFolderPath;
+            LastBackupText = settings.LastBackupAt.HasValue
+                ? settings.LastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
+                : "لم يتم بعد";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateOpeningBalancesAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var cycle = await db.TrainingCycles.FindAsync(ActiveCycle.Id);
+        if (cycle == null) return;
+
+        cycle.Name = ActiveCycle.Name;
+        cycle.OpeningFloor = OpeningFloorInput;
+        cycle.OpeningGameyaDebt = OpeningGameyaDebtInput;
+        await db.SaveChangesAsync();
+
+        var acct = new AccountingService(db);
+        await acct.RecalculateDailySettlementsAsync(cycle.Id);
+        await _appState.RefreshStateAsync();
+        await LoadAsync();
+        StatusMessage = "تم تحديث الأرصدة الافتتاحية للدورة الحالية بنجاح.";
+    }
+
+    [RelayCommand]
+    private async Task CloseCycleAndStartNewAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewCycleName))
+        {
+            StatusMessage = "يرجى إدخال اسم للدورة الجديدة.";
+            return;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var (audit, nextCycle) = await acct.CloseCycleWithAuditAsync(
+            ActiveCycle.Id,
+            ActualClosingFloorInput,
+            NewCycleName.Trim(),
+            AuditNotes);
+
+        await _appState.RefreshStateAsync();
+        await LoadAsync();
+        StatusMessage = $"تم تقفيل الدورة! فرق الجرد: {audit.Variance:N2} ج.م — وبدأت الدورة الجديدة ({nextCycle.Name}).";
+    }
+
+    [RelayCommand]
+    private async Task SaveSettingsAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings == null) return;
+
+        settings.BuffetTitle = string.IsNullOrWhiteSpace(BuffetTitle) ? "حِسبة — بوفيه مركز تدريب المجندين" : BuffetTitle.Trim();
+        settings.IsDarkTheme = IsDarkTheme;
+        settings.AutoBackupEnabled = AutoBackupEnabled;
+        settings.BackupFolderPath = BackupFolderPath;
+        await db.SaveChangesAsync();
+
+        AppStateService.ApplyTheme(IsDarkTheme);
+        await _appState.RefreshStateAsync();
+        StatusMessage = "تم حفظ الإعدادات بنجاح.";
+    }
+
+    [RelayCommand]
+    private async Task ChangePasswordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 4)
+        {
+            StatusMessage = "كلمة المرور الجديدة يجب أن تكون 4 أحرف على الأقل.";
+            return;
+        }
+        if (NewPassword != ConfirmPassword)
+        {
+            StatusMessage = "كلمتا المرور غير متطابقتين.";
+            return;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings == null) return;
+
+        if (!string.IsNullOrWhiteSpace(settings.PasswordHash) &&
+            !AuthService.VerifyPassword(CurrentPassword, settings.PasswordHash, settings.PasswordSalt))
+        {
+            StatusMessage = "كلمة المرور الحالية غير صحيحة.";
+            return;
+        }
+
+        var (hash, salt) = AuthService.HashPassword(NewPassword);
+        settings.PasswordHash = hash;
+        settings.PasswordSalt = salt;
+        await db.SaveChangesAsync();
+
+        CurrentPassword = string.Empty;
+        NewPassword = string.Empty;
+        ConfirmPassword = string.Empty;
+        StatusMessage = "تم تغيير كلمة المرور بنجاح.";
+    }
+
+    [RelayCommand]
+    private async Task CreateBackupNowAsync()
+    {
+        var dbPath = BackupService.GetDatabasePath();
+        var file = BackupService.CreateBackup(dbPath, BackupFolderPath);
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings != null)
+        {
+            settings.LastBackupAt = DateTime.Now;
+            await db.SaveChangesAsync();
+        }
+        await LoadAsync();
+        StatusMessage = $"تم إنشاء نسخة احتياطية بنجاح في: {file}";
+    }
+}

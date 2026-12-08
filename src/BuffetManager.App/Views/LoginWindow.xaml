@@ -1,0 +1,111 @@
+<ui:FluentWindow x:Class="BuffetManager.App.Views.LoginWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="حِسبة v0.1 — تسجيل الدخول"
+                 Width="490"
+                 Height="580"
+                 WindowStartupLocation="CenterScreen"
+                 ResizeMode="NoResize"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 Background="{DynamicResource PageBgBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="حِسبة v0.1 — إدارة البوفيه" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
+
+        <Border Grid.Row="1" Margin="28,10,28,28" Style="{StaticResource ModernCardStyle}" FlowDirection="RightToLeft">
+            <Border.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.35" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Border.Triggers>
+
+            <StackPanel VerticalAlignment="Center">
+                <!-- أيقونة الدرع المتدرجة -->
+                <Border Width="70" Height="70" CornerRadius="18" HorizontalAlignment="Center" Margin="0,0,0,16"
+                        Effect="{StaticResource SubtleGlowBlue}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#2563EB" Offset="0" />
+                            <GradientStop Color="#10B981" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <ui:SymbolIcon Symbol="ShieldKeyhole24" FontSize="34" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+
+                <TextBlock x:Name="TitleText"
+                           Text="حِسبة — إدارة حسابات البوفيه"
+                           FontSize="21" FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center" />
+                <TextBlock x:Name="SubtitleText"
+                           Text="أدخل كلمة مرور الضابط للمتابعة"
+                           FontSize="13.5"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           Margin="0,6,0,22" />
+
+                <!-- لوحة الإعداد لأول مرة -->
+                <StackPanel x:Name="FirstRunPanel" Visibility="Collapsed">
+                    <TextBlock Text="تعيين كلمة مرور الدخول (لأول مرة)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" />
+                    <ui:PasswordBox x:Name="SetupPasswordBox" PlaceholderText="كلمة المرور الجديدة (4 أحرف فأكثر)" Margin="0,0,0,10" Height="40" />
+                    <ui:PasswordBox x:Name="SetupConfirmBox" PlaceholderText="تأكيد كلمة المرور" Margin="0,0,0,16" Height="40" />
+
+                    <TextBlock Text="الأرصدة الافتتاحية لبداية العمل (اختياري):" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,8" />
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="رصيد الأرضية الحالي (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox x:Name="OpeningFloorBox" Text="0" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="دين الجمعية الحالي (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox x:Name="OpeningDebtBox" Text="0" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- لوحة الدخول الاعتيادية -->
+                <StackPanel x:Name="LoginPanel" Visibility="Visible">
+                    <TextBlock Text="كلمة المرور" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                    <ui:PasswordBox x:Name="LoginPasswordBox" PlaceholderText="أدخل كلمة المرور..." Height="42" Margin="0,0,0,18" KeyDown="LoginPasswordBox_KeyDown" />
+                </StackPanel>
+
+                <TextBlock x:Name="ErrorText"
+                           Text=""
+                           Foreground="{StaticResource AccentRedBrush}"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           Margin="0,0,0,12"
+                           Visibility="Collapsed" />
+
+                <ui:Button x:Name="ActionButton"
+                           Content="دخول للنظام"
+                           Appearance="Primary"
+                           HorizontalAlignment="Stretch"
+                           Height="44"
+                           FontSize="15"
+                           FontWeight="Bold"
+                           Click="ActionButton_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

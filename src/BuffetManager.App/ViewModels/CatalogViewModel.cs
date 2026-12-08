@@ -1,0 +1,209 @@
+using System.Collections.ObjectModel;
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.App.ViewModels;
+
+public partial class CatalogViewModel : ObservableObject
+{
+    private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+
+    public CatalogViewModel(IDbContextFactory<BuffetDbContext> dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    [ObservableProperty] private ObservableCollection<CatalogItem> _items = new();
+    [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
+    [ObservableProperty] private ObservableCollection<Supplier> _suppliers = new();
+    [ObservableProperty] private string _searchText = string.Empty;
+
+    // Item Editor
+    [ObservableProperty] private int _editingItemId;
+    [ObservableProperty] private string _itemName = string.Empty;
+    [ObservableProperty] private PricingMode _pricingMode = PricingMode.UnitBased;
+    [ObservableProperty] private int _unitsPerPack = 1;
+    [ObservableProperty] private decimal _defaultUnitSellPrice;
+    [ObservableProperty] private decimal _defaultCostPrice;
+    [ObservableProperty] private decimal _defaultSellPrice;
+    [ObservableProperty] private ItemCategory? _selectedCategory;
+
+    // New Category / Group
+    [ObservableProperty] private string _newCategoryName = string.Empty;
+    [ObservableProperty] private bool _newCategoryIsProfitGroup = true;
+
+    // New Supplier
+    [ObservableProperty] private string _newSupplierName = string.Empty;
+    [ObservableProperty] private bool _newSupplierIsGameya;
+
+    [ObservableProperty] private string _statusMessage = string.Empty;
+
+    partial void OnSearchTextChanged(string value) => _ = LoadItemsOnlyAsync();
+    partial void OnUnitsPerPackChanged(int value) => AutoComputeSellPrice();
+    partial void OnDefaultUnitSellPriceChanged(decimal value) => AutoComputeSellPrice();
+    partial void OnPricingModeChanged(PricingMode value) => AutoComputeSellPrice();
+
+    private void AutoComputeSellPrice()
+    {
+        if (PricingMode == PricingMode.ConsumableZero)
+        {
+            DefaultSellPrice = 0m;
+        }
+        else if (PricingMode == PricingMode.UnitBased)
+        {
+            DefaultSellPrice = Math.Round(Math.Max(1, UnitsPerPack) * DefaultUnitSellPrice, 2);
+        }
+        else
+        {
+            DefaultSellPrice = Math.Round(DefaultUnitSellPrice, 2);
+        }
+    }
+
+    public async Task LoadAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
+        Suppliers = new ObservableCollection<Supplier>(await db.Suppliers.OrderByDescending(s => s.IsGameya).ToListAsync());
+        await LoadItemsOnlyAsync();
+    }
+
+    private async Task LoadItemsOnlyAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var query = db.CatalogItems.Include(c => c.Category).AsQueryable();
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var t = SearchText.Trim();
+            query = query.Where(c => c.Name.Contains(t));
+        }
+        Items = new ObservableCollection<CatalogItem>(await query.OrderBy(c => c.Name).ToListAsync());
+    }
+
+    [RelayCommand]
+    private async Task SaveItemAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ItemName))
+        {
+            StatusMessage = "يرجى إدخال اسم الصنف.";
+            return;
+        }
+
+        AutoComputeSellPrice();
+        await using var db = await _dbFactory.CreateDbContextAsync();
+
+        if (EditingItemId == 0)
+        {
+            db.CatalogItems.Add(new CatalogItem
+            {
+                Name = ItemName.Trim(),
+                PricingMode = PricingMode,
+                UnitsPerPack = Math.Max(1, UnitsPerPack),
+                DefaultUnitSellPrice = DefaultUnitSellPrice,
+                DefaultCostPrice = DefaultCostPrice,
+                DefaultSellPrice = DefaultSellPrice,
+                CategoryId = SelectedCategory?.Id,
+                UpdatedAt = DateTime.Now
+            });
+        }
+        else
+        {
+            var existing = await db.CatalogItems.FindAsync(EditingItemId);
+            if (existing != null)
+            {
+                existing.Name = ItemName.Trim();
+                existing.PricingMode = PricingMode;
+                existing.UnitsPerPack = Math.Max(1, UnitsPerPack);
+                existing.DefaultUnitSellPrice = DefaultUnitSellPrice;
+                existing.DefaultCostPrice = DefaultCostPrice;
+                existing.DefaultSellPrice = DefaultSellPrice;
+                existing.CategoryId = SelectedCategory?.Id;
+                existing.UpdatedAt = DateTime.Now;
+            }
+        }
+
+        await db.SaveChangesAsync();
+        ClearItemForm();
+        await LoadItemsOnlyAsync();
+        StatusMessage = "تم حفظ الصنف في الكتالوج الذكي بنجاح.";
+    }
+
+    [RelayCommand]
+    private void EditItem(CatalogItem? item)
+    {
+        if (item == null) return;
+        EditingItemId = item.Id;
+        ItemName = item.Name;
+        PricingMode = item.PricingMode;
+        UnitsPerPack = item.UnitsPerPack;
+        DefaultUnitSellPrice = item.PricingMode == PricingMode.DirectPrice ? item.DefaultSellPrice : item.DefaultUnitSellPrice;
+        DefaultCostPrice = item.DefaultCostPrice;
+        DefaultSellPrice = item.DefaultSellPrice;
+        SelectedCategory = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
+    }
+
+    [RelayCommand]
+    private async Task DeleteItemAsync(CatalogItem? item)
+    {
+        if (item == null) return;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var entity = await db.CatalogItems.FindAsync(item.Id);
+        if (entity != null)
+        {
+            db.CatalogItems.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        if (EditingItemId == item.Id) ClearItemForm();
+        await LoadItemsOnlyAsync();
+        StatusMessage = "تم حذف الصنف من الكتالوج.";
+    }
+
+    [RelayCommand]
+    private void ClearItemForm()
+    {
+        EditingItemId = 0;
+        ItemName = string.Empty;
+        PricingMode = PricingMode.UnitBased;
+        UnitsPerPack = 1;
+        DefaultUnitSellPrice = 0m;
+        DefaultCostPrice = 0m;
+        DefaultSellPrice = 0m;
+        SelectedCategory = null;
+    }
+
+    [RelayCommand]
+    private async Task AddCategoryAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewCategoryName)) return;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        db.ItemCategories.Add(new ItemCategory
+        {
+            Name = NewCategoryName.Trim(),
+            IsProfitGroup = NewCategoryIsProfitGroup,
+            ColorHex = NewCategoryIsProfitGroup ? "#10B981" : "#3B82F6"
+        });
+        await db.SaveChangesAsync();
+        NewCategoryName = string.Empty;
+        await LoadAsync();
+        StatusMessage = "تمت إضافة المجموعة / الفئة بنجاح.";
+    }
+
+    [RelayCommand]
+    private async Task AddSupplierAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewSupplierName)) return;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        db.Suppliers.Add(new Supplier
+        {
+            Name = NewSupplierName.Trim(),
+            IsGameya = NewSupplierIsGameya
+        });
+        await db.SaveChangesAsync();
+        NewSupplierName = string.Empty;
+        NewSupplierIsGameya = false;
+        await LoadAsync();
+        StatusMessage = "تمت إضافة المورد بنجاح.";
+    }
+}

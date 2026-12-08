@@ -1,0 +1,86 @@
+using System.Windows;
+using System.Windows.Controls;
+using BuffetManager.App.Services;
+using BuffetManager.App.ViewModels;
+using BuffetManager.Core.Services;
+using Microsoft.Win32;
+
+namespace BuffetManager.App.Views;
+
+public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
+{
+    private readonly CyclesAndSettingsViewModel _vm;
+    private readonly AppStateService _appState;
+
+    public CyclesAndSettingsView(CyclesAndSettingsViewModel vm, AppStateService appState)
+    {
+        _vm = vm;
+        _appState = appState;
+        DataContext = vm;
+        InitializeComponent();
+    }
+
+    public Task LoadAsync() => _vm.LoadAsync();
+
+    private void Pwd_Changed(object sender, RoutedEventArgs e)
+    {
+        _vm.CurrentPassword = CurrentPwdBox.Password;
+        _vm.NewPassword = NewPwdBox.Password;
+        _vm.ConfirmPassword = ConfirmPwdBox.Password;
+    }
+
+    private void BrowseBackupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "اختر مجلد حفظ النسخ الاحتياطية (يمكن اختيار فلاشة)"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _vm.BackupFolderPath = dlg.FolderName;
+        }
+    }
+
+    private void CloseCycleConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            $"هل أنت متأكد من اعتماد الجرد وتقفيل الدورة الحالية وبدء دورة جديدة ({_vm.NewCycleName})؟",
+            "تأكيد تقفيل الدورة",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No,
+            MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+        if (confirm == MessageBoxResult.Yes)
+        {
+            _vm.CloseCycleAndStartNewCommand.Execute(null);
+        }
+    }
+
+    private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختر ملف النسخة الاحتياطية لاستعادتها",
+            Filter = "Database Backup|*.db"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            var confirm = MessageBox.Show(
+                "سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة. هل أنت متأكد من المتابعة؟",
+                "تأكيد الاستعادة",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No,
+                MessageBoxOptions.RtlReading);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                BackupService.RestoreBackup(dlg.FileName, BackupService.GetDatabasePath());
+                await _appState.RefreshStateAsync();
+                await _vm.LoadAsync();
+                _vm.StatusMessage = "تمت استعادة النسخة الاحتياطية بنجاح!";
+            }
+        }
+    }
+}
