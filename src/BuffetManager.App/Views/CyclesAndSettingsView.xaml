@@ -233,6 +233,29 @@
                             <ui:TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding SessionTokenDisplay}" FlowDirection="LeftToRight" Height="36" />
                             <ui:Button Grid.Column="2" Content="تحديث الرمز" Appearance="Secondary" Height="36" Command="{Binding RegenerateSessionTokenCommand}" />
                         </Grid>
+
+                        <Separator Background="{DynamicResource CardBorderBrush}" Margin="0,12,0,10" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج (Velopack)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" FlowDirection="LeftToRight" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <ui:Button Content="فحص التحديثات الآن" Appearance="Secondary" Height="34" Margin="0,0,8,0"
+                                       IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
+                                       Command="{Binding CheckForUpdatesCommand}" />
+                            <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="34" Margin="0,0,8,0"
+                                       Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
+                                       Command="{Binding ApplyPendingUpdateCommand}" />
+                            <ui:Button Content="صفحة الإصدارات" Appearance="Secondary" Height="34"
+                                       Command="{Binding OpenReleasesPageCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding UpdateStatusText}"
+                                   Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                   FontSize="11.5" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -287,7 +310,7 @@
             </Border>
 
             <!-- سجل الدورات -->
-            <Border Style="{StaticResource ModernCardStyle}">
+            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Text="أرشيف الدورات التدريبية" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
                     <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AllCycles}" IsReadOnly="True" MaxHeight="220">
@@ -299,6 +322,39 @@
                             <DataGridTextColumn Header="أرضية الإغلاق" Binding="{Binding ActualClosingFloor, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="فرق الجرد" Binding="{Binding InventoryVariance, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridCheckBoxColumn Header="مغلقة" Binding="{Binding IsClosed}" Width="75" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
+            <!-- سجل التدقيق المالي غير القابل للتعديل (AuditLog #12) -->
+            <Border Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="سجل التدقيق المالي غير القابل للتعديل (Audit Log)" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
+                            <TextBlock Text="يتم توثيق كافة عمليات الإضافة والتعديل والحذف وتقفيل الدورات والأمان تلقائياً دون إمكانية الحذف أو التعديل" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableAuditEntityTypes}" SelectedItem="{Binding AuditEntityFilter}" FlowDirection="LeftToRight" Height="36" />
+                        <ui:TextBox Grid.Column="3" Text="{Binding AuditSearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث في السجل..." Height="36" />
+                        <ui:Button Grid.Column="5" Content="تحديث السجل" Appearance="Secondary" Height="36" Command="{Binding RefreshAuditLogsCommand}" />
+                    </Grid>
+
+                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AuditLogs}" IsReadOnly="True" MaxHeight="260">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التوقيت" Binding="{Binding LocalTimeText}" Width="140" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionLabel}" Width="110" ElementStyle="{StaticResource RtlCellStyle}" />
+                            <DataGridTextColumn Header="النطاق" Binding="{Binding EntityType}" Width="130" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTextColumn Header="المنفّذ" Binding="{Binding Actor}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                            <DataGridTextColumn Header="التفاصيل" Binding="{Binding Summary}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>

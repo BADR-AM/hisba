@@ -90,6 +90,7 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
             {
                 BackupService.RestoreBackup(dlg.FileName, BackupService.GetDatabasePath());
                 await _appState.RefreshStateAsync();
+                await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
                 await _vm.LoadAsync();
                 _vm.StatusMessage = "تمت استعادة النسخة الاحتياطية بنجاح!";
             }

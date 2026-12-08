@@ -1,6 +1,7 @@
 param(
     [string]$Version = "",
-    [switch]$RunTests
+    [switch]$RunTests,
+    [switch]$BuildVelopack
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,3 +76,36 @@ if (-not (Test-Path $setupExe)) {
 $info = Get-Item $setupExe
 $sizeMb = [Math]::Round($info.Length / 1MB, 2)
 Write-Host "Installer built successfully: $($info.FullName) ($sizeMb MB)" -ForegroundColor Green
+
+if ($BuildVelopack) {
+    $vpkCmd = Get-Command vpk -ErrorAction SilentlyContinue
+    if (-not $vpkCmd) {
+        $toolVpk = Join-Path $env:USERPROFILE ".dotnet\tools\vpk.exe"
+        if (Test-Path $toolVpk) { $vpkCmd = $toolVpk }
+    } else {
+        $vpkCmd = $vpkCmd.Source
+    }
+
+    if (-not $vpkCmd) {
+        throw "Velopack CLI (vpk) not found. Install via: dotnet tool install -g vpk --version 0.0.1298"
+    }
+
+    $velopackOut = Join-Path $outputDir "velopack"
+    if (Test-Path $velopackOut) { Remove-Item $velopackOut -Recurse -Force }
+    New-Item -ItemType Directory -Path $velopackOut -Force | Out-Null
+
+    Write-Host "Packing Velopack auto-update release (v$Version)..." -ForegroundColor Cyan
+    & $vpkCmd pack `
+        -u Hisba `
+        -v $Version `
+        -p $publishDir `
+        -e Hisba.exe `
+        -i (Join-Path $repoRoot "src\BuffetManager.App\Resources\Hisba.ico") `
+        --packTitle "Hisba" `
+        --packAuthors "BADR-AM" `
+        -r win-x64 `
+        --shortcuts Desktop,StartMenuRoot `
+        -o $velopackOut
+    if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
+    Write-Host "Velopack release generated at: $velopackOut" -ForegroundColor Green
+}

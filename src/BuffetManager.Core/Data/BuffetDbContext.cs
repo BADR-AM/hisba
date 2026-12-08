@@ -1,7 +1,10 @@
 using System.Data.Common;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using BuffetManager.Core.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -89,6 +92,29 @@ public class BuffetDbContext : DbContext
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
     public DbSet<MobileInboxItem> MobileInboxItems => Set<MobileInboxItem>();
     public DbSet<PendingScanJob> PendingScanJobs => Set<PendingScanJob>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    private int _auditSuppressDepth;
+    private bool _isWritingAuditLogs;
+
+    public string CurrentAuditActor { get; set; } = "الضابط المسؤول";
+
+    public IDisposable BeginAuditSuppressedScope()
+    {
+        _auditSuppressDepth++;
+        return new AuditScope(() => _auditSuppressDepth = Math.Max(0, _auditSuppressDepth - 1));
+    }
+
+    private sealed class AuditScope(Action onDispose) : IDisposable
+    {
+        private bool _disposed;
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            onDispose();
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -194,6 +220,236 @@ public class BuffetDbContext : DbContext
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.CreatedAtUtc);
         });
+
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.HasIndex(x => x.TimestampUtc);
+            e.HasIndex(x => x.EntityType);
+            e.HasIndex(x => x.CycleId);
+        });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceAuditImmutability();
+        var pending = CapturePendingAuditEntries();
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        if (pending.Count > 0)
+        {
+            PersistAuditEntries(pending);
+        }
+        return result;
+    }
+
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        EnforceAuditImmutability();
+        var pending = CapturePendingAuditEntries();
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (pending.Count > 0)
+        {
+            await PersistAuditEntriesAsync(pending, cancellationToken);
+        }
+        return result;
+    }
+
+    private void EnforceAuditImmutability()
+    {
+        foreach (var entry in ChangeTracker.Entries<AuditLog>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+                throw new InvalidOperationException("سجل التدقيق المالي غير قابل للتعديل أو الحذف (Append-Only).");
+        }
+    }
+
+    private static readonly HashSet<Type> AuditedEntityTypes =
+    [
+        typeof(TrainingCycle),
+        typeof(Invoice),
+        typeof(DailySettlement),
+        typeof(GameyaPayment),
+        typeof(ReturnRecord),
+        typeof(InventoryAudit),
+        typeof(CatalogItem),
+        typeof(ItemCategory),
+        typeof(Supplier),
+        typeof(AppSettings)
+    ];
+
+    private static readonly HashSet<string> SecretPropertyNames =
+        new(StringComparer.Ordinal) { "PasswordHash", "PasswordSalt", "GeminiApiKey" };
+
+    private static readonly JsonSerializerOptions AuditJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        WriteIndented = false
+    };
+
+    private sealed class PendingAuditSnapshot
+    {
+        public EntityEntry Entry { get; init; } = null!;
+        public AuditLog Log { get; init; } = null!;
+    }
+
+    private List<PendingAuditSnapshot> CapturePendingAuditEntries()
+    {
+        if (_isWritingAuditLogs || _auditSuppressDepth > 0)
+            return [];
+
+        var list = new List<PendingAuditSnapshot>();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+                continue;
+            if (!AuditedEntityTypes.Contains(entry.Entity.GetType()))
+                continue;
+
+            var action = entry.State switch
+            {
+                EntityState.Added => AuditActionType.Create,
+                EntityState.Modified => AuditActionType.Update,
+                EntityState.Deleted => AuditActionType.Delete,
+                _ => AuditActionType.Update
+            };
+
+            string? oldJson = null;
+            string? newJson = null;
+
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+                oldJson = SerializeProperties(entry, useOriginal: true, onlyModified: entry.State == EntityState.Modified);
+
+            if (entry.State is EntityState.Added or EntityState.Modified)
+                newJson = SerializeProperties(entry, useOriginal: false, onlyModified: entry.State == EntityState.Modified);
+
+            if (entry.State == EntityState.Modified && oldJson == "{}" && newJson == "{}")
+                continue;
+
+            list.Add(new PendingAuditSnapshot
+            {
+                Entry = entry,
+                Log = new AuditLog
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    ActionType = action,
+                    EntityType = entry.Entity.GetType().Name,
+                    EntityId = TryGetEntityId(entry),
+                    CycleId = TryGetCycleId(entry),
+                    Actor = string.IsNullOrWhiteSpace(CurrentAuditActor) ? "الضابط المسؤول" : CurrentAuditActor,
+                    Summary = BuildAuditSummary(action, entry.Entity),
+                    OldValuesJson = oldJson,
+                    NewValuesJson = newJson
+                }
+            });
+        }
+        return list;
+    }
+
+    private void PersistAuditEntries(List<PendingAuditSnapshot> pending)
+    {
+        _isWritingAuditLogs = true;
+        try
+        {
+            foreach (var item in pending)
+            {
+                item.Log.EntityId ??= TryGetEntityId(item.Entry);
+                item.Log.CycleId ??= TryGetCycleId(item.Entry);
+                AuditLogs.Add(item.Log);
+            }
+            base.SaveChanges(acceptAllChangesOnSuccess: true);
+        }
+        finally
+        {
+            _isWritingAuditLogs = false;
+        }
+    }
+
+    private async Task PersistAuditEntriesAsync(List<PendingAuditSnapshot> pending, CancellationToken ct)
+    {
+        _isWritingAuditLogs = true;
+        try
+        {
+            foreach (var item in pending)
+            {
+                item.Log.EntityId ??= TryGetEntityId(item.Entry);
+                item.Log.CycleId ??= TryGetCycleId(item.Entry);
+                AuditLogs.Add(item.Log);
+            }
+            await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, ct);
+        }
+        finally
+        {
+            _isWritingAuditLogs = false;
+        }
+    }
+
+    private static string SerializeProperties(EntityEntry entry, bool useOriginal, bool onlyModified)
+    {
+        var dict = new Dictionary<string, object?>();
+        foreach (var prop in entry.Properties)
+        {
+            if (onlyModified && !prop.IsModified)
+                continue;
+
+            var name = prop.Metadata.Name;
+            var val = useOriginal ? prop.OriginalValue : prop.CurrentValue;
+            if (SecretPropertyNames.Contains(name))
+            {
+                dict[name] = val == null ? null : "***";
+            }
+            else if (val is string str && str.Length > 300)
+            {
+                dict[name] = str[..300] + "...";
+            }
+            else
+            {
+                dict[name] = val;
+            }
+        }
+        return JsonSerializer.Serialize(dict, AuditJsonOptions);
+    }
+
+    private static int? TryGetEntityId(EntityEntry entry)
+    {
+        var idProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "Id");
+        if (idProp?.CurrentValue is int idVal && idVal > 0)
+            return idVal;
+        return null;
+    }
+
+    private static int? TryGetCycleId(EntityEntry entry)
+    {
+        if (entry.Entity is TrainingCycle tc && tc.Id > 0)
+            return tc.Id;
+        var cycleProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "CycleId");
+        return cycleProp?.CurrentValue as int?;
+    }
+
+    private static string BuildAuditSummary(AuditActionType action, object entity)
+    {
+        var verb = action switch
+        {
+            AuditActionType.Create => "إضافة",
+            AuditActionType.Update => "تعديل",
+            AuditActionType.Delete => "حذف",
+            _ => "عملية على"
+        };
+
+        return entity switch
+        {
+            Invoice inv => $"{verb} فاتورة {(inv.SourceType == InvoiceSourceType.Gameya ? "جمعية" : inv.SourceType == InvoiceSourceType.ExternalGoods ? "خارجية بضاعة" : "مصروف تشغيلي")} بتاريخ {inv.InvoiceDate:yyyy-MM-dd} (تكلفة {inv.TotalCost:N2} / بيع {inv.TotalSellValue:N2})",
+            DailySettlement s => $"{verb} تسوية يوم {s.Date:yyyy-MM-dd} (تنزيل أرضية {s.FloorSalesDeducted:N2} ج.م)",
+            GameyaPayment p => $"{verb} دفعة سداد للجمعية بمبلغ {p.Amount:N2} ج.م بتاريخ {p.PaymentDate:yyyy-MM-dd}",
+            ReturnRecord r => $"{verb} {(r.SourceType == ReturnSourceType.WasteOrDamage ? "هالك وتالف" : "مرتجع")} بقيمة بيع {r.TotalSellReturned:N2} ج.م — {r.Description}",
+            InventoryAudit a => $"{verb} {(a.IsDraft ? "مسودة جرد" : "جرد فعلي")} بمبلغ {a.ActualFloor:N2} ج.م (فرق {a.Variance:N2})",
+            TrainingCycle c => $"{verb} دورة تدريبية: {c.Name} (افتتاحي {c.OpeningFloor:N2})",
+            CatalogItem ci => $"{verb} صنف كتالوج: {ci.Name}",
+            ItemCategory cat => $"{verb} تصنيف: {cat.Name}",
+            Supplier sup => $"{verb} مورد: {sup.Name}",
+            Models.AppSettings => $"{verb} إعدادات النظام والأمان",
+            _ => $"{verb} {entity.GetType().Name}"
+        };
     }
 }
 

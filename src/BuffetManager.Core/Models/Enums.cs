@@ -43,3 +43,15 @@ public enum AlertSeverity
     Warning = 2,
     Critical = 3
 }
+
+public enum AuditActionType
+{
+    Create = 1,
+    Update = 2,
+    Delete = 3,
+    CloseCycle = 4,
+    ApplyAuditDraft = 5,
+    DismissAuditDraft = 6,
+    BackupAction = 7,
+    SecurityAction = 8
+}

@@ -49,11 +49,13 @@
 
 ---
 
-## ⏳ المرحلة الرابعة: `v2.0.0` — الحوكمة، إعادة الهيكلة، والأتمتة الكاملة
+## ✅ المرحلة الرابعة: `v2.0.0` — الحوكمة، إعادة الهيكلة، والأتمتة الكاملة (منفّذة)
 
-- [ ] **#12 سجل التدقيق غير القابل للتعديل (`AuditLog`)** (`P2 | security, audit`)
-  - توثيق كافة عمليات الإضافة والتعديل والحذف والجرد وتقفيل الدورات في سجل رقابي غير قابل للحذف أو التلاعب.
-- [ ] **#13 تفكيك `Entities.cs` و `AccountingService.cs` إلى وحدات نطاق مستقلة** (`P2 | architecture, maintainability`)
-  - فصل النماذج والخدمات المحاسبية والتنبيهية والتقارير إلى وحدات متخصصة تسهّل الصيانة والتطوير.
-- [ ] **#14 دمج `Velopack` مع `GitHub Actions`** (`P2 | devops, packaging`)
-  - بناء حزم التثبيت والتحديث التلقائي عبر `Velopack` وإصدارها آلياً عبر `GitHub Actions`.
+- [x] **#12 سجل التدقيق غير القابل للتعديل (`AuditLog`)** (`P2 | security, audit`)
+  - إضافة كيان `AuditLog` وجدول `AuditLogs` (Migration `AddV200AuditLog`) محمياً على مستويين: EF Core (`EnforceAuditImmutability`) ومشغّلات SQLite (`trg_AuditLogs_PreventUpdate` و`trg_AuditLogs_PreventDelete`).
+  - توثيق العمليات المالية والإدارية والأمنية تلقائياً عبر `BuffetDbContext` و`AuditLogService` (مع حجب الأسرار `***` وتجنّب ضجيج إعادة الحساب) وشاشة عرض وفلترة في الإعدادات.
+- [x] **#13 تفكيك `Entities.cs` و `AccountingService.cs` إلى وحدات نطاق مستقلة** (`P2 | architecture, maintainability`)
+  - تفكيك `Entities.cs` إلى `CatalogEntities.cs` و`CycleAndSettlementEntities.cs` و`InvoiceAndReturnEntities.cs` و`SystemAndAuditEntities.cs`، وتفكيك `DTOs.cs` إلى ملفات نطاق تحت `Services/Dtos/`.
+  - تفكيك `AccountingService.cs` إلى `CoreLedgerService` و`FinancialReportingService` و`ExecutiveAlertService` و`AuditLogService` مع واجهة `AccountingService` المتوافقة.
+- [x] **#14 دمج `Velopack` مع `GitHub Actions`** (`P2 | devops, packaging`)
+  - دمج `VelopackApp.Build().Run()` في `Program.cs` وخدمة `AppUpdateService` للتحديث التلقائي من GitHub Releases، وأتمتة إصدار `vpk pack` مع المثبت العربي `Inno Setup` في `.github/workflows/ci-release.yml`.

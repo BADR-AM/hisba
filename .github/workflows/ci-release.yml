@@ -101,6 +101,23 @@ jobs:
             "/DOutputDirPath=${{ github.workspace }}\dist" `
             installer/Hisba.iss
 
+      - name: Build Velopack Release & Auto-Update Package
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 0.0.1298
+          New-Item -ItemType Directory -Path releases/velopack -Force | Out-Null
+          vpk pack `
+            -u Hisba `
+            -v ${{ steps.meta.outputs.version }} `
+            -p publish/win-x64-sc `
+            -e Hisba.exe `
+            -i src/BuffetManager.App/Resources/Hisba.ico `
+            --packTitle "Hisba" `
+            --packAuthors "BADR-AM" `
+            -r win-x64 `
+            --shortcuts Desktop,StartMenuRoot `
+            -o releases/velopack
+
       - name: Package Portable ZIP artifact
         shell: pwsh
         run: |
@@ -115,3 +132,4 @@ jobs:
           files: |
             dist/Hisba-Setup-${{ steps.meta.outputs.version }}-win-x64.exe
             Hisba-${{ steps.meta.outputs.tag }}-win-x64.zip
+            releases/velopack/*

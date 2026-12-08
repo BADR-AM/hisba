@@ -7,8 +7,17 @@ using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
+using Velopack;
 
 namespace BuffetManager.App.ViewModels;
+
+public sealed record AuditLogRowVm(
+    int Id,
+    string LocalTimeText,
+    string ActionLabel,
+    string EntityType,
+    string Actor,
+    string Summary);
 
 public partial class CyclesAndSettingsViewModel : ObservableObject
 {
@@ -16,17 +25,22 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     private readonly AppStateService _appState;
     private readonly GeminiInvoiceScannerService _scanner;
     private readonly LocalSyncServerService _syncServer;
+    private readonly AppUpdateService _updateService;
+    private UpdateInfo? _pendingUpdateInfo;
 
     public CyclesAndSettingsViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
         AppStateService appState,
         GeminiInvoiceScannerService scanner,
-        LocalSyncServerService syncServer)
+        LocalSyncServerService syncServer,
+        AppUpdateService updateService)
     {
         _dbFactory = dbFactory;
         _appState = appState;
         _scanner = scanner;
         _syncServer = syncServer;
+        _updateService = updateService;
+        _appVersionDisplay = $"v{_updateService.CurrentVersion}";
         _syncServer.StatusChanged += RefreshSyncSecurityInfo;
     }
 
@@ -59,6 +73,32 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     // Local Sync Server Token
     [ObservableProperty] private string _sessionTokenDisplay = string.Empty;
     [ObservableProperty] private string _syncServerUrlDisplay = string.Empty;
+
+    // App Updates (Velopack)
+    [ObservableProperty] private string _appVersionDisplay = "v2.0.0";
+    [ObservableProperty] private string _updateStatusText = string.Empty;
+    [ObservableProperty] private bool _isCheckingUpdate;
+    [ObservableProperty] private bool _hasPendingUpdate;
+
+    // Immutable Audit Log (#12)
+    [ObservableProperty] private ObservableCollection<AuditLogRowVm> _auditLogs = new();
+    [ObservableProperty] private string _auditEntityFilter = "الكل";
+    [ObservableProperty] private string _auditSearchText = string.Empty;
+
+    public List<string> AvailableAuditEntityTypes { get; } = new()
+    {
+        "الكل",
+        nameof(Invoice),
+        nameof(DailySettlement),
+        nameof(GameyaPayment),
+        nameof(ReturnRecord),
+        nameof(InventoryAudit),
+        nameof(TrainingCycle),
+        nameof(CatalogItem),
+        nameof(AppSettings),
+        nameof(BackupService),
+        nameof(LocalSyncServerService)
+    };
 
     // Gemini AI Settings (Optional)
     [ObservableProperty] private string _geminiApiKey = string.Empty;
@@ -130,7 +170,115 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         HasPendingAuditDrafts = drafts.Count > 0;
 
         RefreshSyncSecurityInfo();
+        await RefreshAuditLogsAsync();
     }
+
+    partial void OnAuditEntityFilterChanged(string value)
+    {
+        _ = RefreshAuditLogsAsync();
+    }
+
+    [RelayCommand]
+    private async Task RefreshAuditLogsAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var auditSvc = new AuditLogService(db);
+        var items = await auditSvc.QueryAsync(new AuditLogFilterDto
+        {
+            EntityType = AuditEntityFilter,
+            SearchText = AuditSearchText,
+            MaxRows = 150
+        });
+
+        AuditLogs = new ObservableCollection<AuditLogRowVm>(items.Select(a => new AuditLogRowVm(
+            a.Id,
+            a.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+            FormatActionType(a.ActionType),
+            a.EntityType,
+            a.Actor,
+            a.Summary)));
+    }
+
+    private static string FormatActionType(AuditActionType action) => action switch
+    {
+        AuditActionType.Create => "إضافة",
+        AuditActionType.Update => "تعديل",
+        AuditActionType.Delete => "حذف",
+        AuditActionType.CloseCycle => "تقفيل دورة",
+        AuditActionType.ApplyAuditDraft => "اعتماد مسودة جرد",
+        AuditActionType.DismissAuditDraft => "تجاهل مسودة جرد",
+        AuditActionType.BackupAction => "نسخ احتياطي",
+        AuditActionType.SecurityAction => "أمان",
+        _ => action.ToString()
+    };
+
+    public async Task RecordBackupRestoreAuditAsync(string backupFilePath)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var auditSvc = new AuditLogService(db);
+        await auditSvc.RecordAsync(
+            AuditActionType.BackupAction,
+            nameof(BackupService),
+            null,
+            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
+            $"استعادة قاعدة البيانات من نسخة احتياطية: {System.IO.Path.GetFileName(backupFilePath)}");
+        await RefreshAuditLogsAsync();
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdate) return;
+        IsCheckingUpdate = true;
+        HasPendingUpdate = false;
+        _pendingUpdateInfo = null;
+        UpdateStatusText = "جاري التحقق من التحديثات عبر GitHub Releases...";
+        try
+        {
+            var res = await _updateService.CheckForUpdatesAsync();
+            AppVersionDisplay = $"v{res.CurrentVersion}";
+            UpdateStatusText = res.Message;
+            if (res.IsUpdateAvailable && res.IsVelopackManaged && res.PendingUpdate != null)
+            {
+                _pendingUpdateInfo = res.PendingUpdate;
+                HasPendingUpdate = true;
+            }
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApplyPendingUpdateAsync()
+    {
+        if (_pendingUpdateInfo == null)
+        {
+            AppUpdateService.OpenReleasesPage();
+            return;
+        }
+
+        IsCheckingUpdate = true;
+        UpdateStatusText = "جاري تنزيل التحديث وتجهيزه...";
+        try
+        {
+            await _updateService.DownloadAndApplyUpdateAsync(
+                _pendingUpdateInfo,
+                pct => UpdateStatusText = $"جاري تنزيل التحديث... {pct}%");
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"فشل تثبيت التحديث: {ex.Message}";
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenReleasesPage() => AppUpdateService.OpenReleasesPage();
 
     [RelayCommand]
     private async Task ApplyAuditDraftAsync(InventoryAudit? draft)
@@ -143,8 +291,18 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         var entity = await db.InventoryAudits.FindAsync(draft.Id);
         if (entity != null)
         {
-            db.InventoryAudits.Remove(entity);
-            await db.SaveChangesAsync();
+            using (db.BeginAuditSuppressedScope())
+            {
+                db.InventoryAudits.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            await new AuditLogService(db).RecordAsync(
+                AuditActionType.ApplyAuditDraft,
+                nameof(InventoryAudit),
+                draft.Id,
+                draft.CycleId,
+                $"نقل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م) لخانة الاعتماد",
+                newValues: new { draft.ActualFloor, draft.Notes });
         }
         await LoadAsync();
         StatusMessage = $"تم نقل قيمة مسودة الجرد ({draft.ActualFloor:N2} ج.م) إلى خانة «الأرضية الفعلية» تمهيداً للاعتماد أو تقفيل الدورة.";
@@ -158,8 +316,17 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         var entity = await db.InventoryAudits.FindAsync(draft.Id);
         if (entity != null)
         {
-            db.InventoryAudits.Remove(entity);
-            await db.SaveChangesAsync();
+            using (db.BeginAuditSuppressedScope())
+            {
+                db.InventoryAudits.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            await new AuditLogService(db).RecordAsync(
+                AuditActionType.DismissAuditDraft,
+                nameof(InventoryAudit),
+                draft.Id,
+                draft.CycleId,
+                $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
         }
         await LoadAsync();
         StatusMessage = "تم تجاهل مسودة الجرد الميداني.";
@@ -175,10 +342,18 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RegenerateSessionToken()
+    private async Task RegenerateSessionTokenAsync()
     {
         _syncServer.RegenerateSessionToken();
         RefreshSyncSecurityInfo();
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        await new AuditLogService(db).RecordAsync(
+            AuditActionType.SecurityAction,
+            nameof(LocalSyncServerService),
+            null,
+            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
+            "تحديث رمز جلسة المزامنة (Session Token) وإبطال الجلسات السابقة");
+        await RefreshAuditLogsAsync();
         StatusMessage = "تم تحديث رمز الجلسة (Session Token) وإبطال الجلسات القديمة وتحديث كود QR.";
     }
 
@@ -335,9 +510,18 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         var settings = await db.AppSettings.FirstOrDefaultAsync();
         if (settings != null)
         {
-            settings.LastBackupAt = DateTime.Now;
-            await db.SaveChangesAsync();
+            using (db.BeginAuditSuppressedScope())
+            {
+                settings.LastBackupAt = DateTime.Now;
+                await db.SaveChangesAsync();
+            }
         }
+        await new AuditLogService(db).RecordAsync(
+            AuditActionType.BackupAction,
+            nameof(BackupService),
+            null,
+            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
+            $"إنشاء نسخة احتياطية يدوية: {System.IO.Path.GetFileName(file)}");
         await LoadAsync();
         StatusMessage = $"تم إنشاء نسخة احتياطية بنجاح في: {file}";
     }

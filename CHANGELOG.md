@@ -1,5 +1,10 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v2.0.0] - 2026-12-08
+- **#12 سجل التدقيق المالي غير القابل للتعديل (`AuditLog`):** إضافة جدول `AuditLogs` (Migration `AddV200AuditLog`) محمي ضد التعديل أو الحذف في EF Core ومشغّلات SQLite (`BEFORE UPDATE` / `BEFORE DELETE`)، مع التوثيق التلقائي للعمليات المالية والأمنية وحجب الأسرار، وشاشة عرض وبحث وفلترة داخل الإعدادات.
+- **#13 إعادة الهيكلة وتفكيك النواة (`Modular Architecture`):** تقسيم `Entities.cs` و`DTOs.cs` إلى ملفات نطاق منظمة (`Models/` و`Services/Dtos/`)، وفصل `AccountingService.cs` إلى `CoreLedgerService` و`FinancialReportingService` و`ExecutiveAlertService` و`AuditLogService`.
+- **#14 التحديث التلقائي والتثبيت الشامل (`Velopack` + `Inno Setup` + `GitHub Actions`):** دمج `VelopackApp` و`AppUpdateService` للفحص والتحديث التلقائي من GitHub Releases مباشرة، إلى جانب بناء حزم `vpk pack` (`Hisba-win-Setup.exe` + `.nupkg`) ومثبت `Inno Setup` الشامل (`Hisba-Setup-2.0.0-win-x64.exe`) تلقائياً عند دفع أي وسم `v*`.
+
 ## [v1.6.0] - 2026-12-08
 - **#9 مقارنة الدورات (`Cycle-over-Cycle`) وتحديث PDF/Excel:** إضافة `CycleComparisonDto` و`CompareCyclesAsync` لحساب المتوسطات اليومية ونسب التغير الآمنة بين الدورات وتصنيفاتها وأعلى البنود هالكاً، مع تبويب تفاعلي في `ReportsView` ودمج قسم/ورقة «مقارنة مع الدورة السابقة» في تقارير الأرباح العام.
 - **#10 ترقية `/hisba-sync` إلى تطبيق ويب تقدمي `PWA`:** إضافة `manifest.json` و`sw.js` وواجهة موبايل ثلاثية الشاشات (تصوير فاتورة مع ضغط وحد أقصى 5 MB، جرد سريع يحفظ مسودة `InventoryAudit` للمراجعة، وملخص اليوم) مع نقاط النهاية المؤمّنة `/api/catalog` و`/api/sync/invoice-photo` و`/api/sync/audit-draft`.

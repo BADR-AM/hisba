@@ -1,0 +1,501 @@
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.Core.Services;
+
+/// <summary>
+/// المحرك المحاسبي الأساسي للأرضية، الفواتير، التسويات، المرتجعات، وسداد الجمعية.
+/// </summary>
+public class CoreLedgerService
+{
+    private readonly BuffetDbContext _db;
+
+    public CoreLedgerService(BuffetDbContext db)
+    {
+        _db = db;
+    }
+
+    public static void ComputeLineTotals(InvoiceLine line, InvoiceSourceType sourceType)
+    {
+        line.TotalCost = Math.Round(line.Quantity * line.UnitCostPrice, 2);
+
+        if (sourceType == InvoiceSourceType.ExternalExpense || line.PricingMode == PricingMode.ConsumableZero)
+        {
+            line.PricingMode = PricingMode.ConsumableZero;
+            line.UnitSellPrice = 0m;
+            line.SellPricePerPack = 0m;
+            line.TotalSellValue = 0m;
+            line.LineProfit = -line.TotalCost;
+            return;
+        }
+
+        if (line.PricingMode == PricingMode.UnitBased)
+        {
+            var units = Math.Max(1, line.UnitsPerPack);
+            line.UnitsPerPack = units;
+            line.SellPricePerPack = Math.Round(units * line.UnitSellPrice, 2);
+            line.TotalSellValue = Math.Round(line.Quantity * line.SellPricePerPack, 2);
+        }
+        else // DirectPrice
+        {
+            line.SellPricePerPack = Math.Round(line.UnitSellPrice, 2);
+            line.TotalSellValue = Math.Round(line.Quantity * line.SellPricePerPack, 2);
+        }
+
+        line.LineProfit = line.TotalSellValue - line.TotalCost;
+    }
+
+    public static void ComputeInvoiceTotals(Invoice invoice)
+    {
+        foreach (var line in invoice.Lines)
+        {
+            ComputeLineTotals(line, invoice.SourceType);
+        }
+
+        invoice.TotalCost = invoice.Lines.Sum(l => l.TotalCost);
+        invoice.TotalSellValue = invoice.SourceType == InvoiceSourceType.ExternalExpense
+            ? 0m
+            : invoice.Lines.Sum(l => l.TotalSellValue);
+        invoice.ProfitMargin = invoice.SourceType == InvoiceSourceType.ExternalExpense
+            ? 0m
+            : invoice.TotalSellValue - invoice.TotalCost;
+    }
+
+    public async Task<TrainingCycle> GetOrCreateActiveCycleAsync()
+    {
+        var active = await _db.TrainingCycles
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefaultAsync(c => !c.IsClosed);
+
+        if (active != null) return active;
+
+        var lastClosed = await _db.TrainingCycles
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefaultAsync();
+
+        var newCycle = new TrainingCycle
+        {
+            Name = $"دورة {DateTime.Today:yyyy-MM}",
+            StartDate = DateTime.Today,
+            OpeningFloor = lastClosed?.ActualClosingFloor ?? 0m,
+            OpeningGameyaDebt = lastClosed != null
+                ? await ComputeGameyaDebtAtCycleEndAsync(lastClosed.Id)
+                : 0m,
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(newCycle);
+        await _db.SaveChangesAsync();
+        return newCycle;
+    }
+
+    public async Task<decimal> ComputeGameyaDebtAtCycleEndAsync(int cycleId)
+    {
+        var cycle = await _db.TrainingCycles.FindAsync(cycleId);
+        if (cycle == null) return 0m;
+
+        var invoicesCost = (await _db.Invoices
+            .Where(i => i.CycleId == cycleId && i.SourceType == InvoiceSourceType.Gameya)
+            .Select(i => i.TotalCost)
+            .ToListAsync()).Sum();
+
+        var returnsCost = (await _db.Returns
+            .Where(r => r.CycleId == cycleId && r.SourceType == ReturnSourceType.Gameya)
+            .Select(r => r.TotalCostReturned)
+            .ToListAsync()).Sum();
+
+        var payments = (await _db.GameyaPayments
+            .Where(p => p.CycleId == cycleId)
+            .Select(p => p.Amount)
+            .ToListAsync()).Sum();
+
+        return cycle.OpeningGameyaDebt + invoicesCost - returnsCost - payments;
+    }
+
+    public async Task<decimal> ComputeFloorBalanceAsync(int cycleId, DateTime? upToDateInclusive = null)
+    {
+        var cycle = await _db.TrainingCycles.FindAsync(cycleId)
+            ?? throw new InvalidOperationException("الدورة غير موجودة.");
+
+        var invQuery = _db.Invoices.Where(i => i.CycleId == cycleId && i.SourceType != InvoiceSourceType.ExternalExpense);
+        var setQuery = _db.DailySettlements.Where(s => s.CycleId == cycleId);
+        var retQuery = _db.Returns.Where(r => r.CycleId == cycleId);
+        var audQuery = _db.InventoryAudits.Where(a => a.CycleId == cycleId && !a.IsDraft);
+
+        if (upToDateInclusive.HasValue)
+        {
+            var end = upToDateInclusive.Value.Date;
+            invQuery = invQuery.Where(i => i.InvoiceDate.Date <= end);
+            setQuery = setQuery.Where(s => s.Date.Date <= end);
+            retQuery = retQuery.Where(r => r.ReturnDate.Date <= end);
+            audQuery = audQuery.Where(a => a.AuditDate.Date <= end);
+        }
+
+        var totalSellAdded = (await invQuery.Select(i => i.TotalSellValue).ToListAsync()).Sum();
+        var totalSalesDeducted = (await setQuery.Select(s => s.FloorSalesDeducted).ToListAsync()).Sum();
+        var totalReturnsDeducted = (await retQuery.Select(r => r.TotalSellReturned).ToListAsync()).Sum();
+        var totalAuditVariance = (await audQuery.Select(a => a.Variance).ToListAsync()).Sum();
+
+        return cycle.OpeningFloor + totalSellAdded - totalSalesDeducted - totalReturnsDeducted + totalAuditVariance;
+    }
+
+    public async Task<Invoice> SaveInvoiceAsync(Invoice invoice, bool updateCatalogDefaults = true)
+    {
+        ComputeInvoiceTotals(invoice);
+
+        if (updateCatalogDefaults && invoice.SourceType != InvoiceSourceType.ExternalExpense)
+        {
+            foreach (var line in invoice.Lines)
+            {
+                if (line.CatalogItemId.HasValue)
+                {
+                    var catItem = await _db.CatalogItems.FindAsync(line.CatalogItemId.Value);
+                    if (catItem != null)
+                    {
+                        catItem.PricingMode = line.PricingMode;
+                        catItem.UnitsPerPack = line.UnitsPerPack;
+                        catItem.DefaultCostPrice = line.UnitCostPrice;
+                        catItem.DefaultUnitSellPrice = line.UnitSellPrice;
+                        catItem.DefaultSellPrice = line.SellPricePerPack;
+                        catItem.UpdatedAt = DateTime.Now;
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(line.ItemName))
+                {
+                    var existing = await _db.CatalogItems
+                        .FirstOrDefaultAsync(c => c.Name == line.ItemName.Trim());
+                    if (existing == null)
+                    {
+                        var created = new CatalogItem
+                        {
+                            Name = line.ItemName.Trim(),
+                            PricingMode = line.PricingMode,
+                            UnitsPerPack = line.UnitsPerPack,
+                            DefaultCostPrice = line.UnitCostPrice,
+                            DefaultUnitSellPrice = line.UnitSellPrice,
+                            DefaultSellPrice = line.SellPricePerPack,
+                            CategoryId = line.CategoryId,
+                            UpdatedAt = DateTime.Now
+                        };
+                        _db.CatalogItems.Add(created);
+                        await _db.SaveChangesAsync();
+                        line.CatalogItemId = created.Id;
+                    }
+                    else
+                    {
+                        line.CatalogItemId = existing.Id;
+                    }
+                }
+            }
+        }
+
+        if (invoice.Id == 0)
+        {
+            _db.Invoices.Add(invoice);
+        }
+        else
+        {
+            var existingInv = await _db.Invoices
+                .Include(i => i.Lines)
+                .FirstOrDefaultAsync(i => i.Id == invoice.Id)
+                ?? throw new InvalidOperationException("الفاتورة غير موجودة.");
+
+            existingInv.SupplierId = invoice.SupplierId;
+            existingInv.SourceType = invoice.SourceType;
+            existingInv.ReceiptNumber = invoice.ReceiptNumber;
+            existingInv.StatementNumber = invoice.StatementNumber;
+            existingInv.InvoiceDate = invoice.InvoiceDate;
+            existingInv.ImagePath = invoice.ImagePath;
+            existingInv.Notes = invoice.Notes;
+
+            _db.InvoiceLines.RemoveRange(existingInv.Lines);
+            existingInv.Lines = invoice.Lines.Select(l => new InvoiceLine
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                CategoryId = l.CategoryId,
+                Quantity = l.Quantity,
+                UnitCostPrice = l.UnitCostPrice,
+                TotalCost = l.TotalCost,
+                PricingMode = l.PricingMode,
+                UnitsPerPack = l.UnitsPerPack,
+                UnitSellPrice = l.UnitSellPrice,
+                SellPricePerPack = l.SellPricePerPack,
+                TotalSellValue = l.TotalSellValue,
+                LineProfit = l.LineProfit
+            }).ToList();
+
+            ComputeInvoiceTotals(existingInv);
+            invoice = existingInv;
+        }
+
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(invoice.CycleId);
+        return invoice;
+    }
+
+    public async Task DeleteInvoiceAsync(int invoiceId)
+    {
+        var inv = await _db.Invoices.FindAsync(invoiceId);
+        if (inv == null) return;
+
+        var cycleId = inv.CycleId;
+        _db.Invoices.Remove(inv);
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+    }
+
+    public async Task<DailySettlement> RecordDailySettlementAsync(int cycleId, DateTime date, decimal floorSalesDeducted, string? notes = null)
+    {
+        var targetDate = date.Date;
+
+        var existing = await _db.DailySettlements
+            .FirstOrDefaultAsync(s => s.CycleId == cycleId && s.Date == targetDate);
+
+        if (existing == null)
+        {
+            existing = new DailySettlement
+            {
+                CycleId = cycleId,
+                Date = targetDate,
+                FloorSalesDeducted = floorSalesDeducted,
+                Notes = notes,
+                CreatedAt = DateTime.Now
+            };
+            _db.DailySettlements.Add(existing);
+        }
+        else
+        {
+            existing.FloorSalesDeducted = floorSalesDeducted;
+            existing.Notes = notes;
+        }
+
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+        return existing;
+    }
+
+    public async Task DeleteDailySettlementAsync(int settlementId)
+    {
+        var s = await _db.DailySettlements.FindAsync(settlementId);
+        if (s == null) return;
+        var cycleId = s.CycleId;
+        _db.DailySettlements.Remove(s);
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+    }
+
+    public async Task RecalculateDailySettlementsAsync(int cycleId)
+    {
+        var cycle = await _db.TrainingCycles.FindAsync(cycleId);
+        if (cycle == null) return;
+
+        var settlements = await _db.DailySettlements
+            .Where(s => s.CycleId == cycleId)
+            .OrderBy(s => s.Date)
+            .ToListAsync();
+
+        var invoices = await _db.Invoices.Where(i => i.CycleId == cycleId).ToListAsync();
+        var returns = await _db.Returns.Where(r => r.CycleId == cycleId).ToListAsync();
+        var payments = await _db.GameyaPayments.Where(p => p.CycleId == cycleId).ToListAsync();
+        var audits = await _db.InventoryAudits.Where(a => a.CycleId == cycleId && !a.IsDraft).ToListAsync();
+
+        // Derived totals recalculation must not generate noisy per-row audit entries
+        using (_db.BeginAuditSuppressedScope())
+        {
+            foreach (var s in settlements)
+            {
+                var day = s.Date.Date;
+                s.ExternalImmediateCost = invoices
+                    .Where(i => i.InvoiceDate.Date == day && i.SourceType == InvoiceSourceType.ExternalGoods)
+                    .Sum(i => i.TotalCost);
+                s.OperatingExpensesCost = invoices
+                    .Where(i => i.InvoiceDate.Date == day && i.SourceType == InvoiceSourceType.ExternalExpense)
+                    .Sum(i => i.TotalCost);
+
+                var cashRefundsToday = returns
+                    .Where(r => r.ReturnDate.Date == day && r.SourceType == ReturnSourceType.External)
+                    .Sum(r => r.CashRefunded);
+
+                s.NetCashCollected = s.FloorSalesDeducted - s.ExternalImmediateCost - s.OperatingExpensesCost + cashRefundsToday;
+                s.FloorAddedToday = invoices
+                    .Where(i => i.InvoiceDate.Date == day && i.SourceType != InvoiceSourceType.ExternalExpense)
+                    .Sum(i => i.TotalSellValue);
+                s.ReturnsDeductedToday = returns
+                    .Where(r => r.ReturnDate.Date == day)
+                    .Sum(r => r.TotalSellReturned);
+
+                var totalAdded = invoices
+                    .Where(i => i.InvoiceDate.Date <= day && i.SourceType != InvoiceSourceType.ExternalExpense)
+                    .Sum(i => i.TotalSellValue);
+                var totalSales = settlements
+                    .Where(x => x.Date.Date <= day)
+                    .Sum(x => x.FloorSalesDeducted);
+                var totalRet = returns
+                    .Where(r => r.ReturnDate.Date <= day)
+                    .Sum(r => r.TotalSellReturned);
+                var totalAudit = audits
+                    .Where(a => a.AuditDate.Date <= day)
+                    .Sum(a => a.Variance);
+
+                s.FloorAfter = cycle.OpeningFloor + totalAdded - totalSales - totalRet + totalAudit;
+
+                var gameyaCost = invoices
+                    .Where(i => i.InvoiceDate.Date <= day && i.SourceType == InvoiceSourceType.Gameya)
+                    .Sum(i => i.TotalCost);
+                var gameyaRetCost = returns
+                    .Where(r => r.ReturnDate.Date <= day && r.SourceType == ReturnSourceType.Gameya)
+                    .Sum(r => r.TotalCostReturned);
+                var gameyaPaid = payments
+                    .Where(p => p.PaymentDate.Date <= day)
+                    .Sum(p => p.Amount);
+
+                s.GameyaDebtAfter = cycle.OpeningGameyaDebt + gameyaCost - gameyaRetCost - gameyaPaid;
+            }
+
+            await _db.SaveChangesAsync();
+        }
+    }
+
+    public async Task<GameyaPayment> RecordGameyaPaymentAsync(GameyaPayment payment)
+    {
+        if (payment.Id == 0)
+            _db.GameyaPayments.Add(payment);
+        else
+            _db.GameyaPayments.Update(payment);
+
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(payment.CycleId);
+        return payment;
+    }
+
+    public async Task DeleteGameyaPaymentAsync(int paymentId)
+    {
+        var p = await _db.GameyaPayments.FindAsync(paymentId);
+        if (p == null) return;
+        var cycleId = p.CycleId;
+        _db.GameyaPayments.Remove(p);
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+    }
+
+    public async Task<ReturnRecord> RecordReturnAsync(ReturnRecord record)
+    {
+        if (record.Lines.Any())
+        {
+            foreach (var line in record.Lines)
+            {
+                line.TotalCost = Math.Round(line.Quantity * line.UnitCostPrice, 2);
+                line.TotalSellValue = Math.Round(line.Quantity * line.UnitSellPrice, 2);
+            }
+            record.TotalCostReturned = record.Lines.Sum(l => l.TotalCost);
+            record.TotalSellReturned = record.Lines.Sum(l => l.TotalSellValue);
+        }
+
+        if (record.Id == 0)
+            _db.Returns.Add(record);
+        else
+            _db.Returns.Update(record);
+
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(record.CycleId);
+        return record;
+    }
+
+    public async Task DeleteReturnAsync(int returnId)
+    {
+        var r = await _db.Returns.FindAsync(returnId);
+        if (r == null) return;
+        var cycleId = r.CycleId;
+        _db.Returns.Remove(r);
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+    }
+
+    public async Task<(InventoryAudit Audit, TrainingCycle NewCycle)> CloseCycleWithAuditAsync(
+        int cycleId,
+        decimal actualClosingFloor,
+        string newCycleName,
+        string? notes = null)
+    {
+        var cycle = await _db.TrainingCycles.FindAsync(cycleId)
+            ?? throw new InvalidOperationException("الدورة غير موجودة.");
+        if (cycle.IsClosed)
+            throw new InvalidOperationException("الدورة مغلقة بالفعل.");
+
+        var expectedFloor = await ComputeFloorBalanceAsync(cycleId);
+        var variance = actualClosingFloor - expectedFloor;
+
+        var audit = new InventoryAudit
+        {
+            CycleId = cycleId,
+            AuditDate = DateTime.Today,
+            ExpectedFloor = expectedFloor,
+            ActualFloor = actualClosingFloor,
+            Variance = variance,
+            Notes = notes
+        };
+        _db.InventoryAudits.Add(audit);
+
+        cycle.IsClosed = true;
+        cycle.EndDate = DateTime.Today;
+        cycle.ActualClosingFloor = actualClosingFloor;
+        cycle.InventoryVariance = variance;
+        cycle.Notes = string.IsNullOrWhiteSpace(notes) ? cycle.Notes : notes;
+
+        var closingDebt = await ComputeGameyaDebtAtCycleEndAsync(cycleId);
+
+        var nextCycle = new TrainingCycle
+        {
+            Name = string.IsNullOrWhiteSpace(newCycleName) ? $"دورة {DateTime.Today:yyyy-MM}" : newCycleName.Trim(),
+            StartDate = DateTime.Today,
+            OpeningFloor = actualClosingFloor,
+            OpeningGameyaDebt = closingDebt,
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(nextCycle);
+
+        await _db.SaveChangesAsync();
+        await RecalculateDailySettlementsAsync(cycleId);
+
+        var auditSvc = new AuditLogService(_db);
+        await auditSvc.RecordAsync(
+            AuditActionType.CloseCycle,
+            nameof(TrainingCycle),
+            cycle.Id,
+            cycle.Id,
+            $"تقفيل الدورة «{cycle.Name}» (المتوقع {expectedFloor:N2}، الفعلي {actualClosingFloor:N2}، الفرق {variance:N2} ج.م) وفتح «{nextCycle.Name}»",
+            newValues: new { cycle.Name, expectedFloor, actualClosingFloor, variance, closingDebt, nextCycle = nextCycle.Name });
+
+        // Automatic backup on cycle close when backed by a physical SQLite file
+        try
+        {
+            var dataSource = _db.Database.GetDbConnection().DataSource;
+            if (!string.IsNullOrWhiteSpace(dataSource) &&
+                !dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(dataSource))
+            {
+                var settings = await _db.AppSettings.FirstOrDefaultAsync();
+                BackupService.CreateBackup(
+                    dataSource,
+                    settings?.BackupFolderPath,
+                    settings?.SecondaryBackupFolderPath,
+                    settings?.BackupRetentionCount ?? 14);
+                if (settings != null)
+                {
+                    using (_db.BeginAuditSuppressedScope())
+                    {
+                        settings.LastBackupAt = DateTime.Now;
+                        await _db.SaveChangesAsync();
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Backup failure must not roll back cycle closure
+        }
+
+        return (audit, nextCycle);
+    }
+}

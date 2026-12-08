@@ -38,6 +38,7 @@ public partial class App : Application
             BuffetDbContext.ConfigureSqliteOptions(opt, $"Data Source={dbPath}"));
 
         services.AddSingleton<AppStateService>();
+        services.AddSingleton<AppUpdateService>();
         services.AddSingleton<GeminiInvoiceScannerService>();
         services.AddSingleton<OfflineScanQueueService>();
         services.AddSingleton<LocalSyncServerService>();
@@ -137,8 +138,11 @@ public partial class App : Application
                         settings.BackupFolderPath,
                         settings.SecondaryBackupFolderPath,
                         settings.BackupRetentionCount);
-                    settings.LastBackupAt = DateTime.Now;
-                    await db.SaveChangesAsync();
+                    using (db.BeginAuditSuppressedScope())
+                    {
+                        settings.LastBackupAt = DateTime.Now;
+                        await db.SaveChangesAsync();
+                    }
                 }
             }
         }
