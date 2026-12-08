@@ -1,0 +1,156 @@
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.Tests;
+
+public class OfflineScanQueueAndMatcherTests : IDisposable
+{
+    private readonly SqliteConnection _connection;
+    private readonly BuffetDbContext _db;
+
+    public OfflineScanQueueAndMatcherTests()
+    {
+        _connection = new SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+        var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+        BuffetDbContext.ConfigureSqliteOptions(optBuilder, _connection);
+        _db = new BuffetDbContext(optBuilder.Options);
+        DatabaseInitializer.EnsureInitializedAsync(_db).GetAwaiter().GetResult();
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    [Fact]
+    public async Task GeminiScanner_ParseAndMatchCatalog_And_SchemaMigration_WorkCorrectly()
+    {
+        var catalog = await _db.CatalogItems.ToListAsync();
+        var json = """
+        {
+          "statementNumber": "2",
+          "receiptNumber": "2436",
+          "invoiceDate": "2026-12-07",
+          "printedTotal": 6232.50,
+          "handwrittenGrandTotal": 8420,
+          "lines": [
+            { "itemName": "كرتونه شيبسى تايجر 5ج - 24ك", "quantity": 15, "unitCostPrice": 107, "totalCost": 1605, "handwrittenTotalSellValue": 1800, "detectedUnitsPerPack": 24, "isLikelyConsumable": false },
+            { "itemName": "سكر ابيض", "quantity": 10, "unitCostPrice": 35, "totalCost": 350, "handwrittenTotalSellValue": null, "detectedUnitsPerPack": 1, "isLikelyConsumable": true }
+          ]
+        }
+        """;
+
+        var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(json, catalog);
+        Assert.Equal("2", parsed.StatementNumber);
+        Assert.Equal("2436", parsed.ReceiptNumber);
+        Assert.Equal(new DateTime(2026, 12, 7), parsed.InvoiceDate);
+        Assert.Equal(2, parsed.Lines.Count);
+        Assert.NotNull(parsed.Lines[0].MatchedCatalogItemId);
+        Assert.Equal(1800m, parsed.Lines[0].HandwrittenTotalSellValue);
+        Assert.True(parsed.Lines[1].IsLikelyConsumable);
+
+        using var legacyConn = new SqliteConnection("DataSource=:memory:");
+        legacyConn.Open();
+        var legacyOpts = new DbContextOptionsBuilder<BuffetDbContext>().UseSqlite(legacyConn).Options;
+        await using (var initDb = new BuffetDbContext(legacyOpts))
+        {
+            await initDb.Database.EnsureCreatedAsync();
+            await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiModel;");
+            await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiApiKey;");
+            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount, IsOnboardingCompleted, WasteAlertThresholdPercent, GameyaDebtAlertLimit, CompletedScanImageRetentionDays) VALUES (1, 'بوفيه قديم', 1, 1, 14, 1, '5.0', '100000.0', 30);");
+        }
+        await using var legacyDb = new BuffetDbContext(legacyOpts);
+        await DatabaseInitializer.EnsureInitializedAsync(legacyDb);
+        var upgraded = await legacyDb.AppSettings.FirstAsync();
+        Assert.Equal("بوفيه قديم", upgraded.BuffetTitle);
+        Assert.Equal("gemini-2.5-flash", upgraded.GeminiModel);
+    }
+
+    [Fact]
+    public async Task ArabicFuzzyMatcher_ReturnsExpectedConfidenceLevels()
+    {
+        var catalog = await _db.CatalogItems.ToListAsync();
+
+        var (teaItem, teaConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "شاي العروسه 100 فتله",
+            catalog);
+        Assert.NotNull(teaItem);
+        Assert.Equal(MatchConfidence.High, teaConf);
+
+        var (partialItem, partialConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "شيبسي تايجر",
+            catalog);
+        Assert.NotNull(partialItem);
+        Assert.Equal(MatchConfidence.Low, partialConf);
+
+        var (noneItem, noneConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "صنف غير موجود نهائيا 999",
+            catalog);
+        Assert.Null(noneItem);
+        Assert.Equal(MatchConfidence.Unmatched, noneConf);
+
+        Assert.Equal("اكلت عروسه مصري", GeminiInvoiceScannerService.NormalizeArabic("أكلت عروسة مصريّ"));
+    }
+
+    [Fact]
+    public async Task OfflineScanQueue_EnqueuesOffline_HandlesMissingKey_AndCleansOldCompletedJobs()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaQueueTest_{Guid.NewGuid():N}.db");
+        var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaImg_{Guid.NewGuid():N}.jpg");
+        var staleImg = Path.Combine(Path.GetTempPath(), $"HisbaStale_{Guid.NewGuid():N}.jpg");
+        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+        File.WriteAllBytes(staleImg, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+
+        string? queuedCopyPath = null;
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(initDb);
+            }
+
+            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService());
+            var job = await queue.EnqueueAsync(imgTemp, InvoiceSourceType.Gameya, "اختبار دون إنترنت");
+            queuedCopyPath = job.ImageFilePath;
+
+            Assert.Equal(PendingScanStatus.Queued, job.Status);
+            Assert.True(File.Exists(queuedCopyPath));
+            Assert.Equal(1, await queue.GetActionableCountAsync());
+
+            var processed = await queue.ProcessSingleJobAsync(job.Id);
+            Assert.NotNull(processed);
+            Assert.Equal(PendingScanStatus.Failed, processed.Status);
+
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                db.PendingScanJobs.Add(new PendingScanJob
+                {
+                    ImageFilePath = staleImg,
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-40),
+                    CompletedAtUtc = DateTime.UtcNow.AddDays(-35),
+                    Status = PendingScanStatus.Completed
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var cleaned = await queue.CleanupOldCompletedJobsAsync(retentionDays: 30);
+            Assert.Equal(1, cleaned);
+            Assert.False(File.Exists(staleImg));
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+            if (File.Exists(imgTemp)) File.Delete(imgTemp);
+            if (File.Exists(staleImg)) File.Delete(staleImg);
+            if (!string.IsNullOrWhiteSpace(queuedCopyPath) && File.Exists(queuedCopyPath)) File.Delete(queuedCopyPath);
+        }
+    }
+}
