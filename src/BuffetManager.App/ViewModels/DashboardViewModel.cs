@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows.Media.Imaging;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -6,6 +8,7 @@ using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
+using QRCoder;
 
 namespace BuffetManager.App.ViewModels;
 
@@ -35,11 +38,18 @@ public partial class DashboardViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
+    private readonly LocalSyncServerService _syncServer;
 
-    public DashboardViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    public DashboardViewModel(
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        AppStateService appState,
+        LocalSyncServerService syncServer)
     {
         _dbFactory = dbFactory;
         _appState = appState;
+        _syncServer = syncServer;
+
+        _syncServer.StatusChanged += UpdateSyncUi;
     }
 
     [ObservableProperty] private CycleDashboardSummary _summary = new();
@@ -48,6 +58,56 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<RecentActivityItem> _recentActivities = new();
     [ObservableProperty] private bool _isBusy;
 
+    // Mobile Sync & Embedded Server
+    [ObservableProperty] private string _serverBadgeText = "الخادم المحلي: غير نشط";
+    [ObservableProperty] private string _serverBaseUrl = string.Empty;
+    [ObservableProperty] private string _syncPageUrl = string.Empty;
+    [ObservableProperty] private string _mobileStatusText = "في انتظار اتصال الموبايل...";
+    [ObservableProperty] private bool _isMobileConnected;
+    [ObservableProperty] private int _pendingMobileInboxCount;
+    [ObservableProperty] private bool _hasPendingMobileInbox;
+    [ObservableProperty] private BitmapImage? _qrCodeImage;
+
+    private void UpdateSyncUi()
+    {
+        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+        {
+            if (_syncServer.IsRunning)
+            {
+                ServerBadgeText = $"الخادم المحلي: نشط • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}";
+                ServerBaseUrl = _syncServer.ServerBaseUrl;
+                SyncPageUrl = _syncServer.SyncPageUrl;
+            }
+            else
+            {
+                ServerBadgeText = "الخادم المحلي: متوقف";
+            }
+
+            IsMobileConnected = _syncServer.IsMobileConnected;
+            MobileStatusText = IsMobileConnected
+                ? $"جوال الكاشير • متصل ({_syncServer.ConnectedClientsCount})"
+                : "جاهز للمسح بكاميرا الموبايل";
+        });
+    }
+
+    private void BuildQrCode(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+        var pngQr = new PngByteQRCode(data);
+        var bytes = pngQr.GetGraphic(8);
+
+        var bmp = new BitmapImage();
+        using var ms = new MemoryStream(bytes);
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.StreamSource = ms;
+        bmp.EndInit();
+        bmp.Freeze();
+        QrCodeImage = bmp;
+    }
+
     [RelayCommand]
     public async Task LoadAsync()
     {
@@ -55,11 +115,17 @@ public partial class DashboardViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            UpdateSyncUi();
+            if (QrCodeImage == null && !string.IsNullOrWhiteSpace(SyncPageUrl))
+                BuildQrCode(SyncPageUrl);
+
             await using var db = await _dbFactory.CreateDbContextAsync();
             var acct = new AccountingService(db);
             var cycle = await acct.GetOrCreateActiveCycleAsync();
 
             Summary = await acct.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
+            PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
+            HasPendingMobileInbox = PendingMobileInboxCount > 0;
 
             var report = await acct.GetMonthlyDailyRevenueReportAsync(cycle.Id, DateTime.Today.Year, DateTime.Today.Month);
             var recentRows = report.Rows.TakeLast(12).ToList();
@@ -113,7 +179,7 @@ public partial class DashboardViewModel : ObservableObject
                     Type = label,
                     Details = inv.SourceType == InvoiceSourceType.ExternalExpense
                         ? $"مصروف فوري ({inv.StatementNumber ?? inv.ReceiptNumber ?? "#" + inv.Id})"
-                        : $"بيان {inv.StatementNumber ?? "-"} | تكلفة {inv.TotalCost:N2} ← متربح {inv.TotalSellValue:N2}",
+                        : $"بيان {inv.StatementNumber ?? "-"} | تكلفة {inv.TotalCost:N2}",
                     AmountText = inv.SourceType == InvoiceSourceType.ExternalExpense
                         ? $"\u200E-{inv.TotalCost:N2} ج.م"
                         : $"\u200E+{inv.TotalSellValue:N2} ج.م",
@@ -133,7 +199,7 @@ public partial class DashboardViewModel : ObservableObject
                 {
                     Date = st.Date,
                     Type = "تقفيل يومي",
-                    Details = $"مبيعات {st.FloorSalesDeducted:N2} | كاش {st.NetCashCollected:N2}",
+                    Details = $"مبيعات {st.FloorSalesDeducted:N2}",
                     AmountText = $"\u200E{st.NetCashCollected:N2} ج.م",
                     IsPositive = true
                 });

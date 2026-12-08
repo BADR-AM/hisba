@@ -19,6 +19,7 @@ public class BuffetDbContext : DbContext
     public DbSet<ReturnLine> ReturnLines => Set<ReturnLine>();
     public DbSet<InventoryAudit> InventoryAudits => Set<InventoryAudit>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
+    public DbSet<MobileInboxItem> MobileInboxItems => Set<MobileInboxItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

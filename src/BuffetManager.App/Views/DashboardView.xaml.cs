@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Windows;
 using System.Windows.Controls;
 using BuffetManager.App.ViewModels;
 
@@ -15,4 +17,10 @@ public partial class DashboardView : UserControl, IAsyncLoadable
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
+
+    private void OpenSyncBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_vm.SyncPageUrl))
+            Process.Start(new ProcessStartInfo(_vm.SyncPageUrl) { UseShellExecute = true });
+    }
 }

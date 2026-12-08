@@ -367,3 +367,22 @@ public class AppSettings
     [MaxLength(100)]
     public string GeminiModel { get; set; } = "gemini-2.5-flash";
 }
+
+public class MobileInboxItem
+{
+    public int Id { get; set; }
+    public DateTime ReceivedAt { get; set; } = DateTime.Now;
+
+    [MaxLength(100)]
+    public string SenderLabel { get; set; } = "جوال الكاشير";
+
+    public InvoiceSourceType SourceTypeHint { get; set; } = InvoiceSourceType.Gameya;
+
+    [MaxLength(500)]
+    public string? Note { get; set; }
+
+    [MaxLength(500)]
+    public string? ImagePath { get; set; }
+
+    public bool IsProcessed { get; set; }
+}

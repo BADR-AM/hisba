@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Animation;
 using BuffetManager.App.Services;
 using BuffetManager.App.Views;
@@ -15,16 +16,26 @@ public partial class MainWindow : FluentWindow
 {
     private readonly AppStateService _appState;
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly LocalSyncServerService _syncServer;
     private string _currentTag = "dashboard";
 
-    public MainWindow(AppStateService appState, IDbContextFactory<BuffetDbContext> dbFactory)
+    public MainWindow(
+        AppStateService appState,
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        LocalSyncServerService syncServer)
     {
         _appState = appState;
         _dbFactory = dbFactory;
+        _syncServer = syncServer;
         InitializeComponent();
 
         _appState.StateChanged += UpdateSidebarInfo;
         _appState.NavigateRequested += NavigateToTag;
+        _syncServer.InboxItemReceived += _ => Dispatcher.Invoke(async () =>
+        {
+            if (PageHost.Content is IAsyncLoadable loadable)
+                await loadable.LoadAsync();
+        });
 
         Loaded += async (_, _) =>
         {
@@ -33,13 +44,27 @@ public partial class MainWindow : FluentWindow
         };
     }
 
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.F1: NavigateToTag("dashboard"); e.Handled = true; break;
+            case Key.F2: NavigateToTag("invoices"); e.Handled = true; break;
+            case Key.F3: NavigateToTag("settlement"); e.Handled = true; break;
+            case Key.F4: NavigateToTag("returns"); e.Handled = true; break;
+            case Key.F5: NavigateToTag("catalog"); e.Handled = true; break;
+            case Key.F6: NavigateToTag("reports"); e.Handled = true; break;
+            case Key.F12: NavigateToTag("settings"); e.Handled = true; break;
+        }
+    }
+
     private void UpdateSidebarInfo()
     {
         Dispatcher.Invoke(() =>
         {
-            AppTitleBar.Title = $"{_appState.BuffetTitle} ({AppStateService.AppVersion})";
+            AppTitleBar.Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • خادم محلي";
             SidebarBuffetTitle.Text = _appState.BuffetTitle;
-            SidebarCycleName.Text = $"{_appState.ActiveCycleName} • {AppStateService.AppVersion}";
+            SidebarCycleName.Text = $"{_appState.ActiveCycleName} • متصل";
             SidebarFloorText.Text = $"\u200E{_appState.LiveFloorBalance:N2} ج.م";
             SidebarDebtText.Text = $"\u200E{_appState.LiveGameyaDebt:N2} ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
@@ -101,7 +126,7 @@ public partial class MainWindow : FluentWindow
         {
             EasingFunction = ease
         };
-        var slide = new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(240))
+        var slide = new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(240))
         {
             EasingFunction = ease
         };

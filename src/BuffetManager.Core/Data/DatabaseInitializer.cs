@@ -122,5 +122,17 @@ public static class DatabaseInitializer
         {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiModel TEXT NOT NULL DEFAULT 'gemini-2.5-flash';");
         }
+
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS MobileInboxItems (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ReceivedAt TEXT NOT NULL,
+                SenderLabel TEXT NOT NULL,
+                SourceTypeHint INTEGER NOT NULL,
+                Note TEXT NULL,
+                ImagePath TEXT NULL,
+                IsProcessed INTEGER NOT NULL DEFAULT 0
+            );
+        """);
     }
 }

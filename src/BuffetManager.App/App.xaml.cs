@@ -39,6 +39,7 @@ public partial class App : Application
 
         services.AddSingleton<AppStateService>();
         services.AddSingleton<GeminiInvoiceScannerService>();
+        services.AddSingleton<LocalSyncServerService>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<InvoicesViewModel>();
         services.AddTransient<DailySettlementViewModel>();
@@ -74,6 +75,10 @@ public partial class App : Application
             var appState = Services.GetRequiredService<AppStateService>();
             await appState.RefreshStateAsync();
 
+            var syncServer = Services.GetRequiredService<LocalSyncServerService>();
+            syncServer.Start(8080);
+            appState.StateChanged += () => _ = syncServer.BroadcastStateAsync();
+
             var mainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -89,6 +94,7 @@ public partial class App : Application
     {
         try
         {
+            Services?.GetService<LocalSyncServerService>()?.Stop();
             var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
             if (dbFactory != null)
             {

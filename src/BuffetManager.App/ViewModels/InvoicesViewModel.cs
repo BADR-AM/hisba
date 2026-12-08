@@ -147,6 +147,8 @@ public partial class InvoicesViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
     [ObservableProperty] private ObservableCollection<InvoiceLineVm> _lines = new();
     [ObservableProperty] private ObservableCollection<Invoice> _invoiceHistory = new();
+    [ObservableProperty] private ObservableCollection<MobileInboxItem> _pendingMobileInbox = new();
+    [ObservableProperty] private bool _hasMobileInbox;
 
     // Header fields
     [ObservableProperty] private int _editingInvoiceId;
@@ -262,6 +264,45 @@ public partial class InvoicesViewModel : ObservableObject
             .ToListAsync();
 
         InvoiceHistory = new ObservableCollection<Invoice>(list);
+
+        var inbox = await db.MobileInboxItems
+            .Where(m => !m.IsProcessed)
+            .OrderByDescending(m => m.Id)
+            .ToListAsync();
+        PendingMobileInbox = new ObservableCollection<MobileInboxItem>(inbox);
+        HasMobileInbox = inbox.Count > 0;
+    }
+
+    [RelayCommand]
+    private async Task AttachMobileInboxAsync(MobileInboxItem? item)
+    {
+        if (item == null) return;
+        SourceType = item.SourceTypeHint;
+        if (!string.IsNullOrWhiteSpace(item.Note)) Notes = item.Note;
+        if (!string.IsNullOrWhiteSpace(item.ImagePath)) ImagePath = item.ImagePath;
+
+        await MarkMobileInboxProcessedAsync(item.Id);
+        StatusMessage = "تم استيراد بيانات ومرفق الموبايل إلى الفاتورة الحالية.";
+    }
+
+    [RelayCommand]
+    private async Task DismissMobileInboxAsync(MobileInboxItem? item)
+    {
+        if (item == null) return;
+        await MarkMobileInboxProcessedAsync(item.Id);
+        StatusMessage = "تم أرشفة إرسال الموبايل.";
+    }
+
+    public async Task MarkMobileInboxProcessedAsync(int inboxId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var entity = await db.MobileInboxItems.FindAsync(inboxId);
+        if (entity != null)
+        {
+            entity.IsProcessed = true;
+            await db.SaveChangesAsync();
+        }
+        await LoadHistoryAsync();
     }
 
     private async Task RefreshDebtPreviewAsync()

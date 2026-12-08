@@ -2,47 +2,50 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FlowDirection="RightToLeft"
-             FontFamily="{StaticResource AppFontFamily}">
+             FontFamily="{StaticResource AppFontFamily}"
+             SizeChanged="Chart_SizeChanged">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- مفتاح الألوان باللغة العربية الواضحة -->
+        <!-- مفتاح الألوان (مطابق لمواصفات Dashboard) -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
-                <Border Width="12" Height="12" CornerRadius="3" Background="{StaticResource AccentCyanBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <Border Width="14" Height="3" CornerRadius="1.5" Background="#06B6D4" Margin="0,0,6,0" VerticalAlignment="Center" />
                 <TextBlock Text="صافي الكاش اليومي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
-                <Border Width="12" Height="12" CornerRadius="3" Background="{StaticResource AccentBlueBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <Border Width="14" Height="3" CornerRadius="1.5" Background="#2563EB" Margin="0,0,6,0" VerticalAlignment="Center" />
                 <TextBlock Text="المضاف للأرضية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
-                <Border Width="12" Height="12" CornerRadius="3" Background="{StaticResource AccentGreenBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <Border Width="12" Height="12" CornerRadius="3" Background="#10B981" Margin="0,0,6,0" VerticalAlignment="Center" />
                 <TextBlock Text="ربح الفواتير" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
             </StackPanel>
         </StackPanel>
 
-        <!-- رسالة عند عدم وجود بيانات -->
+        <!-- حالة عدم وجود بيانات -->
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Visibility="{Binding HasData, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InvBoolToVis}}">
             <TextBlock Text="لا توجد حركات مسجلة لهذا الشهر بعد" FontSize="14" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
-            <TextBlock Text="ابدأ بتسجيل فاتورة أو تقفيل يومي ليظهر الرسم البياني التفاعلي هنا" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.7" Margin="0,4,0,0" HorizontalAlignment="Center" />
+            <TextBlock Text="سجّل أول فاتورة (F2) أو تقفيل يومي (F3) ليظهر الرسم البياني المتعدد هنا" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Opacity="0.7" Margin="0,4,0,0" HorizontalAlignment="Center" />
         </StackPanel>
 
-        <!-- الأعمدة المتحركة -->
-        <Grid Grid.Row="1" Visibility="{Binding HasData, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
-            <!-- خطوط خلفية أفقية -->
+        <!-- الرسم البياني المتعدد (أعمدة + خطوط) -->
+        <Grid x:Name="PlotGrid" Grid.Row="1"
+              Visibility="{Binding HasData, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+            <!-- خطوط الشبكة الخلفية -->
             <UniformGrid Rows="4" Columns="1" VerticalAlignment="Stretch" Margin="0,10,0,28">
-                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.45" />
-                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.45" />
-                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.45" />
-                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,1" Opacity="0.65" />
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.55" />
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.55" />
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Opacity="0.55" />
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,1" Opacity="0.75" />
             </UniformGrid>
 
-            <ItemsControl ItemsSource="{Binding Points, RelativeSource={RelativeSource AncestorType=UserControl}}">
+            <!-- الأعمدة (ربح الفواتير #10B981) -->
+            <ItemsControl ItemsSource="{Binding Points, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="0,10,0,0">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <UniformGrid Rows="1" />
@@ -50,97 +53,39 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid Margin="4,0" Background="Transparent" ToolTip="{Binding TooltipText}" Cursor="Hand">
+                        <Grid Margin="3,0" Background="Transparent" ToolTip="{Binding TooltipText}" Cursor="Hand">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="26" />
                             </Grid.RowDefinitions>
 
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-                                <!-- عمود صافي الكاش -->
-                                <Border Width="11" Height="{Binding NetCashHeight}" CornerRadius="4,4,0,0" Margin="1.5,0"
-                                        RenderTransformOrigin="0.5,1">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#22D3EE" Offset="0" />
-                                            <GradientStop Color="#0891B2" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleY="1" />
-                                    </Border.RenderTransform>
-                                    <Border.Triggers>
-                                        <EventTrigger RoutedEvent="Loaded">
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                     From="0.05" To="1" Duration="0:0:0.45">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <CubicEase EasingMode="EaseOut" />
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Border.Triggers>
-                                </Border>
-
-                                <!-- عمود المضاف للأرضية -->
-                                <Border Width="11" Height="{Binding FloorAddedHeight}" CornerRadius="4,4,0,0" Margin="1.5,0"
-                                        RenderTransformOrigin="0.5,1">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#60A5FA" Offset="0" />
-                                            <GradientStop Color="#2563EB" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleY="1" />
-                                    </Border.RenderTransform>
-                                    <Border.Triggers>
-                                        <EventTrigger RoutedEvent="Loaded">
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                     From="0.05" To="1" Duration="0:0:0.55">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <CubicEase EasingMode="EaseOut" />
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Border.Triggers>
-                                </Border>
-
-                                <!-- عمود ربح الفواتير -->
-                                <Border Width="11" Height="{Binding ProfitHeight}" CornerRadius="4,4,0,0" Margin="1.5,0"
-                                        RenderTransformOrigin="0.5,1">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#34D399" Offset="0" />
-                                            <GradientStop Color="#059669" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleY="1" />
-                                    </Border.RenderTransform>
-                                    <Border.Triggers>
-                                        <EventTrigger RoutedEvent="Loaded">
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                     From="0.05" To="1" Duration="0:0:0.65">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <CubicEase EasingMode="EaseOut" />
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Border.Triggers>
-                                </Border>
-                            </StackPanel>
+                            <Border Grid.Row="0" Width="18" Height="{Binding ProfitHeight}" CornerRadius="5,5,0,0"
+                                    VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                    RenderTransformOrigin="0.5,1" Opacity="0.88">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#10B981" Offset="0" />
+                                        <GradientStop Color="#059669" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleY="1" />
+                                </Border.RenderTransform>
+                                <Border.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                 From="0.05" To="1" Duration="0:0:0.45">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <CubicEase EasingMode="EaseOut" />
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Border.Triggers>
+                            </Border>
 
                             <TextBlock Grid.Row="1" Text="{Binding DateLabel}"
                                        FlowDirection="LeftToRight"
@@ -150,6 +95,9 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- طبقة الخطوط والنقاط (صافي الكاش #06B6D4 + المضاف للأرضية #2563EB) -->
+            <Canvas x:Name="LinesCanvas" FlowDirection="LeftToRight" IsHitTestVisible="False" Margin="0,10,0,26" />
         </Grid>
     </Grid>
 </UserControl>

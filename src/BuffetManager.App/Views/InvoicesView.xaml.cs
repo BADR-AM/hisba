@@ -104,6 +104,39 @@ public partial class InvoicesView : UserControl, IAsyncLoadable
         }
     }
 
+    private async void ScanMobileInboxAi_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item && !string.IsNullOrWhiteSpace(item.ImagePath))
+        {
+            _vm.SourceType = item.SourceTypeHint;
+            if (!string.IsNullOrWhiteSpace(item.Note)) _vm.Notes = item.Note;
+
+            var (ok, missingKey, message) = await _vm.ScanInvoiceFromImageAsync(item.ImagePath);
+            if (ok)
+            {
+                await _vm.MarkMobileInboxProcessedAsync(item.Id);
+            }
+            else if (missingKey)
+            {
+                var goSettings = MessageBox.Show(
+                    "لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته في خطوة واحدة؟",
+                    "تفعيل القراءة الذكية",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information,
+                    MessageBoxResult.Yes,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                if (goSettings == MessageBoxResult.Yes)
+                    _appState.RequestNavigate("settings");
+            }
+            else
+            {
+                MessageBox.Show(message, "تنبيه القراءة الذكية", MessageBoxButton.OK, MessageBoxImage.Warning,
+                    MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            }
+        }
+    }
+
     private void ViewImage_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is Invoice inv && !string.IsNullOrWhiteSpace(inv.ImagePath))

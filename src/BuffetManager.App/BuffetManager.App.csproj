@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
@@ -14,15 +15,18 @@
     <Resource Include="Resources\Fonts\Tajawal-Regular.ttf" />
     <Resource Include="Resources\Fonts\Tajawal-Medium.ttf" />
     <Resource Include="Resources\Fonts\Tajawal-Bold.ttf" />
+    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Regular.ttf" />
+    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Medium.ttf" />
+    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Bold.ttf" />
   </ItemGroup>
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>Hisba</AssemblyName>
-    <Version>0.2.0</Version>
-    <AssemblyTitle>حِسبة - Hisba</AssemblyTitle>
-    <Product>حِسبة — إدارة بوفيه مركز تدريب المجندين</Product>
+    <Version>1.2.0</Version>
+    <AssemblyTitle>حِسبة | HISBA</AssemblyTitle>
+    <Product>حِسبة — إدارة الحسابات والتربيح</Product>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>

@@ -17,7 +17,7 @@ public class AppStateService
         _dbFactory = dbFactory;
     }
 
-    public const string AppVersion = "v0.2";
+    public const string AppVersion = "v1.2.0";
     public int ActiveCycleId { get; private set; }
     public string ActiveCycleName { get; private set; } = string.Empty;
     public string BuffetTitle { get; private set; } = "حِسبة — بوفيه مركز تدريب المجندين";
@@ -72,15 +72,15 @@ public class AppStateService
         var res = Application.Current.Resources;
         if (isDark)
         {
-            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x20));
-            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0x11, 0x1A, 0x2E));
-            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0x17, 0x22, 0x3B));
-            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x2B, 0x48));
-            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0x23, 0x32, 0x54));
-            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0x2B, 0x3C, 0x5E));
-            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
+            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0E, 0x15, 0x24));
+            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27));
+            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0x17, 0x20, 0x33));
+            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
-            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x20));
         }
         else
         {

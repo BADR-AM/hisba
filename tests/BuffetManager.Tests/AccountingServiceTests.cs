@@ -301,4 +301,64 @@ public class AccountingServiceTests : IDisposable
         Assert.Equal("بوفيه قديم", upgraded.BuffetTitle);
         Assert.Equal("gemini-2.5-flash", upgraded.GeminiModel);
     }
+
+    [Fact]
+    public async Task LocalSyncServer_ServesMobilePage_Status_And_ReceivesInbox()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaSyncTest_{Guid.NewGuid():N}.db");
+        try
+        {
+            var opts = new DbContextOptionsBuilder<BuffetDbContext>()
+                .UseSqlite($"Data Source={dbFile}")
+                .Options;
+
+            var factory = new TestDbContextFactory(opts);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+            }
+
+            using var server = new LocalSyncServerService(factory);
+            server.Start(0);
+            Assert.True(server.IsRunning);
+            Assert.True(server.BoundPort > 0);
+
+            using var http = new HttpClient();
+            var pageResp = await http.GetAsync($"http://127.0.0.1:{server.BoundPort}/hisba-sync");
+            Assert.Equal(System.Net.HttpStatusCode.OK, pageResp.StatusCode);
+            var html = await pageResp.Content.ReadAsStringAsync();
+            Assert.Contains("HISBA", html);
+
+            var statusResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/status");
+            Assert.Contains("currentFloor", statusResp);
+
+            var inboxPayload = new StringContent(
+                "{\"note\":\"فاتورة جمعية تجربة\",\"sourceType\":1,\"sender\":\"جوال الكاشير\"}",
+                System.Text.Encoding.UTF8,
+                "application/json");
+            var postResp = await http.PostAsync($"http://127.0.0.1:{server.BoundPort}/api/mobile-inbox", inboxPayload);
+            Assert.Equal(System.Net.HttpStatusCode.OK, postResp.StatusCode);
+
+            await using (var dbCheck = await factory.CreateDbContextAsync())
+            {
+                var saved = await dbCheck.MobileInboxItems.FirstOrDefaultAsync();
+                Assert.NotNull(saved);
+                Assert.Equal("فاتورة جمعية تجربة", saved.Note);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(dbFile)) File.Delete(dbFile);
+        }
+    }
+
+    private sealed class TestDbContextFactory : IDbContextFactory<BuffetDbContext>
+    {
+        private readonly DbContextOptions<BuffetDbContext> _options;
+        public TestDbContextFactory(DbContextOptions<BuffetDbContext> options) => _options = options;
+        public BuffetDbContext CreateDbContext() => new(_options);
+        public Task<BuffetDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateDbContext());
+    }
 }

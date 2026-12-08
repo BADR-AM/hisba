@@ -48,6 +48,47 @@
                 </StackPanel>
             </Border>
 
+            <!-- الوارد من الموبايل (Local Server Inbox) -->
+            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="#10B981" BorderThickness="1.5"
+                    Visibility="{Binding HasMobileInbox, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="الوارد من جوال الكاشير (شبكة محلية)" FontSize="14" FontWeight="Bold" Foreground="#10B981" Margin="0,0,0,8" />
+                    <ItemsControl ItemsSource="{Binding PendingMobileInbox}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock FontWeight="Bold" FontSize="13">
+                                                <Run Text="{Binding SenderLabel}" />
+                                                <Run Text=" • " />
+                                                <Run Text="{Binding ReceivedAt, StringFormat='HH:mm'}" FlowDirection="LeftToRight" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Note}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ui:Button Content="قراءة بالـ AI" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
+                                                       Tag="{Binding}" Click="ScanMobileInboxAi_Click"
+                                                       Visibility="{Binding ImagePath, Converter={StaticResource NotEmptyToVis}}" />
+                                            <ui:Button Content="إرفاق" Appearance="Secondary" Padding="10,4" Margin="0,0,6,0"
+                                                       Command="{Binding DataContext.AttachMobileInboxCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                            <ui:Button Content="تجاهل" Appearance="Danger" Padding="10,4"
+                                                       Command="{Binding DataContext.DismissMobileInboxCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- بطاقة رأس الفاتورة -->
             <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12">
                 <StackPanel>
