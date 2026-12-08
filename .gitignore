@@ -3,6 +3,8 @@ bin/
 obj/
 publish/
 publish*/
+dist/
+installer/Output/
 .vs/
 *.user
 *.suo
