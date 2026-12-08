@@ -130,11 +130,16 @@ public partial class InvoicesViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
+    private readonly GeminiInvoiceScannerService _scanner;
 
-    public InvoicesViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    public InvoicesViewModel(
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        AppStateService appState,
+        GeminiInvoiceScannerService scanner)
     {
         _dbFactory = dbFactory;
         _appState = appState;
+        _scanner = scanner;
     }
 
     [ObservableProperty] private ObservableCollection<Supplier> _suppliers = new();
@@ -174,6 +179,7 @@ public partial class InvoicesViewModel : ObservableObject
     [ObservableProperty] private string _historySearchText = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _updateCatalogOnSave = true;
+    [ObservableProperty] private bool _isScanningImage;
 
     public bool IsExpenseOnly => SourceType == InvoiceSourceType.ExternalExpense;
     public bool IsGameya => SourceType == InvoiceSourceType.Gameya;
@@ -455,5 +461,109 @@ public partial class InvoicesViewModel : ObservableObject
         Lines.Clear();
         RecalculateInvoiceSummary();
         _ = RefreshDebtPreviewAsync();
+    }
+
+    public async Task<(bool Ok, bool MissingKey, string Message)> ScanInvoiceFromImageAsync(string sourceFilePath)
+    {
+        if (IsScanningImage)
+            return (false, false, "جاري تحليل صورة أخرى حالياً...");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        var apiKey = settings?.GeminiApiKey;
+        var model = string.IsNullOrWhiteSpace(settings?.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+            return (false, true, "لم يتم إضافة مفتاح Gemini المجاني في الإعدادات بعد.");
+
+        IsScanningImage = true;
+        StatusMessage = "جاري تحليل صورة الفاتورة بالذكاء الاصطناعي (Gemini AI)...";
+
+        try
+        {
+            var archivedPath = BackupService.SaveAttachmentCopy(sourceFilePath);
+            var catalogList = await db.CatalogItems.ToListAsync();
+            var scanned = await _scanner.ScanInvoiceImageAsync(archivedPath, apiKey, catalogList, model);
+
+            ImagePath = archivedPath;
+            if (!string.IsNullOrWhiteSpace(scanned.StatementNumber))
+                StatementNumber = scanned.StatementNumber;
+            if (!string.IsNullOrWhiteSpace(scanned.ReceiptNumber))
+                ReceiptNumber = scanned.ReceiptNumber;
+            if (scanned.InvoiceDate.HasValue)
+                InvoiceDate = scanned.InvoiceDate.Value;
+
+            Lines.Clear();
+            foreach (var sLine in scanned.Lines)
+            {
+                var cat = sLine.MatchedCatalogItem;
+                var lineVm = new InvoiceLineVm
+                {
+                    CatalogItemId = cat?.Id,
+                    ItemName = sLine.ItemName,
+                    CategoryId = cat?.CategoryId,
+                    Quantity = sLine.Quantity,
+                    UnitCostPrice = sLine.UnitCostPrice,
+                    TotalsChanged = RecalculateInvoiceSummary
+                };
+
+                if (IsExpenseOnly || sLine.IsLikelyConsumable)
+                {
+                    lineVm.PricingMode = PricingMode.ConsumableZero;
+                    lineVm.UnitsPerPack = 1;
+                    lineVm.UnitSellPrice = 0m;
+                }
+                else if (sLine.HandwrittenTotalSellValue is > 0)
+                {
+                    var totalHandwritten = sLine.HandwrittenTotalSellValue.Value;
+                    var units = cat?.PricingMode == PricingMode.UnitBased
+                        ? Math.Max(1, cat.UnitsPerPack)
+                        : Math.Max(1, sLine.DetectedUnitsPerPack);
+
+                    if (units > 1 && sLine.Quantity > 0 && (totalHandwritten % (sLine.Quantity * units) == 0))
+                    {
+                        lineVm.PricingMode = PricingMode.UnitBased;
+                        lineVm.UnitsPerPack = units;
+                        lineVm.UnitSellPrice = Math.Round(totalHandwritten / (sLine.Quantity * units), 2);
+                    }
+                    else
+                    {
+                        lineVm.PricingMode = PricingMode.DirectPrice;
+                        lineVm.UnitsPerPack = 1;
+                        lineVm.UnitSellPrice = sLine.Quantity > 0 ? Math.Round(totalHandwritten / sLine.Quantity, 2) : totalHandwritten;
+                    }
+                }
+                else if (cat != null)
+                {
+                    lineVm.PricingMode = cat.PricingMode;
+                    lineVm.UnitsPerPack = Math.Max(1, cat.UnitsPerPack);
+                    lineVm.UnitSellPrice = cat.PricingMode == PricingMode.DirectPrice
+                        ? cat.DefaultSellPrice
+                        : cat.DefaultUnitSellPrice;
+                }
+                else
+                {
+                    lineVm.PricingMode = PricingMode.DirectPrice;
+                    lineVm.UnitsPerPack = Math.Max(1, sLine.DetectedUnitsPerPack);
+                    lineVm.UnitSellPrice = 0m;
+                }
+
+                lineVm.RecalculateFromUnitInputs();
+                Lines.Add(lineVm);
+            }
+
+            RecalculateInvoiceSummary();
+            StatusMessage = $"تم استخراج {Lines.Count} صنفاً بنجاح! يرجى مراجعة الأرقام ثم الضغط على «حفظ الفاتورة».";
+            return (true, false, StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            return (false, false, ex.Message);
+        }
+        finally
+        {
+            IsScanningImage = false;
+        }
     }
 }

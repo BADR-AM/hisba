@@ -8,6 +8,7 @@ public static class DatabaseInitializer
     public static async Task EnsureInitializedAsync(BuffetDbContext db)
     {
         await db.Database.EnsureCreatedAsync();
+        await MigrateSchemaAsync(db);
 
         if (!await db.AppSettings.AnyAsync())
         {
@@ -93,6 +94,33 @@ public static class DatabaseInitializer
                 Notes = "الدورة الافتراضية الحالية"
             });
             await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task MigrateSchemaAsync(BuffetDbContext db)
+    {
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync();
+
+        var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info('AppSettings');";
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                existingCols.Add(reader.GetString(1));
+            }
+        }
+
+        if (!existingCols.Contains("GeminiApiKey"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiApiKey TEXT NULL;");
+        }
+        if (!existingCols.Contains("GeminiModel"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiModel TEXT NOT NULL DEFAULT 'gemini-2.5-flash';");
         }
     }
 }

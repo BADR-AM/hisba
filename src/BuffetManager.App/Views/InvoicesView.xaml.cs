@@ -74,6 +74,36 @@ public partial class InvoicesView : UserControl, IAsyncLoadable
         }
     }
 
+    private async void SmartScanImage_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
+            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var (ok, missingKey, message) = await _vm.ScanInvoiceFromImageAsync(dlg.FileName);
+        if (missingKey)
+        {
+            var goSettings = MessageBox.Show(
+                "لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإنشاء ولصق المفتاح المجاني في خطوة واحدة؟",
+                "تفعيل القراءة الذكية",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information,
+                MessageBoxResult.Yes,
+                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+            if (goSettings == MessageBoxResult.Yes)
+                _appState.RequestNavigate("settings");
+        }
+        else if (!ok)
+        {
+            MessageBox.Show(message, "تنبيه القراءة الذكية", MessageBoxButton.OK, MessageBoxImage.Warning,
+                MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        }
+    }
+
     private void ViewImage_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is Invoice inv && !string.IsNullOrWhiteSpace(inv.ImagePath))

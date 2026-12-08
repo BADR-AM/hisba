@@ -15,6 +15,7 @@
             <conv:PlainDecimalConverter x:Key="PlainDecimalConverter" />
             <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
             <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
+            <conv:InvertBoolConverter x:Key="InvertBool" />
             <conv:NullOrEmptyToVisibilityConverter x:Key="NotEmptyToVis" />
             <conv:PositiveNegativeBrushConverter x:Key="PosNegBrush" />
             <conv:EnumToArabicConverter x:Key="EnumArabic" />

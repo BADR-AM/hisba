@@ -360,4 +360,10 @@ public class AppSettings
     public string? BackupFolderPath { get; set; }
 
     public DateTime? LastBackupAt { get; set; }
+
+    [MaxLength(300)]
+    public string? GeminiApiKey { get; set; }
+
+    [MaxLength(100)]
+    public string GeminiModel { get; set; } = "gemini-2.5-flash";
 }

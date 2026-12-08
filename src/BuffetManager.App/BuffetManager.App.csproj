@@ -20,7 +20,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>Hisba</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <AssemblyTitle>حِسبة - Hisba</AssemblyTitle>
     <Product>حِسبة — إدارة بوفيه مركز تدريب المجندين</Product>
     <Nullable>enable</Nullable>

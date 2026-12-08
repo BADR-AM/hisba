@@ -2,7 +2,7 @@
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-                 Title="حِسبة v0.1 — تسجيل الدخول"
+                 Title="حِسبة v0.2 — تسجيل الدخول"
                  Width="490"
                  Height="580"
                  WindowStartupLocation="CenterScreen"
@@ -16,7 +16,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Title="حِسبة v0.1 — إدارة البوفيه" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
+        <ui:TitleBar Title="حِسبة v0.2 — إدارة البوفيه" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
 
         <Border Grid.Row="1" Margin="28,10,28,28" Style="{StaticResource ModernCardStyle}" FlowDirection="RightToLeft">
             <Border.Triggers>

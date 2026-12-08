@@ -25,8 +25,28 @@
                     <TextBlock Text="تسجيل الفواتير والتربيح" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                     <TextBlock Text="أدخل أصناف الفاتورة واختر نظام التربيح — تتحدث الأرضية وحساب الجمعية تلقائياً" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
                 </StackPanel>
-                <ui:Button Grid.Column="1" Content="فاتورة جديدة (مسح الحقول)" Appearance="Secondary" Height="38" Command="{Binding ClearFormCommand}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <ui:Button Appearance="Primary" Height="38" Padding="14,0" Margin="0,0,8,0"
+                               IsEnabled="{Binding IsScanningImage, Converter={StaticResource InvertBool}}"
+                               Click="SmartScanImage_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="CameraSparkles24" Margin="0,0,6,0" />
+                            <TextBlock Text="قراءة ذكية من صورة (AI)" FontWeight="Bold" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:Button Content="فاتورة جديدة (مسح الحقول)" Appearance="Secondary" Height="38" Command="{Binding ClearFormCommand}" />
+                </StackPanel>
             </Grid>
+
+            <!-- مؤشر جاري تحليل الصورة بالذكاء الاصطناعي -->
+            <Border Background="#2206B6D4" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12"
+                    Visibility="{Binding IsScanningImage, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal">
+                    <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,10,0" />
+                    <TextBlock Text="جاري قراءة الفاتورة بالذكاء الاصطناعي وتحليل الأصناف والأرقام المتربحة... لحظات فقط"
+                               Foreground="{StaticResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
 
             <!-- بطاقة رأس الفاتورة -->
             <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12">

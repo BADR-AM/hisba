@@ -17,7 +17,7 @@ public class AppStateService
         _dbFactory = dbFactory;
     }
 
-    public const string AppVersion = "v0.1";
+    public const string AppVersion = "v0.2";
     public int ActiveCycleId { get; private set; }
     public string ActiveCycleName { get; private set; } = string.Empty;
     public string BuffetTitle { get; private set; } = "حِسبة — بوفيه مركز تدريب المجندين";

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -13,11 +14,16 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
+    private readonly GeminiInvoiceScannerService _scanner;
 
-    public CyclesAndSettingsViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    public CyclesAndSettingsViewModel(
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        AppStateService appState,
+        GeminiInvoiceScannerService scanner)
     {
         _dbFactory = dbFactory;
         _appState = appState;
+        _scanner = scanner;
     }
 
     // Active Cycle & Audit
@@ -37,6 +43,19 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autoBackupEnabled = true;
     [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
     [ObservableProperty] private string _lastBackupText = "لم يتم النسخ الاحتياطي بعد";
+
+    // Gemini AI Settings (Optional)
+    [ObservableProperty] private string _geminiApiKey = string.Empty;
+    [ObservableProperty] private string _geminiModel = "gemini-2.5-flash";
+    [ObservableProperty] private string _geminiTestStatus = string.Empty;
+    [ObservableProperty] private bool _isTestingGemini;
+
+    public List<string> AvailableGeminiModels { get; } = new()
+    {
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash"
+    };
 
     // Change Password
     [ObservableProperty] private string _currentPassword = string.Empty;
@@ -77,6 +96,8 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             LastBackupText = settings.LastBackupAt.HasValue
                 ? settings.LastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
                 : "لم يتم بعد";
+            GeminiApiKey = settings.GeminiApiKey ?? string.Empty;
+            GeminiModel = string.IsNullOrWhiteSpace(settings.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
         }
     }
 
@@ -132,11 +153,46 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         settings.IsDarkTheme = IsDarkTheme;
         settings.AutoBackupEnabled = AutoBackupEnabled;
         settings.BackupFolderPath = BackupFolderPath;
+        settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
+        settings.GeminiModel = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-2.5-flash" : GeminiModel.Trim();
         await db.SaveChangesAsync();
 
         AppStateService.ApplyTheme(IsDarkTheme);
         await _appState.RefreshStateAsync();
         StatusMessage = "تم حفظ الإعدادات بنجاح.";
+    }
+
+    [RelayCommand]
+    private void OpenGoogleAiStudio()
+    {
+        Process.Start(new ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private async Task SaveAndTestGeminiKeyAsync()
+    {
+        if (IsTestingGemini) return;
+        IsTestingGemini = true;
+        GeminiTestStatus = "جاري حفظ المفتاح واختبار الاتصال بـ Gemini AI...";
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            if (settings != null)
+            {
+                settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
+                settings.GeminiModel = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-2.5-flash" : GeminiModel.Trim();
+                await db.SaveChangesAsync();
+            }
+
+            var (ok, msg) = await _scanner.TestApiKeyAsync(GeminiApiKey, GeminiModel);
+            GeminiTestStatus = msg;
+            if (ok) StatusMessage = msg;
+        }
+        finally
+        {
+            IsTestingGemini = false;
+        }
     }
 
     [RelayCommand]

@@ -136,6 +136,55 @@
                 </Border>
             </Grid>
 
+            <!-- القراءة الذكية للفواتير بالذكاء الاصطناعي (Gemini AI) -->
+            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.5">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="القراءة الذكية للفواتير بالذكاء الاصطناعي (Gemini AI — مجاني واختياري)" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" />
+                            <TextBlock Text="1) اضغط «إنشاء مفتاح مجاني» وسجّل دخول بجوجل ثم انسخ المفتاح   2) الصقه هنا واضغط «حفظ واختبار المفتاح»"
+                                       FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="1" Content="إنشاء مفتاح مجاني من جوجل" Appearance="Primary" Height="38" Command="{Binding OpenGoogleAiStudioCommand}" />
+                    </Grid>
+
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="مفتاح Gemini API (محفوظ محلياً على جهازك فقط)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="AIzaSy..." Height="38" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="النموذج المستخدم" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableGeminiModels}" SelectedItem="{Binding GeminiModel}" FlowDirection="LeftToRight" Height="38" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
+                            <ui:Button Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="18,0"
+                                       IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
+                                       Command="{Binding SaveAndTestGeminiKeyCommand}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="{Binding GeminiTestStatus}"
+                               Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"
+                               Foreground="{StaticResource AccentCyanBrush}"
+                               FontSize="12.5" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- سجل الدورات -->
             <Border Style="{StaticResource ModernCardStyle}">
                 <StackPanel>

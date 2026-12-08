@@ -38,6 +38,7 @@ public partial class App : Application
             opt.UseSqlite($"Data Source={dbPath}"));
 
         services.AddSingleton<AppStateService>();
+        services.AddSingleton<GeminiInvoiceScannerService>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<InvoicesViewModel>();
         services.AddTransient<DailySettlementViewModel>();

@@ -256,4 +256,49 @@ public class AccountingServiceTests : IDisposable
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task GeminiScanner_ParseAndMatchCatalog_And_SchemaMigration_WorkCorrectly()
+    {
+        var catalog = await _db.CatalogItems.ToListAsync();
+        var json = """
+        {
+          "statementNumber": "2",
+          "receiptNumber": "2436",
+          "invoiceDate": "2026-12-07",
+          "printedTotal": 6232.50,
+          "handwrittenGrandTotal": 8420,
+          "lines": [
+            { "itemName": "كرتونه شيبسى تايجر 5ج - 24ك", "quantity": 15, "unitCostPrice": 107, "totalCost": 1605, "handwrittenTotalSellValue": 1800, "detectedUnitsPerPack": 24, "isLikelyConsumable": false },
+            { "itemName": "سكر ابيض", "quantity": 10, "unitCostPrice": 35, "totalCost": 350, "handwrittenTotalSellValue": null, "detectedUnitsPerPack": 1, "isLikelyConsumable": true }
+          ]
+        }
+        """;
+
+        var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(json, catalog);
+        Assert.Equal("2", parsed.StatementNumber);
+        Assert.Equal("2436", parsed.ReceiptNumber);
+        Assert.Equal(new DateTime(2026, 12, 7), parsed.InvoiceDate);
+        Assert.Equal(2, parsed.Lines.Count);
+        Assert.NotNull(parsed.Lines[0].MatchedCatalogItemId);
+        Assert.Equal(1800m, parsed.Lines[0].HandwrittenTotalSellValue);
+        Assert.True(parsed.Lines[1].IsLikelyConsumable);
+
+        // Simulate v0.1 database missing GeminiApiKey & GeminiModel columns
+        using var legacyConn = new SqliteConnection("DataSource=:memory:");
+        legacyConn.Open();
+        var legacyOpts = new DbContextOptionsBuilder<BuffetDbContext>().UseSqlite(legacyConn).Options;
+        await using (var initDb = new BuffetDbContext(legacyOpts))
+        {
+            await initDb.Database.EnsureCreatedAsync();
+            await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiModel;");
+            await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiApiKey;");
+            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled) VALUES (1, 'بوفيه قديم', 1, 1);");
+        }
+        await using var legacyDb = new BuffetDbContext(legacyOpts);
+        await DatabaseInitializer.EnsureInitializedAsync(legacyDb);
+        var upgraded = await legacyDb.AppSettings.FirstAsync();
+        Assert.Equal("بوفيه قديم", upgraded.BuffetTitle);
+        Assert.Equal("gemini-2.5-flash", upgraded.GeminiModel);
+    }
 }
