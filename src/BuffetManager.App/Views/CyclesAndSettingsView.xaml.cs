@@ -41,6 +41,18 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
         }
     }
 
+    private void BrowseSecondaryBackupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "اختر مجلد النسخ الاحتياطي الثانوي (OneDrive / Google Drive / فلاشة)"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _vm.SecondaryBackupFolderPath = dlg.FolderName;
+        }
+    }
+
     private void CloseCycleConfirm_Click(object sender, RoutedEventArgs e)
     {
         var confirm = MessageBox.Show(

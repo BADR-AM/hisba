@@ -359,6 +359,11 @@ public class AppSettings
     [MaxLength(500)]
     public string? BackupFolderPath { get; set; }
 
+    [MaxLength(500)]
+    public string? SecondaryBackupFolderPath { get; set; }
+
+    public int BackupRetentionCount { get; set; } = 14;
+
     public DateTime? LastBackupAt { get; set; }
 
     [MaxLength(300)]

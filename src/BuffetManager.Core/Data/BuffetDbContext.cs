@@ -1,11 +1,79 @@
+using System.Data.Common;
 using BuffetManager.Core.Models;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace BuffetManager.Core.Data;
+
+public sealed class SqliteWalInterceptor : DbConnectionInterceptor
+{
+    private const string ReadOnlyPragmasSql =
+        "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+
+    private const string ReadWritePragmasSql =
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+
+    private static string GetPragmasForConnection(DbConnection connection)
+    {
+        try
+        {
+            var csb = new SqliteConnectionStringBuilder(connection.ConnectionString);
+            if (csb.Mode == SqliteOpenMode.ReadOnly)
+                return ReadOnlyPragmasSql;
+        }
+        catch
+        {
+            // Ignore malformed connection string; fall back to safe pragmas
+        }
+
+        if (string.IsNullOrWhiteSpace(connection.DataSource) ||
+            connection.DataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            return ReadOnlyPragmasSql;
+        }
+
+        return ReadWritePragmasSql;
+    }
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+    {
+        base.ConnectionOpened(connection, eventData);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = GetPragmasForConnection(connection);
+        cmd.ExecuteNonQuery();
+    }
+
+    public override async Task ConnectionOpenedAsync(
+        DbConnection connection,
+        ConnectionEndEventData eventData,
+        CancellationToken cancellationToken = default)
+    {
+        await base.ConnectionOpenedAsync(connection, eventData, cancellationToken);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = GetPragmasForConnection(connection);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+}
 
 public class BuffetDbContext : DbContext
 {
     public BuffetDbContext(DbContextOptions<BuffetDbContext> options) : base(options) { }
+
+    public static void ConfigureSqliteOptions(DbContextOptionsBuilder optionsBuilder, string connectionString)
+    {
+        optionsBuilder
+            .UseSqlite(connectionString)
+            .AddInterceptors(new SqliteWalInterceptor());
+    }
+
+    public static void ConfigureSqliteOptions(DbContextOptionsBuilder optionsBuilder, DbConnection connection)
+    {
+        optionsBuilder
+            .UseSqlite(connection)
+            .AddInterceptors(new SqliteWalInterceptor());
+    }
 
     public DbSet<TrainingCycle> TrainingCycles => Set<TrainingCycle>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
@@ -119,5 +187,15 @@ public class BuffetDbContext : DbContext
              .HasForeignKey(x => x.CycleId)
              .OnDelete(DeleteBehavior.Cascade);
         });
+    }
+}
+
+public class BuffetDbContextFactory : IDesignTimeDbContextFactory<BuffetDbContext>
+{
+    public BuffetDbContext CreateDbContext(string[] args)
+    {
+        var builder = new DbContextOptionsBuilder<BuffetDbContext>();
+        BuffetDbContext.ConfigureSqliteOptions(builder, "Data Source=design_time_hisba.db");
+        return new BuffetDbContext(builder.Options);
     }
 }

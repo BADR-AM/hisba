@@ -67,6 +67,7 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private int _pendingMobileInboxCount;
     [ObservableProperty] private bool _hasPendingMobileInbox;
     [ObservableProperty] private BitmapImage? _qrCodeImage;
+    private string _lastQrUrl = string.Empty;
 
     private void UpdateSyncUi()
     {
@@ -77,6 +78,11 @@ public partial class DashboardViewModel : ObservableObject
                 ServerBadgeText = $"الخادم المحلي: نشط • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}";
                 ServerBaseUrl = _syncServer.ServerBaseUrl;
                 SyncPageUrl = _syncServer.SyncPageUrl;
+                if (!string.Equals(_lastQrUrl, SyncPageUrl, StringComparison.Ordinal))
+                {
+                    _lastQrUrl = SyncPageUrl;
+                    BuildQrCode(SyncPageUrl);
+                }
             }
             else
             {

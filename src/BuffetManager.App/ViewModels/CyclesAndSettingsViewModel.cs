@@ -15,15 +15,19 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
     private readonly GeminiInvoiceScannerService _scanner;
+    private readonly LocalSyncServerService _syncServer;
 
     public CyclesAndSettingsViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
         AppStateService appState,
-        GeminiInvoiceScannerService scanner)
+        GeminiInvoiceScannerService scanner,
+        LocalSyncServerService syncServer)
     {
         _dbFactory = dbFactory;
         _appState = appState;
         _scanner = scanner;
+        _syncServer = syncServer;
+        _syncServer.StatusChanged += RefreshSyncSecurityInfo;
     }
 
     // Active Cycle & Audit
@@ -42,7 +46,13 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _isDarkTheme = true;
     [ObservableProperty] private bool _autoBackupEnabled = true;
     [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
+    [ObservableProperty] private string _secondaryBackupFolderPath = string.Empty;
+    [ObservableProperty] private int _backupRetentionCount = 14;
     [ObservableProperty] private string _lastBackupText = "لم يتم النسخ الاحتياطي بعد";
+
+    // Local Sync Server Token
+    [ObservableProperty] private string _sessionTokenDisplay = string.Empty;
+    [ObservableProperty] private string _syncServerUrlDisplay = string.Empty;
 
     // Gemini AI Settings (Optional)
     [ObservableProperty] private string _geminiApiKey = string.Empty;
@@ -93,12 +103,33 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             BackupFolderPath = string.IsNullOrWhiteSpace(settings.BackupFolderPath)
                 ? BackupService.GetDefaultBackupDirectory()
                 : settings.BackupFolderPath;
+            SecondaryBackupFolderPath = settings.SecondaryBackupFolderPath ?? string.Empty;
+            BackupRetentionCount = Math.Clamp(settings.BackupRetentionCount, 3, 90);
             LastBackupText = settings.LastBackupAt.HasValue
                 ? settings.LastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
                 : "لم يتم بعد";
-            GeminiApiKey = settings.GeminiApiKey ?? string.Empty;
+            GeminiApiKey = SecretProtectionService.Unprotect(settings.GeminiApiKey) ?? string.Empty;
             GeminiModel = string.IsNullOrWhiteSpace(settings.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
         }
+
+        RefreshSyncSecurityInfo();
+    }
+
+    private void RefreshSyncSecurityInfo()
+    {
+        var token = _syncServer.SessionToken;
+        SessionTokenDisplay = string.IsNullOrEmpty(token)
+            ? "—"
+            : token.Length > 12 ? $"{token[..6]}••••••{token[^6..]}" : token;
+        SyncServerUrlDisplay = _syncServer.IsRunning ? _syncServer.SyncPageUrl : "الخادم المحلي متوقف حالياً";
+    }
+
+    [RelayCommand]
+    private void RegenerateSessionToken()
+    {
+        _syncServer.RegenerateSessionToken();
+        RefreshSyncSecurityInfo();
+        StatusMessage = "تم تحديث رمز الجلسة (Session Token) وإبطال الجلسات القديمة وتحديث كود QR.";
     }
 
     [RelayCommand]
@@ -153,7 +184,13 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         settings.IsDarkTheme = IsDarkTheme;
         settings.AutoBackupEnabled = AutoBackupEnabled;
         settings.BackupFolderPath = BackupFolderPath;
-        settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
+        settings.SecondaryBackupFolderPath = string.IsNullOrWhiteSpace(SecondaryBackupFolderPath)
+            ? null
+            : SecondaryBackupFolderPath.Trim();
+        settings.BackupRetentionCount = Math.Clamp(BackupRetentionCount, 3, 90);
+        settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
+            ? null
+            : SecretProtectionService.Protect(GeminiApiKey.Trim());
         settings.GeminiModel = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-2.5-flash" : GeminiModel.Trim();
         await db.SaveChangesAsync();
 
@@ -180,7 +217,9 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             var settings = await db.AppSettings.FirstOrDefaultAsync();
             if (settings != null)
             {
-                settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey) ? null : GeminiApiKey.Trim();
+                settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
+                    ? null
+                    : SecretProtectionService.Protect(GeminiApiKey.Trim());
                 settings.GeminiModel = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-2.5-flash" : GeminiModel.Trim();
                 await db.SaveChangesAsync();
             }
@@ -235,7 +274,8 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     private async Task CreateBackupNowAsync()
     {
         var dbPath = BackupService.GetDatabasePath();
-        var file = BackupService.CreateBackup(dbPath, BackupFolderPath);
+        var retention = Math.Clamp(BackupRetentionCount, 3, 90);
+        var file = BackupService.CreateBackup(dbPath, BackupFolderPath, SecondaryBackupFolderPath, retention);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var settings = await db.AppSettings.FirstOrDefaultAsync();

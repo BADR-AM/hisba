@@ -35,7 +35,7 @@ public partial class App : Application
         var services = new ServiceCollection();
 
         services.AddDbContextFactory<BuffetDbContext>(opt =>
-            opt.UseSqlite($"Data Source={dbPath}"));
+            BuffetDbContext.ConfigureSqliteOptions(opt, $"Data Source={dbPath}"));
 
         services.AddSingleton<AppStateService>();
         services.AddSingleton<GeminiInvoiceScannerService>();
@@ -102,7 +102,11 @@ public partial class App : Application
                 var settings = await db.AppSettings.FirstOrDefaultAsync();
                 if (settings is { AutoBackupEnabled: true })
                 {
-                    BackupService.CreateBackup(BackupService.GetDatabasePath(), settings.BackupFolderPath);
+                    BackupService.CreateBackup(
+                        BackupService.GetDatabasePath(),
+                        settings.BackupFolderPath,
+                        settings.SecondaryBackupFolderPath,
+                        settings.BackupRetentionCount);
                     settings.LastBackupAt = DateTime.Now;
                     await db.SaveChangesAsync();
                 }

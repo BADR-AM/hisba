@@ -94,7 +94,7 @@
                         <CheckBox Content="تفعيل الوضع الليلي المريح (Night Duty)" IsChecked="{Binding IsDarkTheme}" Margin="0,0,0,8" />
                         <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج" IsChecked="{Binding AutoBackupEnabled}" Margin="0,0,0,10" />
 
-                        <TextBlock Text="مجلد حفظ النسخ الاحتياطية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="مجلد حفظ النسخ الاحتياطية الأساسي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -105,10 +105,32 @@
                             <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseBackupFolder_Click" />
                         </Grid>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                            <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding LastBackupText}" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        </StackPanel>
+                        <TextBlock Text="مجلد نسخ ثانوي إضافي (مثل OneDrive / Google Drive / فلاشة)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:TextBox Grid.Column="0" Text="{Binding SecondaryBackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="اختياري — مسار مجلد سحابي أو فلاشة" Height="38" />
+                            <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseSecondaryBackupFolder_Click" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="110" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="{Binding LastBackupText}" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="عدد النسخ المحتفظ بها" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                <ui:TextBox Text="{Binding BackupRetentionCount, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                            </StackPanel>
+                        </Grid>
 
                         <StackPanel Orientation="Horizontal">
                             <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,0" Command="{Binding SaveSettingsCommand}" />
@@ -131,7 +153,20 @@
                         <TextBlock Text="تأكيد كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                         <ui:PasswordBox x:Name="ConfirmPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,16" />
 
-                        <ui:Button Content="تغيير كلمة المرور" Appearance="Primary" Height="40" Command="{Binding ChangePasswordCommand}" />
+                        <ui:Button Content="تغيير كلمة المرور" Appearance="Primary" Height="40" Command="{Binding ChangePasswordCommand}" Margin="0,0,0,14" />
+
+                        <Separator Background="{DynamicResource CardBorderBrush}" Margin="0,0,0,12" />
+                        <TextBlock Text="أمان مزامنة الشبكة المحلية (Session Token)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="يتم تأمين نقاط /api/sync و/ws برمز جلسة عشوائي مضمّن في الـ QR لمنع أي وصول غير مصرح به." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding SessionTokenDisplay}" FlowDirection="LeftToRight" Height="36" />
+                            <ui:Button Grid.Column="2" Content="تحديث الرمز" Appearance="Secondary" Height="36" Command="{Binding RegenerateSessionTokenCommand}" />
+                        </Grid>
                     </StackPanel>
                 </Border>
             </Grid>

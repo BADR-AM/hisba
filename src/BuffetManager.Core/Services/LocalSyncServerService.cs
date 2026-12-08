@@ -18,6 +18,7 @@ public class LocalSyncServerService : IDisposable
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private DateTime _lastMobileActivityUtc = DateTime.MinValue;
+    private string _sessionToken = GenerateNewToken();
 
     public LocalSyncServerService(IDbContextFactory<BuffetDbContext> dbFactory)
     {
@@ -27,13 +28,37 @@ public class LocalSyncServerService : IDisposable
     public bool IsRunning { get; private set; }
     public int BoundPort { get; private set; } = 8080;
     public string LocalIpAddress { get; private set; } = "127.0.0.1";
+    public string SessionToken => _sessionToken;
     public string ServerBaseUrl => $"http://{LocalIpAddress}:{BoundPort}";
-    public string SyncPageUrl => $"{ServerBaseUrl}/hisba-sync";
+    public string SyncPageUrl => $"{ServerBaseUrl}/hisba-sync?token={Uri.EscapeDataString(_sessionToken)}";
     public bool IsMobileConnected => _wsClients.Count > 0 || (DateTime.UtcNow - _lastMobileActivityUtc).TotalSeconds < 25;
     public int ConnectedClientsCount => Math.Max(_wsClients.Count, IsMobileConnected ? 1 : 0);
 
     public event Action? StatusChanged;
     public event Action<MobileInboxItem>? InboxItemReceived;
+
+    private static string GenerateNewToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes)
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+    }
+
+    public void RegenerateSessionToken()
+    {
+        _sessionToken = GenerateNewToken();
+        _lastMobileActivityUtc = DateTime.MinValue;
+        foreach (var kv in _wsClients.ToArray())
+        {
+            if (_wsClients.TryRemove(kv.Key, out var wsStream))
+            {
+                try { wsStream.Dispose(); } catch { }
+            }
+        }
+        StatusChanged?.Invoke();
+    }
 
     public static string DetectLanIpAddress()
     {
@@ -76,6 +101,7 @@ public class LocalSyncServerService : IDisposable
     {
         if (IsRunning) return;
 
+        _sessionToken = GenerateNewToken();
         LocalIpAddress = DetectLanIpAddress();
         _cts = new CancellationTokenSource();
 
@@ -165,25 +191,38 @@ public class LocalSyncServerService : IDisposable
             var req = await ReadHttpRequestAsync(stream, ct);
             if (req == null) return;
 
-            // WebSocket upgrade on /ws
-            if (req.Path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase) &&
-                req.Headers.TryGetValue("sec-websocket-key", out var wsKey))
-            {
-                await HandleWebSocketClientAsync(stream, wsKey, ct);
-                return;
-            }
-
             if (req.Method == "OPTIONS")
             {
                 await WriteHttpResponseAsync(stream, 204, "text/plain", Array.Empty<byte>());
                 return;
             }
 
+            // WebSocket upgrade on /ws (requires ?token=... or X-Hisba-Token)
+            if (req.Path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase) &&
+                req.Headers.TryGetValue("sec-websocket-key", out var wsKey))
+            {
+                if (!IsTokenValid(req, allowQueryToken: true))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                await HandleWebSocketClientAsync(stream, wsKey, ct);
+                return;
+            }
+
             if (req.Path.Equals("/", StringComparison.OrdinalIgnoreCase) ||
                 req.Path.StartsWith("/hisba-sync", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsTokenValid(req, allowQueryToken: true))
+                {
+                    var unauthHtml = Encoding.UTF8.GetBytes(
+                        "<html lang=\"ar\" dir=\"rtl\"><body style=\"background:#0F172A;color:#F87171;font-family:sans-serif;text-align:center;padding:40px\">" +
+                        "<h2>401 — غير مصرح بالوصول</h2><p>انتهت صلاحية رمز الجلسة أو الرابط غير صحيح. يُرجى مسح كود QR الجديد من جهاز حِسبة.</p></body></html>");
+                    await WriteHttpResponseAsync(stream, 401, "text/html; charset=utf-8", unauthHtml);
+                    return;
+                }
                 MarkMobileActivity();
-                var html = Encoding.UTF8.GetBytes(GetMobileWebAppHtml());
+                var html = Encoding.UTF8.GetBytes(GetMobileWebAppHtml(_sessionToken));
                 await WriteHttpResponseAsync(stream, 200, "text/html; charset=utf-8", html);
                 return;
             }
@@ -191,6 +230,11 @@ public class LocalSyncServerService : IDisposable
             if (req.Path.StartsWith("/api/status", StringComparison.OrdinalIgnoreCase) ||
                 req.Path.StartsWith("/api/metrics", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
                 MarkMobileActivity();
                 var json = await BuildStatusJsonAsync();
                 await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
@@ -199,6 +243,11 @@ public class LocalSyncServerService : IDisposable
 
             if (req.Path.StartsWith("/api/transactions", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
                 MarkMobileActivity();
                 var json = await BuildTransactionsJsonAsync();
                 await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
@@ -209,6 +258,11 @@ public class LocalSyncServerService : IDisposable
                 (req.Path.StartsWith("/api/mobile-inbox", StringComparison.OrdinalIgnoreCase) ||
                  req.Path.StartsWith("/api/sync", StringComparison.OrdinalIgnoreCase)))
             {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
                 MarkMobileActivity();
                 var item = await SaveMobileInboxPayloadAsync(req.Body);
                 var respJson = JsonSerializer.Serialize(new { ok = true, id = item.Id, message = "تم استلام الإرسال على جهاز الضابط بنجاح" });
@@ -220,6 +274,11 @@ public class LocalSyncServerService : IDisposable
 
             if (req.Method == "GET" && req.Path.StartsWith("/api/sync", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
                 MarkMobileActivity();
                 var json = await BuildStatusJsonAsync();
                 await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
@@ -229,6 +288,27 @@ public class LocalSyncServerService : IDisposable
             await WriteHttpResponseAsync(stream, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"error\":\"Not Found\"}"));
         }
     }
+
+    private bool IsTokenValid(SimpleHttpRequest req, bool allowQueryToken)
+    {
+        string? provided = null;
+        if (req.Headers.TryGetValue("X-Hisba-Token", out var headerVal) && !string.IsNullOrWhiteSpace(headerVal))
+            provided = headerVal.Trim();
+        else if (allowQueryToken && !string.IsNullOrWhiteSpace(req.QueryToken))
+            provided = req.QueryToken.Trim();
+
+        if (string.IsNullOrEmpty(provided) || string.IsNullOrEmpty(_sessionToken))
+            return false;
+
+        var expectedBytes = Encoding.UTF8.GetBytes(_sessionToken);
+        var providedBytes = Encoding.UTF8.GetBytes(provided);
+        return expectedBytes.Length == providedBytes.Length &&
+               CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+    }
+
+    private static Task WriteUnauthorizedAsync(NetworkStream stream) =>
+        WriteHttpResponseAsync(stream, 401, "application/json; charset=utf-8",
+            Encoding.UTF8.GetBytes("{\"error\":\"Unauthorized\",\"message\":\"رمز الجلسة X-Hisba-Token غير صالح أو مفقود\"}"));
 
     private void MarkMobileActivity()
     {
@@ -418,6 +498,7 @@ public class LocalSyncServerService : IDisposable
     {
         public string Method { get; init; } = "GET";
         public string Path { get; init; } = "/";
+        public string? QueryToken { get; init; }
         public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         public byte[] Body { get; init; } = Array.Empty<byte>();
     }
@@ -479,11 +560,26 @@ public class LocalSyncServerService : IDisposable
         var rawPath = firstParts[1];
         var qIdx = rawPath.IndexOf('?');
         var cleanPath = qIdx >= 0 ? rawPath[..qIdx] : rawPath;
+        string? queryToken = null;
+        if (qIdx >= 0 && qIdx + 1 < rawPath.Length)
+        {
+            var query = rawPath[(qIdx + 1)..];
+            foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq > 0 && part[..eq].Equals("token", StringComparison.OrdinalIgnoreCase))
+                {
+                    queryToken = Uri.UnescapeDataString(part[(eq + 1)..]);
+                    break;
+                }
+            }
+        }
 
         return new SimpleHttpRequest
         {
             Method = firstParts[0].ToUpperInvariant(),
             Path = cleanPath,
+            QueryToken = queryToken,
             Headers = headers,
             Body = body
         };
@@ -495,6 +591,7 @@ public class LocalSyncServerService : IDisposable
         {
             200 => "OK",
             204 => "No Content",
+            401 => "Unauthorized",
             _ => "Not Found"
         };
         var headers =
@@ -503,7 +600,7 @@ public class LocalSyncServerService : IDisposable
             $"Content-Length: {body.Length}\r\n" +
             "Access-Control-Allow-Origin: *\r\n" +
             "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-            "Access-Control-Allow-Headers: Content-Type\r\n" +
+            "Access-Control-Allow-Headers: Content-Type, X-Hisba-Token\r\n" +
             "Connection: close\r\n\r\n";
 
         var hdrBytes = Encoding.ASCII.GetBytes(headers);
@@ -513,7 +610,10 @@ public class LocalSyncServerService : IDisposable
         await stream.FlushAsync();
     }
 
-    private static string GetMobileWebAppHtml() => """
+    private static string GetMobileWebAppHtml(string sessionToken) => MobileWebAppTemplate
+        .Replace("__HISBA_SESSION_TOKEN__", JsonSerializer.Serialize(sessionToken), StringComparison.Ordinal);
+
+    private const string MobileWebAppTemplate = """
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -581,6 +681,7 @@ public class LocalSyncServerService : IDisposable
 </div>
 
 <script>
+const SESSION_TOKEN = __HISBA_SESSION_TOKEN__;
 const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
 function applyData(d) {
   document.getElementById('cycle').textContent = d.buffetTitle + ' • ' + d.cycleName;
@@ -594,11 +695,18 @@ function applyData(d) {
   }
 }
 async function fetchStatus() {
-  try { const r = await fetch('/api/status'); if (r.ok) applyData(await r.json()); } catch {}
+  try {
+    const r = await fetch('/api/status', { headers: { 'X-Hisba-Token': SESSION_TOKEN } });
+    if (r.status === 401) {
+      document.getElementById('wsBadge').textContent = '● الجلسة منتهية (امسح QR جديد)';
+      return;
+    }
+    if (r.ok) applyData(await r.json());
+  } catch {}
 }
 function connectWs() {
   try {
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?token=' + encodeURIComponent(SESSION_TOKEN));
     ws.onmessage = e => { try { applyData(JSON.parse(e.data)); } catch {} };
     ws.onclose = () => setTimeout(connectWs, 4000);
   } catch {}
@@ -635,9 +743,13 @@ async function sendInbox() {
     const imageBase64 = file ? await compressImage(file) : null;
     const res = await fetch('/api/mobile-inbox', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': SESSION_TOKEN },
       body: JSON.stringify({ note, sourceType, imageBase64, sender: 'جوال الكاشير' })
     });
+    if (res.status === 401) {
+      msg.textContent = 'انتهت صلاحية الجلسة — امسح كود QR الجديد من جهاز الضابط';
+      return;
+    }
     const data = await res.json();
     msg.textContent = data.message || 'تم الإرسال بنجاح!';
     document.getElementById('photo').value = '';

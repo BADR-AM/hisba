@@ -17,9 +17,9 @@ public class AccountingServiceTests : IDisposable
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
 
-        var options = new DbContextOptionsBuilder<BuffetDbContext>()
-            .UseSqlite(_connection)
-            .Options;
+        var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+        BuffetDbContext.ConfigureSqliteOptions(optBuilder, _connection);
+        var options = optBuilder.Options;
 
         _db = new BuffetDbContext(options);
         DatabaseInitializer.EnsureInitializedAsync(_db).GetAwaiter().GetResult();
@@ -293,7 +293,7 @@ public class AccountingServiceTests : IDisposable
             await initDb.Database.EnsureCreatedAsync();
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiModel;");
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiApiKey;");
-            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled) VALUES (1, 'بوفيه قديم', 1, 1);");
+            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount) VALUES (1, 'بوفيه قديم', 1, 1, 14);");
         }
         await using var legacyDb = new BuffetDbContext(legacyOpts);
         await DatabaseInitializer.EnsureInitializedAsync(legacyDb);
@@ -303,14 +303,14 @@ public class AccountingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LocalSyncServer_ServesMobilePage_Status_And_ReceivesInbox()
+    public async Task LocalSyncServer_EnforcesSessionToken_And_InvalidatesOnRegenerate()
     {
         var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaSyncTest_{Guid.NewGuid():N}.db");
         try
         {
-            var opts = new DbContextOptionsBuilder<BuffetDbContext>()
-                .UseSqlite($"Data Source={dbFile}")
-                .Options;
+            var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(optBuilder, $"Data Source={dbFile}");
+            var opts = optBuilder.Options;
 
             var factory = new TestDbContextFactory(opts);
             await using (var db = await factory.CreateDbContextAsync())
@@ -322,27 +322,52 @@ public class AccountingServiceTests : IDisposable
             server.Start(0);
             Assert.True(server.IsRunning);
             Assert.True(server.BoundPort > 0);
+            Assert.False(string.IsNullOrWhiteSpace(server.SessionToken));
+            Assert.Contains($"token={Uri.EscapeDataString(server.SessionToken)}", server.SyncPageUrl);
 
             using var http = new HttpClient();
-            var pageResp = await http.GetAsync($"http://127.0.0.1:{server.BoundPort}/hisba-sync");
+            var baseUrl = $"http://127.0.0.1:{server.BoundPort}";
+
+            // Unauthenticated requests must be rejected with 401
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/hisba-sync")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/status")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/metrics")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/transactions")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/sync")).StatusCode);
+
+            // QR page accessible via ?token=
+            var pageResp = await http.GetAsync($"{baseUrl}/hisba-sync?token={Uri.EscapeDataString(server.SessionToken)}");
             Assert.Equal(System.Net.HttpStatusCode.OK, pageResp.StatusCode);
             var html = await pageResp.Content.ReadAsStringAsync();
             Assert.Contains("HISBA", html);
+            Assert.Contains("X-Hisba-Token", html);
 
-            var statusResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/status");
-            Assert.Contains("currentFloor", statusResp);
+            // Authenticated API calls with X-Hisba-Token
+            using var statusReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/status");
+            statusReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            var statusMsg = await http.SendAsync(statusReq);
+            Assert.Equal(System.Net.HttpStatusCode.OK, statusMsg.StatusCode);
+            Assert.Contains("currentFloor", await statusMsg.Content.ReadAsStringAsync());
 
-            var metricsResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/metrics");
-            Assert.Contains("currentGameyaDebt", metricsResp);
+            using var metricsReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/metrics");
+            metricsReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            var metricsMsg = await http.SendAsync(metricsReq);
+            Assert.Equal(System.Net.HttpStatusCode.OK, metricsMsg.StatusCode);
+            Assert.Contains("currentGameyaDebt", await metricsMsg.Content.ReadAsStringAsync());
 
-            var txResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/transactions");
-            Assert.Contains("invoices", txResp);
+            using var txReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/transactions");
+            txReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            var txMsg = await http.SendAsync(txReq);
+            Assert.Equal(System.Net.HttpStatusCode.OK, txMsg.StatusCode);
+            Assert.Contains("invoices", await txMsg.Content.ReadAsStringAsync());
 
-            var inboxPayload = new StringContent(
+            using var postReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/mobile-inbox");
+            postReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            postReq.Content = new StringContent(
                 "{\"note\":\"فاتورة جمعية تجربة\",\"sourceType\":1,\"sender\":\"جوال الكاشير\"}",
                 System.Text.Encoding.UTF8,
                 "application/json");
-            var postResp = await http.PostAsync($"http://127.0.0.1:{server.BoundPort}/api/mobile-inbox", inboxPayload);
+            var postResp = await http.SendAsync(postReq);
             Assert.Equal(System.Net.HttpStatusCode.OK, postResp.StatusCode);
 
             await using (var dbCheck = await factory.CreateDbContextAsync())
@@ -351,12 +376,296 @@ public class AccountingServiceTests : IDisposable
                 Assert.NotNull(saved);
                 Assert.Equal("فاتورة جمعية تجربة", saved.Note);
             }
+
+            // Regenerating token invalidates old sessions immediately
+            var oldToken = server.SessionToken;
+            server.RegenerateSessionToken();
+            Assert.NotEqual(oldToken, server.SessionToken);
+
+            using var staleReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/sync");
+            staleReq.Headers.Add("X-Hisba-Token", oldToken);
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.SendAsync(staleReq)).StatusCode);
+
+            using var freshReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/sync");
+            freshReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await http.SendAsync(freshReq)).StatusCode);
         }
         finally
         {
             SqliteConnection.ClearAllPools();
             if (File.Exists(dbFile)) File.Delete(dbFile);
+            if (File.Exists(dbFile + "-wal")) File.Delete(dbFile + "-wal");
+            if (File.Exists(dbFile + "-shm")) File.Delete(dbFile + "-shm");
         }
+    }
+
+    [Fact]
+    public async Task WalMode_And_ConcurrentSyncWithInvoiceSave_SucceedsWithoutLocking()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaWalTest_{Guid.NewGuid():N}.db");
+        try
+        {
+            var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(optBuilder, $"Data Source={dbFile}");
+            var opts = optBuilder.Options;
+            var factory = new TestDbContextFactory(opts);
+
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+                var conn = db.Database.GetDbConnection();
+                if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "PRAGMA journal_mode;";
+                var mode = (await cmd.ExecuteScalarAsync())?.ToString();
+                Assert.Equal("wal", mode, ignoreCase: true);
+            }
+
+            using var server = new LocalSyncServerService(factory);
+            server.Start(0);
+            using var http = new HttpClient();
+            var baseUrl = $"http://127.0.0.1:{server.BoundPort}";
+
+            var writeTasks = new List<Task>();
+            for (int i = 0; i < 6; i++)
+            {
+                int idx = i;
+                writeTasks.Add(Task.Run(async () =>
+                {
+                    await using var db = await factory.CreateDbContextAsync();
+                    var acct = new AccountingService(db);
+                    var cycle = await acct.GetOrCreateActiveCycleAsync();
+                    var sup = await db.Suppliers.FirstAsync(s => s.IsGameya);
+                    await acct.SaveInvoiceAsync(new Invoice
+                    {
+                        CycleId = cycle.Id,
+                        SupplierId = sup.Id,
+                        SourceType = InvoiceSourceType.Gameya,
+                        InvoiceDate = DateTime.Today,
+                        StatementNumber = $"CONC-{idx}",
+                        Lines = new List<InvoiceLine>
+                        {
+                            new()
+                            {
+                                ItemName = "صنف تزامن",
+                                Quantity = 2m,
+                                UnitCostPrice = 50m,
+                                PricingMode = PricingMode.DirectPrice,
+                                UnitsPerPack = 1,
+                                UnitSellPrice = 60m
+                            }
+                        }
+                    });
+                }));
+
+                writeTasks.Add(Task.Run(async () =>
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/sync");
+                    req.Headers.Add("X-Hisba-Token", server.SessionToken);
+                    req.Content = new StringContent(
+                        $"{{\"note\":\"تزامن {idx}\",\"sourceType\":1}}",
+                        System.Text.Encoding.UTF8,
+                        "application/json");
+                    var res = await http.SendAsync(req);
+                    Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+                }));
+            }
+
+            await Task.WhenAll(writeTasks);
+
+            await using var verifyDb = await factory.CreateDbContextAsync();
+            Assert.Equal(6, await verifyDb.Invoices.CountAsync());
+            Assert.Equal(6, await verifyDb.MobileInboxItems.CountAsync());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(dbFile)) File.Delete(dbFile);
+            if (File.Exists(dbFile + "-wal")) File.Delete(dbFile + "-wal");
+            if (File.Exists(dbFile + "-shm")) File.Delete(dbFile + "-shm");
+        }
+    }
+
+    [Fact]
+    public void SecretProtectionService_EncryptsAndDecrypts_CurrentUserDpapi()
+    {
+        var raw = "AIzaSyTestSecretKey_123456";
+        var cipher = SecretProtectionService.Protect(raw);
+
+        Assert.NotEqual(raw, cipher);
+        Assert.True(SecretProtectionService.IsProtected(cipher));
+        Assert.Equal(raw, SecretProtectionService.Unprotect(cipher));
+        Assert.Null(SecretProtectionService.Protect("   "));
+        Assert.Equal("plain-legacy", SecretProtectionService.Unprotect("plain-legacy"));
+    }
+
+    [Fact]
+    public async Task LegacyV13Database_UpgradesToMigrations_EncryptsApiKey_WithoutDataLoss()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"HisbaUpgradeTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var dbFile = Path.Combine(tempDir, "legacy.db");
+
+        try
+        {
+            var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(optBuilder, $"Data Source={dbFile}");
+            var opts = optBuilder.Options;
+
+            // Create pre-migrations schema (EnsureCreated) with plaintext Gemini key and sample cycle
+            await using (var preDb = new BuffetDbContext(opts))
+            {
+                await preDb.Database.EnsureCreatedAsync();
+                await preDb.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS __EFMigrationsHistory;");
+                preDb.AppSettings.Add(new AppSettings
+                {
+                    BuffetTitle = "بوفيه v1.3.0",
+                    GeminiApiKey = "AIzaPlaintextLegacy999",
+                    GeminiModel = "gemini-2.5-flash"
+                });
+                preDb.TrainingCycles.Add(new TrainingCycle
+                {
+                    Name = "دورة قديمة محفوظة",
+                    OpeningFloor = 12345m,
+                    OpeningGameyaDebt = 4000m,
+                    IsClosed = false
+                });
+                await preDb.SaveChangesAsync();
+            }
+
+            await using (var upgradedDb = new BuffetDbContext(opts))
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(upgradedDb);
+                var settings = await upgradedDb.AppSettings.FirstAsync();
+                Assert.Equal("بوفيه v1.3.0", settings.BuffetTitle);
+                Assert.True(SecretProtectionService.IsProtected(settings.GeminiApiKey));
+                Assert.Equal("AIzaPlaintextLegacy999", SecretProtectionService.Unprotect(settings.GeminiApiKey));
+
+                var cycle = await upgradedDb.TrainingCycles.FirstAsync();
+                Assert.Equal("دورة قديمة محفوظة", cycle.Name);
+                Assert.Equal(12345m, cycle.OpeningFloor);
+
+                var applied = await upgradedDb.Database.GetAppliedMigrationsAsync();
+                Assert.Contains("20261208162712_InitialBaseline", applied);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void BackupService_PrunesOldBackupsTo14_AndCopiesToSecondaryFolder()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"HisbaBackupTest_{Guid.NewGuid():N}");
+        var primaryDir = Path.Combine(tempDir, "Primary");
+        var secondaryDir = Path.Combine(tempDir, "Secondary");
+        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(primaryDir);
+        var fakeDb = Path.Combine(tempDir, "buffet_manager.db");
+
+        using (var conn = new SqliteConnection($"Data Source={fakeDb};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE Ping (Id INTEGER PRIMARY KEY); INSERT INTO Ping (Id) VALUES (1);";
+            cmd.ExecuteNonQuery();
+        }
+
+        try
+        {
+            // Seed 16 old backup files with distinct timestamps
+            for (int i = 0; i < 16; i++)
+            {
+                var p = Path.Combine(primaryDir, $"BuffetBackup_202601{i + 1:00}_120000_000.db");
+                File.WriteAllText(p, $"old-{i}");
+                File.SetCreationTimeUtc(p, DateTime.UtcNow.AddDays(-20 + i));
+            }
+
+            var created = BackupService.CreateBackup(fakeDb, primaryDir, secondaryDir, retentionCount: 14);
+            Assert.True(File.Exists(created));
+            Assert.Single(Directory.GetFiles(secondaryDir, "BuffetBackup_*.db"));
+            Assert.Equal(14, Directory.GetFiles(primaryDir, "BuffetBackup_*.db").Length);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public async Task CloseCycleWithAudit_SurplusAndDeficit_CarryForwardCorrectly()
+    {
+        var cycle1 = await _service.GetOrCreateActiveCycleAsync();
+        cycle1.OpeningFloor = 20_000m;
+        cycle1.OpeningGameyaDebt = 15_000m;
+        await _db.SaveChangesAsync();
+
+        // Surplus scenario: actual = 20,750 => variance = +750
+        var (audit1, cycle2) = await _service.CloseCycleWithAuditAsync(cycle1.Id, 20_750m, "دورة العجز والزيادة");
+        Assert.Equal(20_000m, audit1.ExpectedFloor);
+        Assert.Equal(750m, audit1.Variance);
+        Assert.Equal(20_750m, cycle2.OpeningFloor);
+        Assert.Equal(15_000m, cycle2.OpeningGameyaDebt);
+
+        // Deficit scenario: actual = 19,500 => variance = -1,250
+        var (audit2, cycle3) = await _service.CloseCycleWithAuditAsync(cycle2.Id, 19_500m, "دورة ثالثة");
+        Assert.Equal(20_750m, audit2.ExpectedFloor);
+        Assert.Equal(-1_250m, audit2.Variance);
+        Assert.Equal(19_500m, cycle3.OpeningFloor);
+    }
+
+    [Fact]
+    public async Task Accounting_AllThreePricingModes_And_WasteOrDamage_UpdateProfitAndDebt()
+    {
+        var cycle = await _service.GetOrCreateActiveCycleAsync();
+        cycle.OpeningFloor = 10_000m;
+        cycle.OpeningGameyaDebt = 5_000m;
+        await _db.SaveChangesAsync();
+
+        var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
+        await _service.SaveInvoiceAsync(new Invoice
+        {
+            CycleId = cycle.Id,
+            SupplierId = gameya.Id,
+            SourceType = InvoiceSourceType.Gameya,
+            InvoiceDate = DateTime.Today,
+            StatementNumber = "MODES-1",
+            Lines = new List<InvoiceLine>
+            {
+                // UnitBased: 10 cartons * 20 pcs * 6 EGP = 1200 sell vs 1000 cost (+200)
+                new() { ItemName = "صنف وحدات", Quantity = 10, UnitCostPrice = 100, PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, UnitSellPrice = 6 },
+                // DirectPrice: 5 boxes * 120 EGP = 600 sell vs 500 cost (+100)
+                new() { ItemName = "صنف مباشر", Quantity = 5, UnitCostPrice = 100, PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, UnitSellPrice = 120 },
+                // ConsumableZero: 2 bags sugar = 0 sell vs 150 cost (-150 operating consumable)
+                new() { ItemName = "سكر تشغيل", Quantity = 2, UnitCostPrice = 75, PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, UnitSellPrice = 0 }
+            }
+        });
+
+        // Waste / Damage: 250 EGP at sell value -> drops floor by 250 and profit by 250, does NOT reduce Gameya debt
+        await _service.RecordReturnAsync(new ReturnRecord
+        {
+            CycleId = cycle.Id,
+            ReturnDate = DateTime.Today,
+            SourceType = ReturnSourceType.WasteOrDamage,
+            Description = "بضاعة تالفة",
+            TotalCostReturned = 200m,
+            TotalSellReturned = 250m
+        });
+
+        // Floor = 10,000 + (1200 + 600 + 0) - 250 = 11,550
+        Assert.Equal(11_550m, await _service.ComputeFloorBalanceAsync(cycle.Id));
+        // Debt = 5,000 + 1,650 (1000 + 500 + 150), WasteOrDamage does NOT reduce Gameya debt
+        Assert.Equal(6_650m, await _service.ComputeGameyaDebtAtCycleEndAsync(cycle.Id));
+
+        var profit = await _service.GetGeneralProfitReportAsync(cycle.Id, DateTime.Today, DateTime.Today, "تست");
+        // Gross sellAdded (1800) - Cost (1650) = +150 net invoice margin, minus WasteOrDamage (250) = -100 net accounting profit
+        Assert.Equal(250m, profit.WasteSellLoss);
+        Assert.Equal(-100m, profit.NetAccountingProfit);
+        Assert.Equal(profit.NetAccountingProfit, profit.BalanceVerificationProfit);
     }
 
     private sealed class TestDbContextFactory : IDbContextFactory<BuffetDbContext>

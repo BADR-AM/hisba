@@ -451,6 +451,33 @@ public class AccountingService
 
         await _db.SaveChangesAsync();
         await RecalculateDailySettlementsAsync(cycleId);
+
+        // Automatic backup on cycle close when backed by a physical SQLite file
+        try
+        {
+            var dataSource = _db.Database.GetDbConnection().DataSource;
+            if (!string.IsNullOrWhiteSpace(dataSource) &&
+                !dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(dataSource))
+            {
+                var settings = await _db.AppSettings.FirstOrDefaultAsync();
+                BackupService.CreateBackup(
+                    dataSource,
+                    settings?.BackupFolderPath,
+                    settings?.SecondaryBackupFolderPath,
+                    settings?.BackupRetentionCount ?? 14);
+                if (settings != null)
+                {
+                    settings.LastBackupAt = DateTime.Now;
+                    await _db.SaveChangesAsync();
+                }
+            }
+        }
+        catch
+        {
+            // Backup failure must not roll back cycle closure
+        }
+
         return (audit, nextCycle);
     }
 

@@ -1,14 +1,26 @@
 using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.Core.Data;
 
 public static class DatabaseInitializer
 {
+    private const string BaselineMigrationId = "20261208162712_InitialBaseline";
+
     public static async Task EnsureInitializedAsync(BuffetDbContext db)
     {
-        await db.Database.EnsureCreatedAsync();
-        await MigrateSchemaAsync(db);
+        await PrepareAndMigrateAsync(db);
+
+        // Silent DPAPI migration for legacy plaintext Gemini API keys
+        var existingSettings = await db.AppSettings.FirstOrDefaultAsync();
+        if (existingSettings != null &&
+            !string.IsNullOrWhiteSpace(existingSettings.GeminiApiKey) &&
+            !SecretProtectionService.IsProtected(existingSettings.GeminiApiKey))
+        {
+            existingSettings.GeminiApiKey = SecretProtectionService.Protect(existingSettings.GeminiApiKey);
+            await db.SaveChangesAsync();
+        }
 
         if (!await db.AppSettings.AnyAsync())
         {
@@ -17,7 +29,8 @@ public static class DatabaseInitializer
                 Id = 1,
                 BuffetTitle = "حِسبة — بوفيه مركز تدريب المجندين",
                 IsDarkTheme = true,
-                AutoBackupEnabled = true
+                AutoBackupEnabled = true,
+                BackupRetentionCount = 14
             });
             await db.SaveChangesAsync();
         }
@@ -45,38 +58,25 @@ public static class DatabaseInitializer
             await db.SaveChangesAsync();
 
             db.CatalogItems.AddRange(
-                // سناكس وشيبسي
                 new CatalogItem { Name = "كرتونة شيبسي تايجر 5ج - 24ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 24, DefaultUnitSellPrice = 5m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = snacks.Id },
                 new CatalogItem { Name = "كرتونة سناكس جاجوار 5ج - 12ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 5m, DefaultCostPrice = 51m, DefaultSellPrice = 60m, CategoryId = snacks.Id },
                 new CatalogItem { Name = "تايجر اكسلانس 10ج - 20ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 200m, CategoryId = snacks.Id },
-
-                // عصائر ومياه غازية
                 new CatalogItem { Name = "بالتة عصير أصلان 200 ملل - 27", PricingMode = PricingMode.UnitBased, UnitsPerPack = 27, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 270m, CategoryId = drinks.Id },
                 new CatalogItem { Name = "بالتة ستينج 250 ملل بيبسي بلاستيك - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 129m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
                 new CatalogItem { Name = "كوكاكولا أكشن 300 ملل - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 130m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
                 new CatalogItem { Name = "كرتونة مياه صغيرة 0.60 لتر أكوا فينا - 20", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 6m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = drinks.Id },
-
-                // بسكويت وكيك
                 new CatalogItem { Name = "بسكويت سايلو سادة وملح", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 600m, DefaultCostPrice = 420m, DefaultSellPrice = 600m, CategoryId = biscuits.Id },
                 new CatalogItem { Name = "بسكويت ويفر 8 علبة", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 576m, DefaultCostPrice = 240m, DefaultSellPrice = 576m, CategoryId = biscuits.Id },
                 new CatalogItem { Name = "كرتونة كيك إيديتا هوهوز / توينكز 8*24", PricingMode = PricingMode.UnitBased, UnitsPerPack = 192, DefaultUnitSellPrice = 6m, DefaultCostPrice = 800m, DefaultSellPrice = 1152m, CategoryId = biscuits.Id },
-
-                // سجائر
                 new CatalogItem { Name = "سجائر كليوباترا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 60m, DefaultCostPrice = 53m, DefaultSellPrice = 60m, CategoryId = tobacco.Id },
                 new CatalogItem { Name = "سجائر LM", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 40m, DefaultCostPrice = 28m, DefaultSellPrice = 40m, CategoryId = tobacco.Id },
-
-                // ركن الشاي والأعشاب (المشروب يُسعّر والخامات بدون تربيح منفصل)
                 new CatalogItem { Name = "شاي العروسة 100 فتلة", PricingMode = PricingMode.UnitBased, UnitsPerPack = 100, DefaultUnitSellPrice = 5m, DefaultCostPrice = 68m, DefaultSellPrice = 500m, CategoryId = teaGroup.Id },
                 new CatalogItem { Name = "أعشاب وسط الدلتا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 240m, DefaultCostPrice = 20m, DefaultSellPrice = 240m, CategoryId = teaGroup.Id },
                 new CatalogItem { Name = "كوب شاي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 29.5m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
                 new CatalogItem { Name = "سكر أبيض", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 35m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
-
-                // ركن الإندومي
                 new CatalogItem { Name = "إندومي 44 كيس", PricingMode = PricingMode.UnitBased, UnitsPerPack = 44, DefaultUnitSellPrice = 11m, DefaultCostPrice = 310m, DefaultSellPrice = 484m, CategoryId = indomieGroup.Id },
                 new CatalogItem { Name = "كوب للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 49m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
                 new CatalogItem { Name = "ملعقة - شوكة للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 16m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
-
-                // عامة
                 new CatalogItem { Name = "عمود مناديل زينة - 12", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 30m, DefaultCostPrice = 20m, DefaultSellPrice = 30m, CategoryId = general.Id }
             );
             await db.SaveChangesAsync();
@@ -97,31 +97,80 @@ public static class DatabaseInitializer
         }
     }
 
-    private static async Task MigrateSchemaAsync(BuffetDbContext db)
+    private static async Task PrepareAndMigrateAsync(BuffetDbContext db)
     {
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open)
             await conn.OpenAsync();
 
+        bool hasAppSettings = await TableExistsAsync(conn, "AppSettings");
+        bool hasMigrationsHistory = await TableExistsAsync(conn, "__EFMigrationsHistory");
+
+        // Create automatic pre-migration backup for existing file-backed databases
+        var dataSource = conn.DataSource;
+        bool isPhysicalFile = !string.IsNullOrWhiteSpace(dataSource) &&
+                              !dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase) &&
+                              File.Exists(dataSource) &&
+                              new FileInfo(dataSource).Length > 0;
+
+        bool needsMigration = !hasMigrationsHistory || (await db.Database.GetPendingMigrationsAsync()).Any();
+        if (isPhysicalFile && hasAppSettings && needsMigration)
+        {
+            try
+            {
+                BackupService.CreateBackup(dataSource);
+            }
+            catch
+            {
+                // Do not block startup if backup folder is temporarily unavailable
+            }
+        }
+
+        // Upgrade legacy v1.0 - v1.3.0 EnsureCreated databases seamlessly into EF Core Migrations
+        if (hasAppSettings && !hasMigrationsHistory)
+        {
+            await EnsureLegacyColumnsAsync(db, conn);
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+                    "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
+                    "ProductVersion" TEXT NOT NULL
+                );
+            """);
+            await db.Database.ExecuteSqlRawAsync(
+                $"INSERT OR IGNORE INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{BaselineMigrationId}', '8.0.11');");
+        }
+
+        await db.Database.MigrateAsync();
+        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
+    }
+
+    private static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='{tableName.Replace("'", "''")}';";
+        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        return count > 0;
+    }
+
+    private static async Task EnsureLegacyColumnsAsync(BuffetDbContext db, System.Data.Common.DbConnection conn)
+    {
         var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = "PRAGMA table_info('AppSettings');";
             await using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
-            {
                 existingCols.Add(reader.GetString(1));
-            }
         }
 
         if (!existingCols.Contains("GeminiApiKey"))
-        {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiApiKey TEXT NULL;");
-        }
         if (!existingCols.Contains("GeminiModel"))
-        {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiModel TEXT NOT NULL DEFAULT 'gemini-2.5-flash';");
-        }
+        if (!existingCols.Contains("SecondaryBackupFolderPath"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN SecondaryBackupFolderPath TEXT NULL;");
+        if (!existingCols.Contains("BackupRetentionCount"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN BackupRetentionCount INTEGER NOT NULL DEFAULT 14;");
 
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS MobileInboxItems (
