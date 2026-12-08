@@ -38,6 +38,12 @@ namespace BuffetManager.Core.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("CompletedScanImageRetentionDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("GameyaDebtAlertLimit")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("GeminiApiKey")
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
@@ -48,6 +54,9 @@ namespace BuffetManager.Core.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsDarkTheme")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsOnboardingCompleted")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("LastBackupAt")
@@ -64,6 +73,9 @@ namespace BuffetManager.Core.Migrations
                     b.Property<string>("SecondaryBackupFolderPath")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<decimal>("WasteAlertThresholdPercent")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
@@ -398,6 +410,55 @@ namespace BuffetManager.Core.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("MobileInboxItems");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.PendingScanJob", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImageFilePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MobileInboxItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RawJsonResult")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SourceTypeHint")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("PendingScanJobs");
                 });
 
             modelBuilder.Entity("BuffetManager.Core.Models.ReturnLine", b =>

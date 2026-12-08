@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 
 namespace BuffetManager.App.Views;
 
-public partial class DailySettlementView : UserControl, IAsyncLoadable
+public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboardShortcutHandler
 {
     private readonly DailySettlementViewModel _vm;
 
@@ -16,6 +18,37 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
+
+    public void FocusPrimaryInput(string? navigationParameter = null)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            FloorSalesBox.Focus();
+            FloorSalesBox.SelectAll();
+        });
+    }
+
+    public async Task ExecuteSaveShortcutAsync()
+    {
+        SaveSettlementConfirm_Click(this, new RoutedEventArgs());
+        await Task.CompletedTask;
+    }
+
+    public void ExecuteCancelOrEscape()
+    {
+        _vm.FloorSalesDeducted = 0m;
+        _vm.Notes = string.Empty;
+        FloorSalesBox.Focus();
+    }
+
+    private void SettlementNotesBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SaveSettlementConfirm_Click(sender, e);
+            e.Handled = true;
+        }
+    }
 
     private void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
     {

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -131,24 +132,35 @@ public partial class InvoicesViewModel : ObservableObject
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
     private readonly GeminiInvoiceScannerService _scanner;
+    private readonly OfflineScanQueueService _scanQueue;
 
     public InvoicesViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
         AppStateService appState,
-        GeminiInvoiceScannerService scanner)
+        GeminiInvoiceScannerService scanner,
+        OfflineScanQueueService scanQueue)
     {
         _dbFactory = dbFactory;
         _appState = appState;
         _scanner = scanner;
+        _scanQueue = scanQueue;
     }
+
+    public event Action<int, string>? ValidationFailedFocusRequested;
+    public event Action<PendingScanJob>? ReviewJobRequested;
 
     [ObservableProperty] private ObservableCollection<Supplier> _suppliers = new();
     [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
     [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
     [ObservableProperty] private ObservableCollection<InvoiceLineVm> _lines = new();
+    [ObservableProperty] private InvoiceLineVm? _selectedLine;
     [ObservableProperty] private ObservableCollection<Invoice> _invoiceHistory = new();
     [ObservableProperty] private ObservableCollection<MobileInboxItem> _pendingMobileInbox = new();
     [ObservableProperty] private bool _hasMobileInbox;
+    [ObservableProperty] private ObservableCollection<PendingScanJob> _pendingScanJobs = new();
+    [ObservableProperty] private int _pendingScanJobsCount;
+    [ObservableProperty] private bool _hasPendingScanJobs;
+    [ObservableProperty] private bool _isProcessingQueue;
 
     // Header fields
     [ObservableProperty] private int _editingInvoiceId;
@@ -271,6 +283,35 @@ public partial class InvoicesViewModel : ObservableObject
             .ToListAsync();
         PendingMobileInbox = new ObservableCollection<MobileInboxItem>(inbox);
         HasMobileInbox = inbox.Count > 0;
+
+        var scanJobs = await db.PendingScanJobs
+            .Where(j => j.Status != PendingScanStatus.Completed)
+            .OrderByDescending(j => j.Id)
+            .ToListAsync();
+        PendingScanJobs = new ObservableCollection<PendingScanJob>(scanJobs);
+        PendingScanJobsCount = scanJobs.Count;
+        HasPendingScanJobs = scanJobs.Count > 0;
+    }
+
+    public List<CatalogItem> FilterCatalogItems(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return CatalogItems.Take(25).ToList();
+
+        var norm = GeminiInvoiceScannerService.NormalizeArabic(query);
+        if (string.IsNullOrEmpty(norm))
+            return CatalogItems.Take(25).ToList();
+
+        var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return CatalogItems
+            .Where(c =>
+            {
+                var cNorm = GeminiInvoiceScannerService.NormalizeArabic(c.Name);
+                return cNorm.Contains(norm, StringComparison.Ordinal) ||
+                       (tokens.Length > 0 && tokens.All(t => cNorm.Contains(t, StringComparison.Ordinal)));
+            })
+            .Take(25)
+            .ToList();
     }
 
     [RelayCommand]
@@ -394,12 +435,43 @@ public partial class InvoicesViewModel : ObservableObject
         if (!Lines.Any())
         {
             StatusMessage = "لا يمكن حفظ فاتورة فارغة — أضف صنفاً واحداً على الأقل.";
+            ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
             return;
         }
         if (SelectedSupplier == null)
         {
             StatusMessage = "يرجى اختيار المورد.";
+            ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
             return;
+        }
+
+        for (int idx = 0; idx < Lines.Count; idx++)
+        {
+            var l = Lines[idx];
+            if (string.IsNullOrWhiteSpace(l.ItemName))
+            {
+                StatusMessage = $"البند رقم {idx + 1} ينقصه اسم الصنف.";
+                ValidationFailedFocusRequested?.Invoke(idx, "ItemName");
+                return;
+            }
+            if (l.Quantity <= 0m)
+            {
+                StatusMessage = $"البند «{l.ItemName}» كميته يجب أن تكون أكبر من صفر.";
+                ValidationFailedFocusRequested?.Invoke(idx, "Quantity");
+                return;
+            }
+            if (l.UnitCostPrice < 0m)
+            {
+                StatusMessage = $"البند «{l.ItemName}» تكلفته غير صالحة.";
+                ValidationFailedFocusRequested?.Invoke(idx, "UnitCostPrice");
+                return;
+            }
+            if (!IsExpenseOnly && l.PricingMode != PricingMode.ConsumableZero && l.UnitSellPrice <= 0m && l.TotalSellValue <= 0m)
+            {
+                StatusMessage = $"البند «{l.ItemName}» ينقصه سعر البيع/التربيح (أو حوّله لخامة بدون تربيح).";
+                ValidationFailedFocusRequested?.Invoke(idx, "UnitSellPrice");
+                return;
+            }
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -491,7 +563,14 @@ public partial class InvoicesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearForm()
+    private void RemoveSelectedLine()
+    {
+        if (SelectedLine != null)
+            RemoveLine(SelectedLine);
+    }
+
+    [RelayCommand]
+    public void ClearForm()
     {
         EditingInvoiceId = 0;
         InvoiceDate = DateTime.Today;
@@ -502,6 +581,163 @@ public partial class InvoicesViewModel : ObservableObject
         Lines.Clear();
         RecalculateInvoiceSummary();
         _ = RefreshDebtPreviewAsync();
+    }
+
+    public async Task<(bool ReadyForReview, bool MissingKey, bool QueuedOffline, PendingScanJob? Job, string Message)> EnqueueAndScanImageAsync(
+        string sourceFilePath,
+        int? mobileInboxItemId = null)
+    {
+        if (IsScanningImage)
+            return (false, false, false, null, "جاري تحليل صورة أخرى حالياً...");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+
+        var job = await _scanQueue.EnqueueAsync(sourceFilePath, SourceType, Notes, mobileInboxItemId);
+        await LoadHistoryAsync();
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusMessage = "تم حفظ صورة الفاتورة في الطابور محلياً — أضف مفتاح Gemini من الإعدادات لمعالجتها.";
+            return (false, true, true, job, "لم يتم إضافة مفتاح Gemini المجاني في الإعدادات بعد. تم حفظ الصورة في الطابور محلياً.");
+        }
+
+        IsScanningImage = true;
+        StatusMessage = "تم حفظ نسخة من الصورة محلياً وجاري التحليل عبر Gemini AI...";
+        try
+        {
+            var updated = await _scanQueue.ProcessSingleJobAsync(job.Id);
+            await LoadHistoryAsync();
+
+            if (updated?.Status == PendingScanStatus.NeedsReview)
+            {
+                StatusMessage = "تم استخراج الفاتورة بنجاح — راجع البنود في نافذة المقارنة (Split-View) قبل الاعتماد.";
+                return (true, false, false, updated, StatusMessage);
+            }
+
+            StatusMessage = $"تم حفظ الفاتورة في طابور العمل دون إنترنت ({updated?.ErrorMessage ?? "تعذر الاتصال الآن"}).";
+            return (false, false, true, updated, StatusMessage);
+        }
+        finally
+        {
+            IsScanningImage = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ProcessPendingQueueNowAsync()
+    {
+        if (IsProcessingQueue) return;
+        IsProcessingQueue = true;
+        StatusMessage = "جاري معالجة الفواتير المعلقة في الطابور...";
+        try
+        {
+            int count = await _scanQueue.ProcessPendingJobsAsync();
+            await LoadHistoryAsync();
+            StatusMessage = count > 0
+                ? $"تم تحليل {count} فاتورة بنجاح وأصبحت جاهزة للمراجعة (Split-View)!"
+                : "لم تكتمل أي مهام جديدة الآن (تأكد من الاتصال بالإنترنت أو مفتاح Gemini).";
+
+            var readyJob = PendingScanJobs.FirstOrDefault(j => j.Status == PendingScanStatus.NeedsReview);
+            if (count > 0 && readyJob != null)
+                ReviewJobRequested?.Invoke(readyJob);
+        }
+        finally
+        {
+            IsProcessingQueue = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RetryPendingJobAsync(PendingScanJob? job)
+    {
+        if (job == null || IsProcessingQueue) return;
+        IsProcessingQueue = true;
+        try
+        {
+            var updated = await _scanQueue.ProcessSingleJobAsync(job.Id);
+            await LoadHistoryAsync();
+            if (updated?.Status == PendingScanStatus.NeedsReview)
+                ReviewJobRequested?.Invoke(updated);
+            else
+                StatusMessage = updated?.ErrorMessage ?? "تعذرت المعالجة — بقيت في الطابور.";
+        }
+        finally
+        {
+            IsProcessingQueue = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeletePendingJobAsync(PendingScanJob? job)
+    {
+        if (job == null) return;
+        await _scanQueue.DeleteJobAsync(job.Id);
+        await LoadHistoryAsync();
+        StatusMessage = "تم حذف المهمة من طابور المسح.";
+    }
+
+    public async Task<InvoiceScanReviewViewModel?> CreateReviewViewModelAsync(PendingScanJob job)
+    {
+        if (string.IsNullOrWhiteSpace(job.RawJsonResult)) return null;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var catalogList = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        CatalogItems = new ObservableCollection<CatalogItem>(catalogList);
+        var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(job.RawJsonResult, catalogList);
+        return new InvoiceScanReviewViewModel(
+            _dbFactory,
+            job.ImageFilePath,
+            parsed,
+            catalogList,
+            IsExpenseOnly,
+            job.Id,
+            job.MobileInboxItemId);
+    }
+
+    public async Task ApplyReviewedScanAsync(InvoiceScanReviewViewModel reviewVm)
+    {
+        StatementNumber = reviewVm.StatementNumber;
+        ReceiptNumber = reviewVm.ReceiptNumber;
+        InvoiceDate = reviewVm.InvoiceDate;
+        if (!string.IsNullOrWhiteSpace(reviewVm.ImagePath) && File.Exists(reviewVm.ImagePath))
+            ImagePath = BackupService.SaveAttachmentCopy(reviewVm.ImagePath);
+
+        // Refresh catalog items in case user added new items during Split-View review
+        await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
+            CatalogItems = new ObservableCollection<CatalogItem>(await db.CatalogItems.Include(c => c.Category).OrderBy(c => c.Name).ToListAsync());
+        }
+
+        Lines.Clear();
+        foreach (var r in reviewVm.Lines)
+        {
+            var line = new InvoiceLineVm
+            {
+                CatalogItemId = r.MatchedCatalogItemId,
+                ItemName = r.ItemName,
+                CategoryId = r.CategoryId,
+                Quantity = r.Quantity,
+                UnitCostPrice = r.UnitCostPrice,
+                PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : r.PricingMode,
+                UnitsPerPack = Math.Max(1, r.UnitsPerPack),
+                UnitSellPrice = r.UnitSellPrice,
+                TotalsChanged = RecalculateInvoiceSummary
+            };
+            line.RecalculateFromUnitInputs();
+            Lines.Add(line);
+        }
+
+        RecalculateInvoiceSummary();
+
+        if (reviewVm.PendingJobId.HasValue)
+            await _scanQueue.MarkJobCompletedAsync(reviewVm.PendingJobId.Value);
+        if (reviewVm.MobileInboxItemId.HasValue)
+            await MarkMobileInboxProcessedAsync(reviewVm.MobileInboxItemId.Value);
+        else
+            await LoadHistoryAsync();
+
+        StatusMessage = $"تم اعتماد مراجعة {Lines.Count} صنفاً وترحيلها لنموذج الفاتورة! راجع الإجماليات ثم اضغط «حفظ الفاتورة» (Ctrl+S).";
     }
 
     public async Task<(bool Ok, bool MissingKey, string Message)> ScanInvoiceFromImageAsync(string sourceFilePath)

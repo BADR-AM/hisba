@@ -209,20 +209,75 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- RightPanel (60%): Multi-Line & Bar Chart -->
-                <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}" Height="405">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="حركة الإيراد اليومي المسحوب مقابل التربيح والأرباح"
-                                   FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
-                        <controls:AnimatedRevenueChart Grid.Row="1"
-                                                       Points="{Binding ChartPoints}"
-                                                       HasData="{Binding HasChartData}" />
-                    </Grid>
-                </Border>
+                <!-- RightPanel (60%): Executive Alerts Panel + Multi-Line & Bar Chart -->
+                <StackPanel Grid.Column="0">
+                    <!-- لوحة التنبيهات التنفيذية القابلة للطي (#7) — تختفي تلقائياً عند الانتظام -->
+                    <Border Style="{StaticResource ModernCardStyle}"
+                            Padding="12"
+                            Margin="0,0,0,12"
+                            BorderBrush="{StaticResource AccentAmberBrush}"
+                            BorderThickness="1.2"
+                            Visibility="{Binding HasActiveAlerts, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="AlertUrgent24" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,8,0" />
+                                    <TextBlock Text="تنبيهات التشغيل والمتابعة الفورية" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    <Border Background="#30F59E0B" CornerRadius="10" Padding="8,2" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding ActiveAlertsCount, StringFormat='{}{0} تنبيه'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <ui:Button Grid.Column="1"
+                                           Appearance="Secondary"
+                                           Padding="10,3"
+                                           FontSize="11.5"
+                                           Content="طي / عرض"
+                                           Command="{Binding ToggleAlertsPanelCommand}" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding ActiveAlerts}"
+                                          Visibility="{Binding IsAlertsExpanded, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <ui:InfoBar Title="{Binding Title}"
+                                                    Message="{Binding Description}"
+                                                    Severity="{Binding UiSeverity}"
+                                                    IsOpen="True"
+                                                    IsClosable="False"
+                                                    Margin="0,4,0,0">
+                                            <ui:Button Content="{Binding ActionLabel}"
+                                                       Appearance="Primary"
+                                                       Padding="12,4"
+                                                       FontSize="12"
+                                                       Margin="0,6,0,0"
+                                                       Command="{Binding DataContext.NavigateFromAlertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </ui:InfoBar>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Animated Revenue Chart -->
+                    <Border Style="{StaticResource ModernCardStyle}" Height="405">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="حركة الإيراد اليومي المسحوب مقابل التربيح والأرباح"
+                                       FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                            <controls:AnimatedRevenueChart Grid.Row="1"
+                                                           Points="{Binding ChartPoints}"
+                                                           HasData="{Binding HasChartData}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
 
                 <!-- LeftPanel (40%): ActivityTable + MobileSyncBox -->
                 <Grid Grid.Column="2" Height="405">

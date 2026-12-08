@@ -19,6 +19,7 @@ public class ScannedInvoiceLine
     // Matched against local catalog
     public int? MatchedCatalogItemId { get; set; }
     public CatalogItem? MatchedCatalogItem { get; set; }
+    public MatchConfidence Confidence { get; set; } = MatchConfidence.Unmatched;
 }
 
 public class ScannedInvoiceResult
@@ -90,12 +91,23 @@ public class GeminiInvoiceScannerService
         IReadOnlyList<CatalogItem> catalogItems,
         string model = "gemini-2.5-flash")
     {
+        var textPayload = await ScanInvoiceToRawJsonAsync(imagePath, apiKey, catalogItems, model);
+        return ParseAndMatchResponse(textPayload, catalogItems);
+    }
+
+    public async Task<string> ScanInvoiceToRawJsonAsync(
+        string imagePath,
+        string apiKey,
+        IReadOnlyList<CatalogItem> catalogItems,
+        string model = "gemini-2.5-flash",
+        CancellationToken cancellationToken = default)
+    {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("لم يتم إعداد مفتاح Gemini API. أضفه من شاشة الإعدادات أولاً.");
         if (!File.Exists(imagePath))
             throw new FileNotFoundException("ملف صورة الفاتورة غير موجود.", imagePath);
 
-        var bytes = await File.ReadAllBytesAsync(imagePath);
+        var bytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
         var base64 = Convert.ToBase64String(bytes);
         var mime = GetMimeType(imagePath);
 
@@ -179,16 +191,16 @@ public class GeminiInvoiceScannerService
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
 
         using var content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
-        using var resp = await SharedHttpClient.PostAsync(url, content);
-        var rawJson = await resp.Content.ReadAsStringAsync();
+        using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
+        var rawJson = await resp.Content.ReadAsStringAsync(cancellationToken);
 
         if (!resp.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException($"تعذر تحليل الفاتورة عبر Gemini ({(int)resp.StatusCode}). تأكد من صلاحية المفتاح أو جرب مرة أخرى.");
+            int code = (int)resp.StatusCode;
+            throw new HttpRequestException($"تعذر تحليل الفاتورة عبر Gemini ({code}). تأكد من صلاحية المفتاح أو جرب مرة أخرى.", null, resp.StatusCode);
         }
 
-        var textPayload = ExtractCandidateText(rawJson);
-        return ParseAndMatchResponse(textPayload, catalogItems);
+        return ExtractCandidateText(rawJson);
     }
 
     public static string ExtractCandidateText(string geminiEnvelopeJson)
@@ -240,7 +252,7 @@ public class GeminiInvoiceScannerService
             var unitCost = l.UnitCostPrice > 0 ? l.UnitCostPrice : (qty > 0 ? Math.Round(l.TotalCost / qty, 2) : 0m);
             var totalCost = l.TotalCost > 0 ? l.TotalCost : Math.Round(qty * unitCost, 2);
 
-            var matched = FindBestCatalogMatch(l.ItemName, catalogItems);
+            var (matched, confidence) = FindBestCatalogMatchWithConfidence(l.ItemName, catalogItems);
             result.Lines.Add(new ScannedInvoiceLine
             {
                 ItemName = matched?.Name ?? l.ItemName.Trim(),
@@ -251,29 +263,36 @@ public class GeminiInvoiceScannerService
                 DetectedUnitsPerPack = Math.Max(1, l.DetectedUnitsPerPack > 0 ? l.DetectedUnitsPerPack : (matched?.UnitsPerPack ?? 1)),
                 IsLikelyConsumable = l.IsLikelyConsumable || (matched?.PricingMode == PricingMode.ConsumableZero && l.HandwrittenTotalSellValue is null or <= 0),
                 MatchedCatalogItemId = matched?.Id,
-                MatchedCatalogItem = matched
+                MatchedCatalogItem = matched,
+                Confidence = confidence
             });
         }
 
         return result;
     }
 
-    public static CatalogItem? FindBestCatalogMatch(string rawName, IReadOnlyList<CatalogItem> catalogItems)
+    public static CatalogItem? FindBestCatalogMatch(string rawName, IReadOnlyList<CatalogItem> catalogItems) =>
+        FindBestCatalogMatchWithConfidence(rawName, catalogItems).Item;
+
+    public static (CatalogItem? Item, MatchConfidence Confidence) FindBestCatalogMatchWithConfidence(
+        string rawName,
+        IReadOnlyList<CatalogItem> catalogItems)
     {
         if (string.IsNullOrWhiteSpace(rawName) || catalogItems.Count == 0)
-            return null;
+            return (null, MatchConfidence.Unmatched);
 
         var normInput = NormalizeArabic(rawName);
-        if (string.IsNullOrEmpty(normInput)) return null;
+        if (string.IsNullOrEmpty(normInput))
+            return (null, MatchConfidence.Unmatched);
 
         // 1. Exact normalized match
         foreach (var item in catalogItems)
         {
             if (NormalizeArabic(item.Name) == normInput)
-                return item;
+                return (item, MatchConfidence.High);
         }
 
-        // 2. Token overlap / substring score
+        // 2. Containment or token overlap score
         var inputTokens = normInput.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         CatalogItem? best = null;
         double bestScore = 0;
@@ -281,22 +300,30 @@ public class GeminiInvoiceScannerService
         foreach (var item in catalogItems)
         {
             var normItem = NormalizeArabic(item.Name);
-            if (normItem.Contains(normInput) || normInput.Contains(normItem))
-                return item;
+            if (string.IsNullOrEmpty(normItem)) continue;
+
+            if (normItem.Contains(normInput, StringComparison.Ordinal) || normInput.Contains(normItem, StringComparison.Ordinal))
+            {
+                double lenRatio = (double)Math.Min(normItem.Length, normInput.Length) / Math.Max(normItem.Length, normInput.Length);
+                return (item, lenRatio >= 0.7 ? MatchConfidence.High : MatchConfidence.Low);
+            }
 
             var itemTokens = normItem.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (itemTokens.Length == 0 || inputTokens.Length == 0) continue;
 
-            int overlap = inputTokens.Count(t => itemTokens.Any(it => it == t || (t.Length >= 3 && it.Contains(t))));
+            int overlap = inputTokens.Count(t => itemTokens.Any(it => it == t || (t.Length >= 3 && (it.Contains(t, StringComparison.Ordinal) || t.Contains(it, StringComparison.Ordinal)))));
             double score = (double)overlap / Math.Max(inputTokens.Length, itemTokens.Length);
-            if (score > bestScore && score >= 0.45)
+            if (score > bestScore && score >= 0.40)
             {
                 bestScore = score;
                 best = item;
             }
         }
 
-        return best;
+        if (best == null)
+            return (null, MatchConfidence.Unmatched);
+
+        return (best, bestScore >= 0.78 ? MatchConfidence.High : MatchConfidence.Low);
     }
 
     public static string NormalizeArabic(string text)

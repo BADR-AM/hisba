@@ -31,12 +31,32 @@ public static class BackupService
         return dir;
     }
 
+    public static string GetScanQueueDirectory()
+    {
+        var dir = Path.Combine(GetDefaultDataDirectory(), "ScanQueue");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     public static string SaveAttachmentCopy(string sourceFilePath)
     {
         var ext = Path.GetExtension(sourceFilePath);
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
         var fileName = $"inv_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
         var destPath = Path.Combine(GetAttachmentsDirectory(), fileName);
-        File.Copy(sourceFilePath, destPath, overwrite: true);
+        if (!string.Equals(Path.GetFullPath(sourceFilePath), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
+            File.Copy(sourceFilePath, destPath, overwrite: true);
+        return destPath;
+    }
+
+    public static string SaveScanQueueCopy(string sourceFilePath)
+    {
+        var ext = Path.GetExtension(sourceFilePath);
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+        var fileName = $"scan_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+        var destPath = Path.Combine(GetScanQueueDirectory(), fileName);
+        if (!string.Equals(Path.GetFullPath(sourceFilePath), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
+            File.Copy(sourceFilePath, destPath, overwrite: true);
         return destPath;
     }
 

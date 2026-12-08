@@ -7,6 +7,7 @@ using BuffetManager.App.Services;
 using BuffetManager.App.Views;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Services;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Wpf.Ui.Controls;
@@ -18,16 +19,30 @@ public partial class MainWindow : FluentWindow
     private readonly AppStateService _appState;
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly LocalSyncServerService _syncServer;
+    private readonly OfflineScanQueueService _scanQueue;
     private string _currentTag = "dashboard";
+
+    public ICommand ShortcutNewInvoiceCommand { get; }
+    public ICommand ShortcutSettlementCommand { get; }
+    public ICommand ShortcutSaveCommand { get; }
+    public ICommand ShortcutEscapeCommand { get; }
 
     public MainWindow(
         AppStateService appState,
         IDbContextFactory<BuffetDbContext> dbFactory,
-        LocalSyncServerService syncServer)
+        LocalSyncServerService syncServer,
+        OfflineScanQueueService scanQueue)
     {
         _appState = appState;
         _dbFactory = dbFactory;
         _syncServer = syncServer;
+        _scanQueue = scanQueue;
+
+        ShortcutNewInvoiceCommand = new RelayCommand(ExecuteF2Shortcut, CanExecuteWindowShortcut);
+        ShortcutSettlementCommand = new RelayCommand(ExecuteF3Shortcut, CanExecuteWindowShortcut);
+        ShortcutSaveCommand = new AsyncRelayCommand(ExecuteCtrlSShortcutAsync, CanExecuteWindowShortcut);
+        ShortcutEscapeCommand = new RelayCommand(ExecuteEscapeShortcut);
+
         InitializeComponent();
 
         _appState.StateChanged += UpdateSidebarInfo;
@@ -36,6 +51,13 @@ public partial class MainWindow : FluentWindow
         _syncServer.InboxItemReceived += _ => Dispatcher.Invoke(async () =>
         {
             UpdateFooterStatus();
+            _appState.NotifyDataActivity("mobile-inbox");
+            if (PageHost.Content is IAsyncLoadable loadable)
+                await loadable.LoadAsync();
+        });
+        _scanQueue.QueueChanged += () => Dispatcher.Invoke(async () =>
+        {
+            _appState.NotifyDataActivity("scan-queue");
             if (PageHost.Content is IAsyncLoadable loadable)
                 await loadable.LoadAsync();
         });
@@ -48,13 +70,48 @@ public partial class MainWindow : FluentWindow
         };
     }
 
+    private bool CanExecuteWindowShortcut()
+    {
+        if (_appState.IsModalDialogOpen) return false;
+        if (!IsActive) return false;
+        return !Application.Current.Windows.OfType<Window>().Any(w => w != this && w.IsVisible);
+    }
+
+    private void ExecuteF2Shortcut()
+    {
+        if (!CanExecuteWindowShortcut()) return;
+        _appState.RequestNavigate("invoices", "NewInvoice");
+    }
+
+    private void ExecuteF3Shortcut()
+    {
+        if (!CanExecuteWindowShortcut()) return;
+        _appState.RequestNavigate("settlement", "FocusInput");
+    }
+
+    private async Task ExecuteCtrlSShortcutAsync()
+    {
+        if (!CanExecuteWindowShortcut()) return;
+        if (PageHost.Content is IKeyboardShortcutHandler handler)
+            await handler.ExecuteSaveShortcutAsync();
+    }
+
+    private void ExecuteEscapeShortcut()
+    {
+        if (_appState.IsModalDialogOpen) return;
+        if (PageHost.Content is IKeyboardShortcutHandler handler)
+            handler.ExecuteCancelOrEscape();
+    }
+
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (!CanExecuteWindowShortcut()) return;
+
         switch (e.Key)
         {
             case Key.F1: NavigateToTag("dashboard"); e.Handled = true; break;
-            case Key.F2: NavigateToTag("invoices"); e.Handled = true; break;
-            case Key.F3: NavigateToTag("settlement"); e.Handled = true; break;
+            case Key.F2: ExecuteF2Shortcut(); e.Handled = true; break;
+            case Key.F3: ExecuteF3Shortcut(); e.Handled = true; break;
             case Key.F4: NavigateToTag("returns"); e.Handled = true; break;
             case Key.F5: NavigateToTag("catalog"); e.Handled = true; break;
             case Key.F6: NavigateToTag("reports"); e.Handled = true; break;
@@ -104,7 +161,15 @@ public partial class MainWindow : FluentWindow
 
     private void NavigateToTag(string tag)
     {
-        switch (tag)
+        var normalized = tag.Trim().ToLowerInvariant() switch
+        {
+            "daily" or "dailysettlement" => "settlement",
+            "returnsandpayments" => "returns",
+            "cyclesandsettings" => "settings",
+            _ => tag.Trim().ToLowerInvariant()
+        };
+
+        switch (normalized)
         {
             case "dashboard": NavDashboard.IsChecked = true; break;
             case "invoices": NavInvoices.IsChecked = true; break;
@@ -114,7 +179,7 @@ public partial class MainWindow : FluentWindow
             case "reports": NavReports.IsChecked = true; break;
             case "settings": NavSettings.IsChecked = true; break;
         }
-        _ = NavigateAsync(tag);
+        _ = NavigateAsync(normalized);
     }
 
     private async Task NavigateAsync(string tag)
@@ -138,6 +203,12 @@ public partial class MainWindow : FluentWindow
         if (view is IAsyncLoadable loadable)
         {
             await loadable.LoadAsync();
+        }
+
+        var navParam = _appState.ConsumeNavigationParameter();
+        if (view is IKeyboardShortcutHandler handler)
+        {
+            handler.FocusPrimaryInput(navParam);
         }
     }
 

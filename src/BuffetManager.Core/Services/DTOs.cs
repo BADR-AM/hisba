@@ -180,3 +180,13 @@ public class GameyaStatementReport
     public decimal ClosingDebt { get; set; }
     public List<GameyaStatementRow> Rows { get; set; } = new();
 }
+
+public class DashboardAlert
+{
+    public AlertSeverity Severity { get; set; } = AlertSeverity.Info;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string ActionLabel { get; set; } = string.Empty;
+    public string TargetViewKey { get; set; } = string.Empty;
+    public string? NavigationParameter { get; set; }
+}

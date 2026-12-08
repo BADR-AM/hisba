@@ -132,6 +132,28 @@
                             </StackPanel>
                         </Grid>
 
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="تنبيه الهالك (%)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                <ui:TextBox Text="{Binding WasteAlertThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="سقف دين الجمعية (ج.م)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                <ui:TextBox Text="{Binding GameyaDebtAlertLimit, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="حفظ صور الـ AI (يوم)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                <ui:TextBox Text="{Binding CompletedScanImageRetentionDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                            </StackPanel>
+                        </Grid>
+
                         <StackPanel Orientation="Horizontal">
                             <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,0" Command="{Binding SaveSettingsCommand}" />
                             <ui:Button Content="نسخ احتياطي الآن" Appearance="Success" Height="38" Margin="0,0,8,0" Command="{Binding CreateBackupNowCommand}" />

@@ -371,6 +371,16 @@ public class AppSettings
 
     [MaxLength(100)]
     public string GeminiModel { get; set; } = "gemini-2.5-flash";
+
+    public bool IsOnboardingCompleted { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal WasteAlertThresholdPercent { get; set; } = 5m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal GameyaDebtAlertLimit { get; set; } = 100_000m;
+
+    public int CompletedScanImageRetentionDays { get; set; } = 30;
 }
 
 public class MobileInboxItem
@@ -390,4 +400,32 @@ public class MobileInboxItem
     public string? ImagePath { get; set; }
 
     public bool IsProcessed { get; set; }
+}
+
+public class PendingScanJob
+{
+    public int Id { get; set; }
+
+    [Required, MaxLength(500)]
+    public string ImageFilePath { get; set; } = string.Empty;
+
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public PendingScanStatus Status { get; set; } = PendingScanStatus.Queued;
+
+    public string? RawJsonResult { get; set; }
+
+    [MaxLength(1000)]
+    public string? ErrorMessage { get; set; }
+
+    public int RetryCount { get; set; }
+
+    public InvoiceSourceType SourceTypeHint { get; set; } = InvoiceSourceType.Gameya;
+
+    [MaxLength(500)]
+    public string? Notes { get; set; }
+
+    public int? MobileInboxItemId { get; set; }
+
+    public DateTime? CompletedAtUtc { get; set; }
 }

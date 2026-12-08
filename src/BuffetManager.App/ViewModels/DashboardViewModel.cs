@@ -7,10 +7,26 @@ using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.EntityFrameworkCore;
 using QRCoder;
+using Wpf.Ui.Controls;
 
 namespace BuffetManager.App.ViewModels;
+
+public class DashboardAlertItem
+{
+    public DashboardAlert Alert { get; init; } = new();
+    public string Title => Alert.Title;
+    public string Description => Alert.Description;
+    public string ActionLabel => Alert.ActionLabel;
+    public InfoBarSeverity UiSeverity => Alert.Severity switch
+    {
+        AlertSeverity.Critical => InfoBarSeverity.Error,
+        AlertSeverity.Warning => InfoBarSeverity.Warning,
+        _ => InfoBarSeverity.Informational
+    };
+}
 
 public partial class RecentActivityItem : ObservableObject
 {
@@ -50,6 +66,7 @@ public partial class DashboardViewModel : ObservableObject
         _syncServer = syncServer;
 
         _syncServer.StatusChanged += UpdateSyncUi;
+        WeakReferenceMessenger.Default.Register<BuffetStateChangedMessage>(this, (_, _) => _ = RefreshAlertsOnlyAsync());
     }
 
     [ObservableProperty] private CycleDashboardSummary _summary = new();
@@ -57,6 +74,13 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private bool _hasChartData;
     [ObservableProperty] private ObservableCollection<RecentActivityItem> _recentActivities = new();
     [ObservableProperty] private bool _isBusy;
+
+    // Executive Alerts (#7)
+    [ObservableProperty] private ObservableCollection<DashboardAlertItem> _activeAlerts = new();
+    [ObservableProperty] private bool _hasActiveAlerts;
+    [ObservableProperty] private int _activeAlertsCount;
+    [ObservableProperty] private bool _isAlertsExpanded = true;
+    [ObservableProperty] private bool _isAlertsLoading;
 
     // Mobile Sync & Embedded Server
     [ObservableProperty] private string _serverBadgeText = "الخادم المحلي: غير نشط";
@@ -129,7 +153,11 @@ public partial class DashboardViewModel : ObservableObject
             var acct = new AccountingService(db);
             var cycle = await acct.GetOrCreateActiveCycleAsync();
 
-            Summary = await acct.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
+            var summaryTask = acct.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
+            var alertsTask = LoadAlertsParallelAsync(cycle.Id);
+            await Task.WhenAll(summaryTask, alertsTask);
+
+            Summary = summaryTask.Result;
             PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
             HasPendingMobileInbox = PendingMobileInboxCount > 0;
 
@@ -218,6 +246,56 @@ public partial class DashboardViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    private async Task LoadAlertsParallelAsync(int cycleId)
+    {
+        IsAlertsLoading = true;
+        try
+        {
+            await using var alertDb = await _dbFactory.CreateDbContextAsync();
+            var alertAcct = new AccountingService(alertDb);
+            var rawAlerts = await alertAcct.GetActiveAlertsAsync(cycleId);
+            var mapped = rawAlerts.Select(a => new DashboardAlertItem { Alert = a }).ToList();
+
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                ActiveAlerts = new ObservableCollection<DashboardAlertItem>(mapped);
+                ActiveAlertsCount = mapped.Count;
+                HasActiveAlerts = mapped.Count > 0;
+            });
+        }
+        finally
+        {
+            IsAlertsLoading = false;
+        }
+    }
+
+    private async Task RefreshAlertsOnlyAsync()
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
+            await LoadAlertsParallelAsync(cycle.Id);
+            PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
+            HasPendingMobileInbox = PendingMobileInboxCount > 0;
+        }
+        catch
+        {
+            // Keep dashboard smooth on background updates
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAlertsPanel() => IsAlertsExpanded = !IsAlertsExpanded;
+
+    [RelayCommand]
+    private void NavigateFromAlert(DashboardAlertItem? item)
+    {
+        if (item == null) return;
+        _appState.RequestNavigate(item.Alert.TargetViewKey, item.Alert.NavigationParameter);
     }
 
     [RelayCommand]

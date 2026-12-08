@@ -3,10 +3,13 @@ using System.Windows.Media;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Wpf.Ui.Appearance;
 
 namespace BuffetManager.App.Services;
+
+public sealed record BuffetStateChangedMessage(string Reason = "refresh");
 
 public class AppStateService
 {
@@ -17,7 +20,7 @@ public class AppStateService
         _dbFactory = dbFactory;
     }
 
-    public const string AppVersion = "v1.4.0";
+    public const string AppVersion = "v1.5.0";
     public int ActiveCycleId { get; private set; }
     public string ActiveCycleName { get; private set; } = string.Empty;
     public string BuffetTitle { get; private set; } = "حِسبة — بوفيه مركز تدريب المجندين";
@@ -27,6 +30,9 @@ public class AppStateService
 
     public event Action? StateChanged;
     public event Action<string>? NavigateRequested;
+
+    public string? PendingNavigationParameter { get; private set; }
+    public bool IsModalDialogOpen { get; set; }
 
     public async Task RefreshStateAsync()
     {
@@ -43,11 +49,25 @@ public class AppStateService
         LiveGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
 
         StateChanged?.Invoke();
+        WeakReferenceMessenger.Default.Send(new BuffetStateChangedMessage("state"));
     }
 
-    public void RequestNavigate(string pageTag)
+    public void RequestNavigate(string pageTag, string? navigationParameter = null)
     {
+        PendingNavigationParameter = navigationParameter;
         NavigateRequested?.Invoke(pageTag);
+    }
+
+    public string? ConsumeNavigationParameter()
+    {
+        var p = PendingNavigationParameter;
+        PendingNavigationParameter = null;
+        return p;
+    }
+
+    public void NotifyDataActivity(string reason = "activity")
+    {
+        WeakReferenceMessenger.Default.Send(new BuffetStateChangedMessage(reason));
     }
 
     public async Task ToggleThemeAsync()

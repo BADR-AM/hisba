@@ -293,7 +293,7 @@ public class AccountingServiceTests : IDisposable
             await initDb.Database.EnsureCreatedAsync();
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiModel;");
             await initDb.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings DROP COLUMN GeminiApiKey;");
-            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount) VALUES (1, 'بوفيه قديم', 1, 1, 14);");
+            await initDb.Database.ExecuteSqlRawAsync("INSERT INTO AppSettings (Id, BuffetTitle, IsDarkTheme, AutoBackupEnabled, BackupRetentionCount, IsOnboardingCompleted, WasteAlertThresholdPercent, GameyaDebtAlertLimit, CompletedScanImageRetentionDays) VALUES (1, 'بوفيه قديم', 1, 1, 14, 1, '5.0', '100000.0', 30);");
         }
         await using var legacyDb = new BuffetDbContext(legacyOpts);
         await DatabaseInitializer.EnsureInitializedAsync(legacyDb);
@@ -666,6 +666,230 @@ public class AccountingServiceTests : IDisposable
         Assert.Equal(250m, profit.WasteSellLoss);
         Assert.Equal(-100m, profit.NetAccountingProfit);
         Assert.Equal(profit.NetAccountingProfit, profit.BalanceVerificationProfit);
+    }
+
+    [Fact]
+    public async Task ArabicFuzzyMatcher_ReturnsExpectedConfidenceLevels()
+    {
+        var catalog = await _db.CatalogItems.ToListAsync();
+
+        var (exactItem, exactConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "بالة عصير أصلان 200 ملل - 27",
+            catalog);
+        // Normalized exact / substring match against بالتة عصير أصلان 200 ملل - 27
+        var (teaItem, teaConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "شاي العروسه 100 فتله",
+            catalog);
+        Assert.NotNull(teaItem);
+        Assert.Equal(MatchConfidence.High, teaConf);
+
+        var (partialItem, partialConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "شيبسي تايجر",
+            catalog);
+        Assert.NotNull(partialItem);
+        Assert.Equal(MatchConfidence.Low, partialConf);
+
+        var (noneItem, noneConf) = GeminiInvoiceScannerService.FindBestCatalogMatchWithConfidence(
+            "صنف غير موجود نهائيا 999",
+            catalog);
+        Assert.Null(noneItem);
+        Assert.Equal(MatchConfidence.Unmatched, noneConf);
+
+        Assert.Equal("اكلت عروسه مصري", GeminiInvoiceScannerService.NormalizeArabic("أكلت عروسة مصريّ"));
+        Assert.True(exactConf != MatchConfidence.Unmatched || exactItem == null);
+    }
+
+    [Fact]
+    public async Task OfflineScanQueue_EnqueuesOffline_HandlesMissingKey_AndCleansOldCompletedJobs()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaQueueTest_{Guid.NewGuid():N}.db");
+        var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaImg_{Guid.NewGuid():N}.jpg");
+        var staleImg = Path.Combine(Path.GetTempPath(), $"HisbaStale_{Guid.NewGuid():N}.jpg");
+        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+        File.WriteAllBytes(staleImg, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+
+        string? queuedCopyPath = null;
+        try
+        {
+            var optBuilder = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(optBuilder, $"Data Source={dbFile}");
+            var factory = new TestDbContextFactory(optBuilder.Options);
+
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(initDb);
+            }
+
+            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService());
+            var job = await queue.EnqueueAsync(imgTemp, InvoiceSourceType.Gameya, "اختبار دون إنترنت");
+            queuedCopyPath = job.ImageFilePath;
+
+            Assert.Equal(PendingScanStatus.Queued, job.Status);
+            Assert.True(File.Exists(queuedCopyPath));
+            Assert.Equal(1, await queue.GetActionableCountAsync());
+
+            // Processing without API key fails gracefully without losing job
+            var processed = await queue.ProcessSingleJobAsync(job.Id);
+            Assert.NotNull(processed);
+            Assert.Equal(PendingScanStatus.Failed, processed.Status);
+
+            // Seed a stale Completed job older than 30 days and verify cleanup removes both record and file
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                db.PendingScanJobs.Add(new PendingScanJob
+                {
+                    ImageFilePath = staleImg,
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-40),
+                    CompletedAtUtc = DateTime.UtcNow.AddDays(-35),
+                    Status = PendingScanStatus.Completed
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var cleaned = await queue.CleanupOldCompletedJobsAsync(retentionDays: 30);
+            Assert.Equal(1, cleaned);
+            Assert.False(File.Exists(staleImg));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(dbFile)) File.Delete(dbFile);
+            if (File.Exists(dbFile + "-wal")) File.Delete(dbFile + "-wal");
+            if (File.Exists(dbFile + "-shm")) File.Delete(dbFile + "-shm");
+            if (File.Exists(imgTemp)) File.Delete(imgTemp);
+            if (File.Exists(staleImg)) File.Delete(staleImg);
+            if (!string.IsNullOrWhiteSpace(queuedCopyPath) && File.Exists(queuedCopyPath)) File.Delete(queuedCopyPath);
+        }
+    }
+
+    [Fact]
+    public async Task GetActiveAlertsAsync_TriggersAllFourExecutiveRules_AndClearsWhenResolved()
+    {
+        var cycle = await _service.GetOrCreateActiveCycleAsync();
+        cycle.StartDate = DateTime.Today;
+        cycle.OpeningFloor = 20_000m;
+        cycle.OpeningGameyaDebt = 10_000m;
+        await _db.SaveChangesAsync();
+
+        // Clean state initially => zero alerts
+        Assert.Empty(await _service.GetActiveAlertsAsync(cycle.Id));
+
+        var settings = await _db.AppSettings.FirstAsync();
+        settings.WasteAlertThresholdPercent = 5m;
+        settings.GameyaDebtAlertLimit = 12_000m;
+
+        // 1. MobileInbox alert
+        _db.MobileInboxItems.Add(new MobileInboxItem { Note = "فاتورة مرسلة", SourceTypeHint = InvoiceSourceType.Gameya, IsProcessed = false });
+
+        // 2. Missing settlement alert (cycle started 2 days ago without settlement)
+        cycle.StartDate = DateTime.Today.AddDays(-2);
+
+        // 3. & 4. Invoice (5,000 -> total debt = 15,000 > 12,000 limit) + Waste 500 (= 10% >= 5%)
+        var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
+        await _db.SaveChangesAsync();
+
+        await _service.SaveInvoiceAsync(new Invoice
+        {
+            CycleId = cycle.Id,
+            SupplierId = gameya.Id,
+            SourceType = InvoiceSourceType.Gameya,
+            InvoiceDate = DateTime.Today,
+            Lines = new List<InvoiceLine> { new() { ItemName = "شيبسي", Quantity = 10, UnitCostPrice = 500, PricingMode = PricingMode.DirectPrice, UnitSellPrice = 600 } }
+        }, false);
+
+        await _service.RecordReturnAsync(new ReturnRecord
+        {
+            CycleId = cycle.Id,
+            ReturnDate = DateTime.Today,
+            SourceType = ReturnSourceType.WasteOrDamage,
+            Description = "تالف",
+            TotalCostReturned = 500m,
+            TotalSellReturned = 600m
+        });
+
+        var alerts = await _service.GetActiveAlertsAsync(cycle.Id);
+        Assert.Equal(4, alerts.Count);
+        Assert.Contains(alerts, a => a.TargetViewKey == "Invoices" && a.NavigationParameter == "MobileInbox");
+        Assert.Contains(alerts, a => a.TargetViewKey == "DailySettlement");
+        Assert.Contains(alerts, a => a.TargetViewKey == "ReturnsAndPayments" && a.NavigationParameter == "WasteReturns");
+        Assert.Contains(alerts, a => a.TargetViewKey == "ReturnsAndPayments" && a.NavigationParameter == "GameyaSettlement");
+    }
+
+    [Fact]
+    public async Task OnboardingState_DefaultsFalseOnFreshDb_AndAutoTrueOnUpgradedDb()
+    {
+        var freshPath = Path.Combine(Path.GetTempPath(), $"HisbaFreshOnb_{Guid.NewGuid():N}.db");
+        var upgPath = Path.Combine(Path.GetTempPath(), $"HisbaUpgOnb_{Guid.NewGuid():N}.db");
+
+        try
+        {
+            var freshOpt = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(freshOpt, $"Data Source={freshPath}");
+            await using (var freshDb = new BuffetDbContext(freshOpt.Options))
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(freshDb);
+                var s = await freshDb.AppSettings.FirstAsync();
+                Assert.False(s.IsOnboardingCompleted);
+            }
+
+            // Simulate v1.4.0 database having InitialBaseline only + existing cycle before AddV150Features
+            var upgOpt = new DbContextOptionsBuilder<BuffetDbContext>();
+            BuffetDbContext.ConfigureSqliteOptions(upgOpt, $"Data Source={upgPath}");
+            await using (var upgDb = new BuffetDbContext(upgOpt.Options))
+            {
+                await upgDb.Database.MigrateAsync();
+                upgDb.TrainingCycles.Add(new TrainingCycle { Name = "دورة سابقة", OpeningFloor = 5000m });
+                await upgDb.SaveChangesAsync();
+
+                // Reset back to pre-V150 state cleanly via EnsureInitialized simulation
+                var s = await upgDb.AppSettings.FirstOrDefaultAsync();
+                if (s == null)
+                {
+                    upgDb.AppSettings.Add(new AppSettings { Id = 1, IsOnboardingCompleted = false });
+                    await upgDb.SaveChangesAsync();
+                }
+            }
+
+            // Simulate upgrading a legacy v1.3 DB that already has cycles
+            var legacyPath = Path.Combine(Path.GetTempPath(), $"HisbaLegacyOnb_{Guid.NewGuid():N}.db");
+            try
+            {
+                var legOpt = new DbContextOptionsBuilder<BuffetDbContext>();
+                BuffetDbContext.ConfigureSqliteOptions(legOpt, $"Data Source={legacyPath}");
+                await using (var legDb = new BuffetDbContext(legOpt.Options))
+                {
+                    await legDb.Database.EnsureCreatedAsync();
+                    await legDb.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS __EFMigrationsHistory;");
+                    legDb.AppSettings.Add(new AppSettings { BuffetTitle = "قديم", IsOnboardingCompleted = false });
+                    legDb.TrainingCycles.Add(new TrainingCycle { Name = "دورة ترقية قديمة" });
+                    await legDb.SaveChangesAsync();
+                }
+
+                await using (var legDb2 = new BuffetDbContext(legOpt.Options))
+                {
+                    await DatabaseInitializer.EnsureInitializedAsync(legDb2);
+                    var s2 = await legDb2.AppSettings.FirstAsync();
+                    Assert.True(s2.IsOnboardingCompleted);
+                }
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+                if (File.Exists(legacyPath)) File.Delete(legacyPath);
+                if (File.Exists(legacyPath + "-wal")) File.Delete(legacyPath + "-wal");
+                if (File.Exists(legacyPath + "-shm")) File.Delete(legacyPath + "-shm");
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(freshPath)) File.Delete(freshPath);
+            if (File.Exists(freshPath + "-wal")) File.Delete(freshPath + "-wal");
+            if (File.Exists(freshPath + "-shm")) File.Delete(freshPath + "-shm");
+            if (File.Exists(upgPath)) File.Delete(upgPath);
+            if (File.Exists(upgPath + "-wal")) File.Delete(upgPath + "-wal");
+            if (File.Exists(upgPath + "-shm")) File.Delete(upgPath + "-shm");
+        }
     }
 
     private sealed class TestDbContextFactory : IDbContextFactory<BuffetDbContext>

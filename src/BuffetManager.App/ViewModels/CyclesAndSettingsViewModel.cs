@@ -49,6 +49,9 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     [ObservableProperty] private string _secondaryBackupFolderPath = string.Empty;
     [ObservableProperty] private int _backupRetentionCount = 14;
     [ObservableProperty] private string _lastBackupText = "لم يتم النسخ الاحتياطي بعد";
+    [ObservableProperty] private decimal _wasteAlertThresholdPercent = 5m;
+    [ObservableProperty] private decimal _gameyaDebtAlertLimit = 100_000m;
+    [ObservableProperty] private int _completedScanImageRetentionDays = 30;
 
     // Local Sync Server Token
     [ObservableProperty] private string _sessionTokenDisplay = string.Empty;
@@ -108,6 +111,9 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             LastBackupText = settings.LastBackupAt.HasValue
                 ? settings.LastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
                 : "لم يتم بعد";
+            WasteAlertThresholdPercent = settings.WasteAlertThresholdPercent > 0 ? settings.WasteAlertThresholdPercent : 5m;
+            GameyaDebtAlertLimit = settings.GameyaDebtAlertLimit >= 0 ? settings.GameyaDebtAlertLimit : 100_000m;
+            CompletedScanImageRetentionDays = Math.Clamp(settings.CompletedScanImageRetentionDays, 1, 365);
             GeminiApiKey = SecretProtectionService.Unprotect(settings.GeminiApiKey) ?? string.Empty;
             GeminiModel = string.IsNullOrWhiteSpace(settings.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
         }
@@ -188,6 +194,9 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             ? null
             : SecondaryBackupFolderPath.Trim();
         settings.BackupRetentionCount = Math.Clamp(BackupRetentionCount, 3, 90);
+        settings.WasteAlertThresholdPercent = Math.Clamp(WasteAlertThresholdPercent, 0.5m, 100m);
+        settings.GameyaDebtAlertLimit = Math.Max(0m, GameyaDebtAlertLimit);
+        settings.CompletedScanImageRetentionDays = Math.Clamp(CompletedScanImageRetentionDays, 1, 365);
         settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
             ? null
             : SecretProtectionService.Protect(GeminiApiKey.Trim());

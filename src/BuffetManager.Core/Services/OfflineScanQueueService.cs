@@ -1,0 +1,303 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace BuffetManager.Core.Services;
+
+/// <summary>
+/// طابور العمل دون إنترنت لماسح الفواتير (Gemini AI) مع حفظ محلي فوري وإعادة محاولة تلقائية كل 60 ثانية
+/// </summary>
+public sealed class OfflineScanQueueService : IDisposable
+{
+    private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly GeminiInvoiceScannerService _scanner;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private CancellationTokenSource? _workerCts;
+
+    public OfflineScanQueueService(
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        GeminiInvoiceScannerService scanner)
+    {
+        _dbFactory = dbFactory;
+        _scanner = scanner;
+    }
+
+    public event Action? QueueChanged;
+
+    public void StartBackgroundWorker()
+    {
+        if (_workerCts != null) return;
+        _workerCts = new CancellationTokenSource();
+        _ = Task.Run(() => WorkerLoopAsync(_workerCts.Token));
+    }
+
+    public void Stop()
+    {
+        try { _workerCts?.Cancel(); } catch { }
+        _workerCts = null;
+    }
+
+    private async Task WorkerLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (NetworkInterface.GetIsNetworkAvailable())
+                {
+                    await ProcessPendingJobsAsync(ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // Keep periodic worker alive across transient failures
+            }
+
+            try
+            {
+                if (!await timer.WaitForNextTickAsync(ct)) break;
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    public async Task<PendingScanJob> EnqueueAsync(
+        string sourceImagePath,
+        InvoiceSourceType sourceTypeHint = InvoiceSourceType.Gameya,
+        string? notes = null,
+        int? mobileInboxItemId = null)
+    {
+        var localCopy = BackupService.SaveScanQueueCopy(sourceImagePath);
+        var job = new PendingScanJob
+        {
+            ImageFilePath = localCopy,
+            CreatedAtUtc = DateTime.UtcNow,
+            Status = PendingScanStatus.Queued,
+            SourceTypeHint = sourceTypeHint,
+            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            MobileInboxItemId = mobileInboxItemId
+        };
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        db.PendingScanJobs.Add(job);
+        await db.SaveChangesAsync();
+
+        QueueChanged?.Invoke();
+        return job;
+    }
+
+    public async Task<int> GetActionableCountAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        return await db.PendingScanJobs.CountAsync(j =>
+            j.Status == PendingScanStatus.Queued ||
+            j.Status == PendingScanStatus.Processing ||
+            j.Status == PendingScanStatus.Failed ||
+            j.Status == PendingScanStatus.NeedsReview);
+    }
+
+    public async Task<List<PendingScanJob>> GetAllJobsAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        return await db.PendingScanJobs
+            .OrderByDescending(j => j.Id)
+            .Take(100)
+            .ToListAsync();
+    }
+
+    public async Task<PendingScanJob?> ProcessSingleJobAsync(int jobId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return await ProcessJobCoreAsync(jobId, ct);
+        }
+        finally
+        {
+            _gate.Release();
+            QueueChanged?.Invoke();
+        }
+    }
+
+    public async Task<int> ProcessPendingJobsAsync(CancellationToken ct = default)
+    {
+        if (!await _gate.WaitAsync(0, ct))
+            return 0;
+
+        int processedCount = 0;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+            var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+            if (string.IsNullOrWhiteSpace(apiKey))
+                return 0;
+
+            var candidateIds = await db.PendingScanJobs
+                .Where(j => (j.Status == PendingScanStatus.Queued || j.Status == PendingScanStatus.Failed) && j.RetryCount < 15)
+                .OrderBy(j => j.Id)
+                .Select(j => j.Id)
+                .ToListAsync(ct);
+
+            foreach (var jobId in candidateIds)
+            {
+                if (ct.IsCancellationRequested) break;
+                var updated = await ProcessJobCoreAsync(jobId, ct);
+                if (updated?.Status == PendingScanStatus.NeedsReview)
+                    processedCount++;
+            }
+
+            await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
+        }
+        finally
+        {
+            _gate.Release();
+            if (processedCount > 0)
+                QueueChanged?.Invoke();
+        }
+
+        return processedCount;
+    }
+
+    private async Task<PendingScanJob?> ProcessJobCoreAsync(int jobId, CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var job = await db.PendingScanJobs.FindAsync(new object[] { jobId }, ct);
+        if (job == null) return null;
+
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+        var model = string.IsNullOrWhiteSpace(settings?.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            job.Status = PendingScanStatus.Failed;
+            job.ErrorMessage = "مفتاح Gemini API غير مضبوط في الإعدادات.";
+            await db.SaveChangesAsync(ct);
+            return job;
+        }
+
+        if (!File.Exists(job.ImageFilePath))
+        {
+            job.Status = PendingScanStatus.Failed;
+            job.ErrorMessage = "ملف الصورة غير موجود على القرص.";
+            await db.SaveChangesAsync(ct);
+            return job;
+        }
+
+        job.Status = PendingScanStatus.Processing;
+        job.ErrorMessage = null;
+        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(ct);
+            var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, ct);
+            job.RawJsonResult = rawJson;
+            job.Status = PendingScanStatus.NeedsReview;
+            job.ErrorMessage = null;
+            await db.SaveChangesAsync(ct);
+            return job;
+        }
+        catch (Exception ex) when (IsTransientOrNetworkException(ex))
+        {
+            job.Status = PendingScanStatus.Failed;
+            job.RetryCount++;
+            job.ErrorMessage = $"بانتظار تحسن الاتصال بالإنترنت/الخدمة: {ex.Message}";
+            await db.SaveChangesAsync(ct);
+            return job;
+        }
+        catch (Exception ex)
+        {
+            job.Status = PendingScanStatus.Failed;
+            job.RetryCount++;
+            job.ErrorMessage = ex.Message;
+            await db.SaveChangesAsync(ct);
+            return job;
+        }
+    }
+
+    public async Task MarkJobCompletedAsync(int jobId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var job = await db.PendingScanJobs.FindAsync(jobId);
+        if (job == null) return;
+        job.Status = PendingScanStatus.Completed;
+        job.CompletedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        QueueChanged?.Invoke();
+    }
+
+    public async Task DeleteJobAsync(int jobId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var job = await db.PendingScanJobs.FindAsync(jobId);
+        if (job == null) return;
+        var path = job.ImageFilePath;
+        db.PendingScanJobs.Remove(job);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                File.Delete(path);
+        }
+        catch { }
+
+        QueueChanged?.Invoke();
+    }
+
+    public async Task<int> CleanupOldCompletedJobsAsync(int retentionDays = 30, CancellationToken ct = default)
+    {
+        if (retentionDays <= 0) return 0;
+
+        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var stale = await db.PendingScanJobs
+            .Where(j => j.Status == PendingScanStatus.Completed && (j.CompletedAtUtc ?? j.CreatedAtUtc) < cutoff)
+            .ToListAsync(ct);
+
+        if (stale.Count == 0) return 0;
+
+        foreach (var job in stale)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(job.ImageFilePath) && File.Exists(job.ImageFilePath))
+                    File.Delete(job.ImageFilePath);
+            }
+            catch { }
+        }
+
+        db.PendingScanJobs.RemoveRange(stale);
+        await db.SaveChangesAsync(ct);
+        return stale.Count;
+    }
+
+    private static bool IsTransientOrNetworkException(Exception ex)
+    {
+        if (ex is TaskCanceledException) return true;
+        if (ex is HttpRequestException httpEx)
+        {
+            return httpEx.StatusCode is null
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.InternalServerError
+                or HttpStatusCode.BadGateway
+                or HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.GatewayTimeout;
+        }
+        return false;
+    }
+
+    public void Dispose() => Stop();
+}

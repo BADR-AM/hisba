@@ -20,3 +20,26 @@ public enum ReturnSourceType
     External = 2,        // مرتجع لمورد خارجي: ينقص الأرضية بالمتربح ويُسترد كاش (أو يقلل المصروف)
     WasteOrDamage = 3    // تالف / هالك: ينقص الأرضية بالمتربح كخسارة
 }
+
+public enum PendingScanStatus
+{
+    Queued = 1,
+    Processing = 2,
+    NeedsReview = 3,
+    Completed = 4,
+    Failed = 5
+}
+
+public enum MatchConfidence
+{
+    High = 1,
+    Low = 2,
+    Unmatched = 3
+}
+
+public enum AlertSeverity
+{
+    Info = 1,
+    Warning = 2,
+    Critical = 3
+}

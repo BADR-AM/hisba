@@ -39,7 +39,10 @@ public partial class App : Application
 
         services.AddSingleton<AppStateService>();
         services.AddSingleton<GeminiInvoiceScannerService>();
+        services.AddSingleton<OfflineScanQueueService>();
         services.AddSingleton<LocalSyncServerService>();
+        services.AddTransient<OnboardingViewModel>();
+        services.AddTransient<OnboardingWindow>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<InvoicesViewModel>();
         services.AddTransient<DailySettlementViewModel>();
@@ -72,12 +75,38 @@ public partial class App : Application
 
         if (unlocked == true)
         {
+            bool startSyncServer = true;
+            bool onboardingPending = false;
+            await using (var checkDb = await dbFactory.CreateDbContextAsync())
+            {
+                var settings = await checkDb.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+                onboardingPending = settings is { IsOnboardingCompleted: false };
+            }
+
+            if (onboardingPending)
+            {
+                var wizard = Services.GetRequiredService<OnboardingWindow>();
+                bool? wizardResult = wizard.ShowDialog();
+                if (wizardResult != true)
+                {
+                    Shutdown();
+                    return;
+                }
+                startSyncServer = wizard.ShouldStartLocalSyncServer;
+            }
+
             var appState = Services.GetRequiredService<AppStateService>();
             await appState.RefreshStateAsync();
 
             var syncServer = Services.GetRequiredService<LocalSyncServerService>();
-            syncServer.Start(8080);
-            appState.StateChanged += () => _ = syncServer.BroadcastStateAsync();
+            if (startSyncServer)
+            {
+                syncServer.Start(8080);
+                appState.StateChanged += () => _ = syncServer.BroadcastStateAsync();
+            }
+
+            var scanQueue = Services.GetRequiredService<OfflineScanQueueService>();
+            scanQueue.StartBackgroundWorker();
 
             var mainWindow = Services.GetRequiredService<MainWindow>();
             MainWindow = mainWindow;
@@ -94,6 +123,7 @@ public partial class App : Application
     {
         try
         {
+            Services?.GetService<OfflineScanQueueService>()?.Stop();
             Services?.GetService<LocalSyncServerService>()?.Stop();
             var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
             if (dbFactory != null)

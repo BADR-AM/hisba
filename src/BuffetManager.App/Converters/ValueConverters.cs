@@ -115,6 +115,11 @@ public class EnumToArabicConverter : IValueConverter
             ReturnSourceType.Gameya => "مرتجع للجمعية",
             ReturnSourceType.External => "مرتجع لمورد خارجي",
             ReturnSourceType.WasteOrDamage => "تالف / هالك",
+            PendingScanStatus.Queued => "في الانتظار",
+            PendingScanStatus.Processing => "جاري المعالجة",
+            PendingScanStatus.NeedsReview => "جاهز للمراجعة",
+            PendingScanStatus.Completed => "مكتمل",
+            PendingScanStatus.Failed => "بانتظار الإنترنت / إعادة",
             _ => value?.ToString() ?? string.Empty
         };
     }

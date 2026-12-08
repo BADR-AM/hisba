@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:helpers="clr-namespace:BuffetManager.App.Helpers"
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
@@ -28,15 +29,24 @@
                         <DatePicker SelectedDate="{Binding SelectedDate}" Height="38" FlowDirection="LeftToRight" Margin="0,0,0,14" />
 
                         <TextBlock Text="المبيعات المخصومة من الأرضية اليوم (ج.م)" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" />
-                        <ui:TextBox Text="{Binding FloorSalesDeducted, UpdateSourceTrigger=PropertyChanged}"
+                        <ui:TextBox x:Name="FloorSalesBox"
+                                    Text="{Binding FloorSalesDeducted, UpdateSourceTrigger=PropertyChanged}"
+                                    helpers:EnterKeyTraversalBehavior.IsEnabled="True"
+                                    helpers:EnterKeyTraversalBehavior.NextTarget="{Binding ElementName=SettlementNotesBox}"
                                     FlowDirection="LeftToRight" TextAlignment="Center"
                                     FontSize="20" FontWeight="Bold" Height="46" Margin="0,0,0,14" />
 
                         <TextBlock Text="ملاحظات التسوية" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: تسليم وردية المساء..." Height="38" Margin="0,0,0,16" />
+                        <ui:TextBox x:Name="SettlementNotesBox"
+                                    Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="مثلاً: تسليم وردية المساء..." Height="38" Margin="0,0,0,16"
+                                    KeyDown="SettlementNotesBox_KeyDown" />
 
                         <ui:Button Content="حفظ / تحديث تقفيل اليوم" Appearance="Success" Height="44" HorizontalAlignment="Stretch" FontSize="15" FontWeight="Bold"
                                    Click="SaveSettlementConfirm_Click" />
+
+                        <TextBlock Text="اختصارات: Enter للحقل التالي / اعتماد | Ctrl+S حفظ التسوية | Esc مسح"
+                                   FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,8,0,0" HorizontalAlignment="Center" />
 
                         <Border Background="#1E10B981" BorderBrush="{StaticResource AccentGreenBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,12,0,0"
                                 Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">

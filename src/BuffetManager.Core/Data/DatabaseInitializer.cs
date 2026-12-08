@@ -10,16 +10,26 @@ public static class DatabaseInitializer
 
     public static async Task EnsureInitializedAsync(BuffetDbContext db)
     {
-        await PrepareAndMigrateAsync(db);
+        bool isUpgradeWithExistingCycles = await PrepareAndMigrateAsync(db);
 
-        // Silent DPAPI migration for legacy plaintext Gemini API keys
+        // Silent DPAPI migration for legacy plaintext Gemini API keys & onboarding state for upgraded DBs
         var existingSettings = await db.AppSettings.FirstOrDefaultAsync();
-        if (existingSettings != null &&
-            !string.IsNullOrWhiteSpace(existingSettings.GeminiApiKey) &&
-            !SecretProtectionService.IsProtected(existingSettings.GeminiApiKey))
+        if (existingSettings != null)
         {
-            existingSettings.GeminiApiKey = SecretProtectionService.Protect(existingSettings.GeminiApiKey);
-            await db.SaveChangesAsync();
+            bool modified = false;
+            if (!string.IsNullOrWhiteSpace(existingSettings.GeminiApiKey) &&
+                !SecretProtectionService.IsProtected(existingSettings.GeminiApiKey))
+            {
+                existingSettings.GeminiApiKey = SecretProtectionService.Protect(existingSettings.GeminiApiKey);
+                modified = true;
+            }
+            if (!existingSettings.IsOnboardingCompleted && isUpgradeWithExistingCycles)
+            {
+                existingSettings.IsOnboardingCompleted = true;
+                modified = true;
+            }
+            if (modified)
+                await db.SaveChangesAsync();
         }
 
         if (!await db.AppSettings.AnyAsync())
@@ -30,7 +40,11 @@ public static class DatabaseInitializer
                 BuffetTitle = "حِسبة — بوفيه مركز تدريب المجندين",
                 IsDarkTheme = true,
                 AutoBackupEnabled = true,
-                BackupRetentionCount = 14
+                BackupRetentionCount = 14,
+                IsOnboardingCompleted = false,
+                WasteAlertThresholdPercent = 5m,
+                GameyaDebtAlertLimit = 100_000m,
+                CompletedScanImageRetentionDays = 30
             });
             await db.SaveChangesAsync();
         }
@@ -97,14 +111,27 @@ public static class DatabaseInitializer
         }
     }
 
-    private static async Task PrepareAndMigrateAsync(BuffetDbContext db)
+    private static async Task<bool> PrepareAndMigrateAsync(BuffetDbContext db)
     {
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open)
             await conn.OpenAsync();
 
         bool hasAppSettings = await TableExistsAsync(conn, "AppSettings");
+        bool hasCycles = await TableExistsAsync(conn, "TrainingCycles");
         bool hasMigrationsHistory = await TableExistsAsync(conn, "__EFMigrationsHistory");
+
+        bool hasCycleRows = false;
+        if (hasCycles)
+        {
+            await using var countCmd = conn.CreateCommand();
+            countCmd.CommandText = "SELECT COUNT(*) FROM TrainingCycles;";
+            hasCycleRows = Convert.ToInt32(await countCmd.ExecuteScalarAsync()) > 0;
+        }
+
+        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        bool isUpgradingPreV150 = hasAppSettings && hasCycleRows &&
+            (!hasMigrationsHistory || pending.Any(m => m.Contains("V150", StringComparison.OrdinalIgnoreCase)));
 
         // Create automatic pre-migration backup for existing file-backed databases
         var dataSource = conn.DataSource;
@@ -113,7 +140,7 @@ public static class DatabaseInitializer
                               File.Exists(dataSource) &&
                               new FileInfo(dataSource).Length > 0;
 
-        bool needsMigration = !hasMigrationsHistory || (await db.Database.GetPendingMigrationsAsync()).Any();
+        bool needsMigration = !hasMigrationsHistory || pending.Count > 0;
         if (isPhysicalFile && hasAppSettings && needsMigration)
         {
             try
@@ -126,10 +153,10 @@ public static class DatabaseInitializer
             }
         }
 
-        // Upgrade legacy v1.0 - v1.3.0 EnsureCreated databases seamlessly into EF Core Migrations
+        // Upgrade legacy v1.0 - v1.4.0 EnsureCreated databases seamlessly into EF Core Migrations
         if (hasAppSettings && !hasMigrationsHistory)
         {
-            await EnsureLegacyColumnsAsync(db, conn);
+            var hasV150Columns = await EnsureLegacyColumnsAsync(db, conn);
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
                     "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
@@ -138,10 +165,19 @@ public static class DatabaseInitializer
             """);
             await db.Database.ExecuteSqlRawAsync(
                 $"INSERT OR IGNORE INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{BaselineMigrationId}', '8.0.11');");
+            if (hasV150Columns)
+            {
+                foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
+                {
+                    await db.Database.ExecuteSqlAsync(
+                        $"INSERT OR IGNORE INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({migId}, '8.0.11');");
+                }
+            }
         }
 
         await db.Database.MigrateAsync();
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
+        return isUpgradingPreV150;
     }
 
     private static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)
@@ -152,7 +188,7 @@ public static class DatabaseInitializer
         return count > 0;
     }
 
-    private static async Task EnsureLegacyColumnsAsync(BuffetDbContext db, System.Data.Common.DbConnection conn)
+    private static async Task<bool> EnsureLegacyColumnsAsync(BuffetDbContext db, System.Data.Common.DbConnection conn)
     {
         var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await using (var cmd = conn.CreateCommand())
@@ -183,5 +219,7 @@ public static class DatabaseInitializer
                 IsProcessed INTEGER NOT NULL DEFAULT 0
             );
         """);
+
+        return existingCols.Contains("IsOnboardingCompleted") && await TableExistsAsync(conn, "PendingScanJobs");
     }
 }

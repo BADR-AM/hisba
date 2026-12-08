@@ -845,4 +845,136 @@ public class AccountingService
             Rows = rows
         };
     }
+
+    public async Task<List<DashboardAlert>> GetActiveAlertsAsync(int activeCycleId)
+    {
+        var alerts = new List<DashboardAlert>();
+        var cycle = await _db.TrainingCycles.FindAsync(activeCycleId);
+        var settings = await _db.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+
+        // 1. صندوق الموبايل وطابور الفواتير المعلقة
+        var pendingInboxCount = await _db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
+        if (pendingInboxCount > 0)
+        {
+            alerts.Add(new DashboardAlert
+            {
+                Severity = pendingInboxCount >= 3 ? AlertSeverity.Warning : AlertSeverity.Info,
+                Title = $"صندوق الموبايل: {pendingInboxCount} عنصر بانتظار المراجعة",
+                Description = "توجد صور فواتير أو إشعارات مرسلة من جوال الكاشير لم تُعتمد في الحسابات بعد.",
+                ActionLabel = "فتح صندوق الوارد",
+                TargetViewKey = "Invoices",
+                NavigationParameter = "MobileInbox"
+            });
+        }
+
+        var pendingScanCount = await _db.PendingScanJobs.CountAsync(j =>
+            j.Status == PendingScanStatus.Queued ||
+            j.Status == PendingScanStatus.Failed ||
+            j.Status == PendingScanStatus.NeedsReview);
+        if (pendingScanCount > 0)
+        {
+            alerts.Add(new DashboardAlert
+            {
+                Severity = AlertSeverity.Info,
+                Title = $"طابور الذكاء الاصطناعي: {pendingScanCount} فاتورة قيد الانتظار/المراجعة",
+                Description = "توجد فواتير ممسوحة ضوئياً بانتظار المراجعة أو إعادة المعالجة عند توفر الإنترنت.",
+                ActionLabel = "مراجعة الطابور",
+                TargetViewKey = "Invoices",
+                NavigationParameter = "ScanQueue"
+            });
+        }
+
+        if (cycle != null)
+        {
+            // 2. تسويات ليلية مفقودة خلال أيام التشغيل المنقضية من الدورة النشطة
+            var yesterday = DateTime.Today.AddDays(-1);
+            var startDate = cycle.StartDate.Date;
+            if (startDate <= yesterday)
+            {
+                var settledDates = (await _db.DailySettlements
+                    .Where(s => s.CycleId == activeCycleId && s.Date >= startDate && s.Date <= yesterday)
+                    .Select(s => s.Date)
+                    .ToListAsync())
+                    .Select(d => d.Date)
+                    .ToHashSet();
+
+                int missingDays = 0;
+                for (var d = startDate; d <= yesterday; d = d.AddDays(1))
+                {
+                    if (!settledDates.Contains(d))
+                        missingDays++;
+                }
+
+                if (missingDays > 0)
+                {
+                    alerts.Add(new DashboardAlert
+                    {
+                        Severity = missingDays >= 3 ? AlertSeverity.Critical : AlertSeverity.Warning,
+                        Title = missingDays == 1
+                            ? "تسوية ليلية مفقودة ليوم واحد"
+                            : $"توجد {missingDays} أيام تشغيل بدون تسوية ليلية",
+                        Description = "لم يتم تسجيل «التقفيل الليلي - التنزيل» للأيام المنقضية من الدورة النشطة.",
+                        ActionLabel = "تسجيل التقفيل الليلي",
+                        TargetViewKey = "DailySettlement",
+                        NavigationParameter = "FocusInput"
+                    });
+                }
+            }
+
+            // 3. ارتفاع نسبة الهالك والتالف عن الحد المسموح
+            var wasteThreshold = settings?.WasteAlertThresholdPercent > 0 ? settings.WasteAlertThresholdPercent : 5m;
+            var purchaseCosts = await _db.Invoices
+                .Where(i => i.CycleId == activeCycleId && i.SourceType != InvoiceSourceType.ExternalExpense)
+                .Select(i => i.TotalCost)
+                .ToListAsync();
+            var totalPurchasesCost = purchaseCosts.Sum();
+
+            var wasteEntries = await _db.Returns
+                .Where(r => r.CycleId == activeCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
+                .Select(r => new { r.TotalCostReturned, r.TotalSellReturned })
+                .ToListAsync();
+            var totalWasteAmount = wasteEntries.Sum(w => w.TotalCostReturned > 0 ? w.TotalCostReturned : w.TotalSellReturned);
+
+            if (totalWasteAmount > 0m)
+            {
+                decimal wasteRatio = totalPurchasesCost > 0m
+                    ? Math.Round((totalWasteAmount / totalPurchasesCost) * 100m, 2)
+                    : 100m;
+
+                if (wasteRatio >= wasteThreshold)
+                {
+                    alerts.Add(new DashboardAlert
+                    {
+                        Severity = wasteRatio >= wasteThreshold * 2m ? AlertSeverity.Critical : AlertSeverity.Warning,
+                        Title = $"ارتفاع نسبة الهالك والتالف ({wasteRatio:N1}%)",
+                        Description = $"تجاوز إجمالي الهالك ({totalWasteAmount:N2} ج.م) الحد التنبيهي المحدد ({wasteThreshold:N1}% من المشتريات).",
+                        ActionLabel = "مراجعة المرتجعات والهالك",
+                        TargetViewKey = "ReturnsAndPayments",
+                        NavigationParameter = "WasteReturns"
+                    });
+                }
+            }
+
+            // 4. تجاوز سقف مديونية الجمعية الآجل
+            var debtLimit = settings?.GameyaDebtAlertLimit ?? 100_000m;
+            if (debtLimit > 0m)
+            {
+                var currentDebt = await ComputeGameyaDebtAtCycleEndAsync(activeCycleId);
+                if (currentDebt > debtLimit)
+                {
+                    alerts.Add(new DashboardAlert
+                    {
+                        Severity = currentDebt >= debtLimit * 1.25m ? AlertSeverity.Critical : AlertSeverity.Warning,
+                        Title = $"استحقاق الجمعية تجاوز السقف ({currentDebt:N2} ج.م)",
+                        Description = $"تجاوز صافي مديونية الجمعية الآجل الحد التنبيهي ({debtLimit:N2} ج.م). يُنصح بتسجيل دفعة سداد.",
+                        ActionLabel = "سداد الجمعية",
+                        TargetViewKey = "ReturnsAndPayments",
+                        NavigationParameter = "GameyaSettlement"
+                    });
+                }
+            }
+        }
+
+        return alerts;
+    }
 }

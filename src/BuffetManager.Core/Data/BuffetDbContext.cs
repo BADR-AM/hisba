@@ -88,6 +88,7 @@ public class BuffetDbContext : DbContext
     public DbSet<InventoryAudit> InventoryAudits => Set<InventoryAudit>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
     public DbSet<MobileInboxItem> MobileInboxItems => Set<MobileInboxItem>();
+    public DbSet<PendingScanJob> PendingScanJobs => Set<PendingScanJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -186,6 +187,12 @@ public class BuffetDbContext : DbContext
              .WithMany(c => c.InventoryAudits)
              .HasForeignKey(x => x.CycleId)
              .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PendingScanJob>(e =>
+        {
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.CreatedAtUtc);
         });
     }
 }
