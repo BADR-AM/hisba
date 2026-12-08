@@ -36,7 +36,7 @@
                         <ui:TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: تسليم وردية المساء..." Height="38" Margin="0,0,0,16" />
 
                         <ui:Button Content="حفظ / تحديث تقفيل اليوم" Appearance="Success" Height="44" HorizontalAlignment="Stretch" FontSize="15" FontWeight="Bold"
-                                   Command="{Binding SaveSettlementCommand}" />
+                                   Click="SaveSettlementConfirm_Click" />
 
                         <Border Background="#1E10B981" BorderBrush="{StaticResource AccentGreenBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,12,0,0"
                                 Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">

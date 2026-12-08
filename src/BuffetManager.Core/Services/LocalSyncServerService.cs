@@ -188,7 +188,8 @@ public class LocalSyncServerService : IDisposable
                 return;
             }
 
-            if (req.Path.StartsWith("/api/status", StringComparison.OrdinalIgnoreCase))
+            if (req.Path.StartsWith("/api/status", StringComparison.OrdinalIgnoreCase) ||
+                req.Path.StartsWith("/api/metrics", StringComparison.OrdinalIgnoreCase))
             {
                 MarkMobileActivity();
                 var json = await BuildStatusJsonAsync();
@@ -196,7 +197,17 @@ public class LocalSyncServerService : IDisposable
                 return;
             }
 
-            if (req.Method == "POST" && req.Path.StartsWith("/api/mobile-inbox", StringComparison.OrdinalIgnoreCase))
+            if (req.Path.StartsWith("/api/transactions", StringComparison.OrdinalIgnoreCase))
+            {
+                MarkMobileActivity();
+                var json = await BuildTransactionsJsonAsync();
+                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+                return;
+            }
+
+            if (req.Method == "POST" &&
+                (req.Path.StartsWith("/api/mobile-inbox", StringComparison.OrdinalIgnoreCase) ||
+                 req.Path.StartsWith("/api/sync", StringComparison.OrdinalIgnoreCase)))
             {
                 MarkMobileActivity();
                 var item = await SaveMobileInboxPayloadAsync(req.Body);
@@ -204,6 +215,14 @@ public class LocalSyncServerService : IDisposable
                 await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
                 InboxItemReceived?.Invoke(item);
                 _ = BroadcastStateAsync();
+                return;
+            }
+
+            if (req.Method == "GET" && req.Path.StartsWith("/api/sync", StringComparison.OrdinalIgnoreCase))
+            {
+                MarkMobileActivity();
+                var json = await BuildStatusJsonAsync();
+                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
                 return;
             }
 
@@ -292,6 +311,43 @@ public class LocalSyncServerService : IDisposable
             pendingInboxCount = pendingInbox,
             recentInbox
         });
+    }
+
+    private async Task<string> BuildTransactionsJsonAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+
+        var invoices = await db.Invoices
+            .Where(i => i.CycleId == cycle.Id)
+            .OrderByDescending(i => i.InvoiceDate)
+            .ThenByDescending(i => i.Id)
+            .Take(15)
+            .Select(i => new
+            {
+                date = i.InvoiceDate.ToString("yyyy-MM-dd"),
+                type = i.SourceType.ToString(),
+                statementNumber = i.StatementNumber,
+                totalCost = i.TotalCost,
+                totalSellValue = i.TotalSellValue
+            })
+            .ToListAsync();
+
+        var settlements = await db.DailySettlements
+            .Where(s => s.CycleId == cycle.Id)
+            .OrderByDescending(s => s.Date)
+            .Take(10)
+            .Select(s => new
+            {
+                date = s.Date.ToString("yyyy-MM-dd"),
+                floorSalesDeducted = s.FloorSalesDeducted,
+                netCashCollected = s.NetCashCollected,
+                floorAfter = s.FloorAfter
+            })
+            .ToListAsync();
+
+        return JsonSerializer.Serialize(new { cycleName = cycle.Name, invoices, settlements });
     }
 
     private async Task<MobileInboxItem> SaveMobileInboxPayloadAsync(byte[] bodyBytes)

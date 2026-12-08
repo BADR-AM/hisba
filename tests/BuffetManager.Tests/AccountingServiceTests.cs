@@ -332,6 +332,12 @@ public class AccountingServiceTests : IDisposable
             var statusResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/status");
             Assert.Contains("currentFloor", statusResp);
 
+            var metricsResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/metrics");
+            Assert.Contains("currentGameyaDebt", metricsResp);
+
+            var txResp = await http.GetStringAsync($"http://127.0.0.1:{server.BoundPort}/api/transactions");
+            Assert.Contains("invoices", txResp);
+
             var inboxPayload = new StringContent(
                 "{\"note\":\"فاتورة جمعية تجربة\",\"sourceType\":1,\"sender\":\"جوال الكاشير\"}",
                 System.Text.Encoding.UTF8,
