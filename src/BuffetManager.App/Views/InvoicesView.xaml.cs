@@ -67,20 +67,34 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async void EditInvoiceWizard_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
+        try
         {
-            await _vm.EditInvoiceAsync(inv);
-            OpenWizardDialog(initialStep: 2);
+            if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
+            {
+                await _vm.EditInvoiceAsync(inv);
+                OpenWizardDialog(initialStep: 2);
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر فتح الفاتورة للتعديل: {ex.Message}", isError: true);
         }
     }
 
     private async void OpenInboxInWizard_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item)
+        try
         {
-            _vm.ClearForm();
-            await _vm.AttachMobileInboxCommand.ExecuteAsync(item);
-            OpenWizardDialog(initialStep: 2);
+            if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item)
+            {
+                _vm.ClearForm();
+                await _vm.AttachMobileInboxCommand.ExecuteAsync(item);
+                OpenWizardDialog(initialStep: 2);
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر فتح الوارد بالمعالج: {ex.Message}", isError: true);
         }
     }
 
@@ -104,36 +118,46 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async Task<bool> ScanFromWizardAsync(string filePath)
     {
-        var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(filePath);
-        if (readyForReview && job != null)
+        try
         {
-            var reviewVm = await _vm.CreateReviewViewModelAsync(job);
-            if (reviewVm != null)
+            var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(filePath);
+            if (readyForReview && job != null)
             {
-                var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                var reviewVm = await _vm.CreateReviewViewModelAsync(job);
+                if (reviewVm != null)
                 {
-                    Owner = Window.GetWindow(this)
-                };
-                if (reviewDlg.ShowDialog() == true)
-                {
-                    await _vm.ApplyReviewedScanAsync(reviewVm);
-                    return true;
+                    var activeOwner = Application.Current.Windows.OfType<Window>().LastOrDefault(w => w.IsVisible)
+                                      ?? Window.GetWindow(this);
+                    var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                    {
+                        Owner = activeOwner
+                    };
+                    if (reviewDlg.ShowDialog() == true)
+                    {
+                        await _vm.ApplyReviewedScanAsync(reviewVm);
+                        return true;
+                    }
                 }
+                return false;
+            }
+
+            if (missingKey)
+            {
+                _vm.StatusMessage = "تم حفظ الصورة في الطابور، لكن أضف مفتاح Gemini من الإعدادات لتفعيل القراءة التلقائية.";
+                return false;
+            }
+
+            if (queuedOffline)
+            {
+                _vm.StatusMessage = message;
             }
             return false;
         }
-
-        if (missingKey)
+        catch (Exception ex)
         {
-            _vm.StatusMessage = "تم حفظ الصورة في الطابور، لكن أضف مفتاح Gemini من الإعدادات لتفعيل القراءة التلقائية.";
+            _vm.StatusMessage = $"حدث خطأ أثناء تحليل الصورة: {ex.Message}";
             return false;
         }
-
-        if (queuedOffline)
-        {
-            _vm.StatusMessage = message;
-        }
-        return false;
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
@@ -147,45 +171,16 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async void SmartScanImage_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog
+        try
         {
-            Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
-            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
-        };
-        if (dlg.ShowDialog() != true) return;
+            var dlg = new OpenFileDialog
+            {
+                Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
+                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
 
-        var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(dlg.FileName);
-        if (readyForReview && job != null)
-        {
-            await OpenReviewDialogForJobAsync(job);
-        }
-        else if (missingKey)
-        {
-            var goSettings = System.Windows.MessageBox.Show(
-                "تم حفظ الصورة محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته؟",
-                "تفعيل القراءة الذكية",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Information,
-                MessageBoxResult.Yes,
-                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-            if (goSettings == MessageBoxResult.Yes)
-                _appState.RequestNavigate("settings");
-        }
-        else if (queuedOffline)
-        {
-            _appState.ShowToast(message);
-        }
-    }
-
-    private async void ScanMobileInboxAi_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item && !string.IsNullOrWhiteSpace(item.ImagePath))
-        {
-            _vm.SourceType = item.SourceTypeHint;
-            if (!string.IsNullOrWhiteSpace(item.Note)) _vm.Notes = item.Note;
-
-            var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(item.ImagePath, item.Id);
+            var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(dlg.FileName);
             if (readyForReview && job != null)
             {
                 await OpenReviewDialogForJobAsync(job);
@@ -208,13 +203,63 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                 _appState.ShowToast(message);
             }
         }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر إتمام القراءة الذكية: {ex.Message}", isError: true);
+        }
+    }
+
+    private async void ScanMobileInboxAi_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item && !string.IsNullOrWhiteSpace(item.ImagePath))
+            {
+                _vm.SourceType = item.SourceTypeHint;
+                if (!string.IsNullOrWhiteSpace(item.Note)) _vm.Notes = item.Note;
+
+                var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(item.ImagePath, item.Id);
+                if (readyForReview && job != null)
+                {
+                    await OpenReviewDialogForJobAsync(job);
+                }
+                else if (missingKey)
+                {
+                    var goSettings = System.Windows.MessageBox.Show(
+                        "تم حفظ الصورة محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته؟",
+                        "تفعيل القراءة الذكية",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information,
+                        MessageBoxResult.Yes,
+                        MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                    if (goSettings == MessageBoxResult.Yes)
+                        _appState.RequestNavigate("settings");
+                }
+                else if (queuedOffline)
+                {
+                    _appState.ShowToast(message);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر معالجة الصورة الواردة: {ex.Message}", isError: true);
+        }
     }
 
     private async void ReviewQueuedJob_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is PendingScanJob job)
+        try
         {
-            await OpenReviewDialogForJobAsync(job);
+            if (sender is FrameworkElement fe && fe.Tag is PendingScanJob job)
+            {
+                await OpenReviewDialogForJobAsync(job);
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر فتح مراجعة الفاتورة: {ex.Message}", isError: true);
         }
     }
 

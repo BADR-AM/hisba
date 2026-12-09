@@ -1,6 +1,8 @@
 ﻿using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Markup;
+using System.Windows.Threading;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views;
@@ -18,6 +20,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        RegisterGlobalExceptionHandlers();
         var arCulture = new CultureInfo("ar-EG");
         arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
         arCulture.NumberFormat.NumberDecimalSeparator = ".";
@@ -118,6 +121,49 @@ public partial class App : Application
         {
             Shutdown();
         }
+    }
+
+    private void RegisterGlobalExceptionHandlers()
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogCrashException("UI Dispatcher", args.Exception);
+            args.Handled = true;
+            try
+            {
+                MessageBox.Show(
+                    $"حدث خطأ غير متوقع وتم حفظ التفاصيل في سجل الأخطاء:\n{args.Exception.Message}",
+                    "تنبيه — حِسبة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.OK,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            }
+            catch { }
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                LogCrashException("AppDomain", ex);
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogCrashException("TaskScheduler", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private static void LogCrashException(string source, Exception ex)
+    {
+        try
+        {
+            var logPath = Path.Combine(BackupService.GetDefaultDataDirectory(), "crash.log");
+            var entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ({source}) {ex}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
+            File.AppendAllText(logPath, entry);
+        }
+        catch { }
     }
 
     protected override async void OnExit(ExitEventArgs e)

@@ -52,19 +52,27 @@ public partial class MainWindow : FluentWindow
         _appState.NavigateRequested += NavigateToTag;
         _appState.ToastRequested += ShowToastBanner;
         _syncServer.StatusChanged += UpdateFooterStatus;
-        _syncServer.InboxItemReceived += _ => Dispatcher.Invoke(async () =>
+        _syncServer.InboxItemReceived += _ => Dispatcher.InvokeAsync(async () =>
         {
-            UpdateFooterStatus();
-            _appState.NotifyDataActivity("mobile-inbox");
-            if (PageHost.Content is IAsyncLoadable loadable)
-                await loadable.LoadAsync();
+            try
+            {
+                UpdateFooterStatus();
+                _appState.NotifyDataActivity("mobile-inbox");
+                if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                    await loadable.LoadAsync();
+            }
+            catch { }
         });
-        _syncServer.AuditDraftReceived += _ => Dispatcher.Invoke(() => _appState.NotifyDataActivity("audit-draft"));
-        _scanQueue.QueueChanged += () => Dispatcher.Invoke(async () =>
+        _syncServer.AuditDraftReceived += _ => Dispatcher.InvokeAsync(() => _appState.NotifyDataActivity("audit-draft"));
+        _scanQueue.QueueChanged += () => Dispatcher.InvokeAsync(async () =>
         {
-            _appState.NotifyDataActivity("scan-queue");
-            if (PageHost.Content is IAsyncLoadable loadable)
-                await loadable.LoadAsync();
+            try
+            {
+                _appState.NotifyDataActivity("scan-queue");
+                if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                    await loadable.LoadAsync();
+            }
+            catch { }
         });
 
         Loaded += async (_, _) =>

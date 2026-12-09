@@ -194,4 +194,52 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         """;
         Assert.Equal("models/gemini-2.5-flash is not found for API version v1beta.", GeminiInvoiceScannerService.ExtractApiErrorMessage(errorJson));
     }
+
+    [Fact]
+    public async Task OfflineScanQueue_RecoversStaleProcessingJobs_AndHandlesMissingDeletedJobSafely()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaConcTest_{Guid.NewGuid():N}.db");
+        var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaConcImg_{Guid.NewGuid():N}.jpg");
+        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(initDb);
+                var settings = await initDb.AppSettings.FirstAsync();
+                settings.GeminiApiKey = SecretProtectionService.Protect("TEST_OFFLINE_KEY");
+                initDb.PendingScanJobs.Add(new PendingScanJob
+                {
+                    ImageFilePath = imgTemp,
+                    Status = PendingScanStatus.Processing,
+                    CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5)
+                });
+                await initDb.SaveChangesAsync();
+            }
+
+            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService());
+
+            // Processing a non-existent/deleted job ID must return null without DbUpdateConcurrencyException
+            var missing = await queue.ProcessSingleJobAsync(999999);
+            Assert.Null(missing);
+
+            await queue.DeleteJobAsync(999999);
+            await queue.MarkJobCompletedAsync(999999);
+
+            // Stale Processing job must be recovered so ProcessPendingJobsAsync processes/updates it
+            await queue.ProcessPendingJobsAsync();
+            await using var verifyDb = await factory.CreateDbContextAsync();
+            var recovered = await verifyDb.PendingScanJobs.FirstAsync();
+            Assert.NotEqual(PendingScanStatus.Processing, recovered.Status);
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+            if (File.Exists(imgTemp)) File.Delete(imgTemp);
+        }
+    }
 }

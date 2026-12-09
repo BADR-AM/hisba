@@ -154,44 +154,58 @@ public partial class InvoiceWizardDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        var saved = await _vm.SaveInvoiceCoreAsync();
-        if (saved == null)
+        try
         {
-            WizardErrorText.Text = _vm.StatusMessage;
-            return;
+            var saved = await _vm.SaveInvoiceCoreAsync();
+            if (saved == null)
+            {
+                WizardErrorText.Text = _vm.StatusMessage;
+                return;
+            }
+            DialogResult = true;
+            Close();
         }
-        DialogResult = true;
-        Close();
+        catch (Exception ex)
+        {
+            WizardErrorText.Text = $"تعذر حفظ الفاتورة: {ex.Message}";
+        }
     }
 
     private async void SaveAndPdf_Click(object sender, RoutedEventArgs e)
     {
-        var saved = await _vm.SaveInvoiceCoreAsync();
-        if (saved == null)
+        try
         {
-            WizardErrorText.Text = _vm.StatusMessage;
-            return;
-        }
+            var saved = await _vm.SaveInvoiceCoreAsync();
+            if (saved == null)
+            {
+                WizardErrorText.Text = _vm.StatusMessage;
+                return;
+            }
 
-        var dlg = new SaveFileDialog
-        {
-            Title = "حفظ بيان تربيح الفاتورة PDF",
-            Filter = "PDF Document|*.pdf",
-            FileName = $"Invoice_{saved.StatementNumber ?? saved.Id.ToString()}_{saved.InvoiceDate:yyyyMMdd}.pdf"
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            ReportExportService.ExportInvoicePdf(
-                saved,
-                _appState.LiveGameyaDebt - (saved.SourceType == InvoiceSourceType.Gameya ? saved.TotalCost : 0m),
-                _appState.LiveGameyaDebt,
-                _appState.BuffetTitle,
-                dlg.FileName);
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
-        }
+            var dlg = new SaveFileDialog
+            {
+                Title = "حفظ بيان تربيح الفاتورة PDF",
+                Filter = "PDF Document|*.pdf",
+                FileName = $"Invoice_{saved.StatementNumber ?? saved.Id.ToString()}_{saved.InvoiceDate:yyyyMMdd}.pdf"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                ReportExportService.ExportInvoicePdf(
+                    saved,
+                    _appState.LiveGameyaDebt - (saved.SourceType == InvoiceSourceType.Gameya ? saved.TotalCost : 0m),
+                    _appState.LiveGameyaDebt,
+                    _appState.BuffetTitle,
+                    dlg.FileName);
+                Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            }
 
-        DialogResult = true;
-        Close();
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            WizardErrorText.Text = $"تعذر حفظ أو تصدير الفاتورة: {ex.Message}";
+        }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -230,22 +244,30 @@ public partial class InvoiceWizardDialog : FluentWindow
 
     private async void ScanFromWizard_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog
+        try
         {
-            Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
-            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
-        };
-        if (dlg.ShowDialog() != true || _scanCallbackAsync == null) return;
+            var dlg = new OpenFileDialog
+            {
+                Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
+                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+            };
+            if (dlg.ShowDialog() != true || _scanCallbackAsync == null) return;
 
-        bool imported = await _scanCallbackAsync(dlg.FileName);
-        if (imported)
-        {
-            SyncSourceCards();
-            GoToStep(2);
+            WizardErrorText.Text = string.Empty;
+            bool imported = await _scanCallbackAsync(dlg.FileName);
+            if (imported)
+            {
+                SyncSourceCards();
+                GoToStep(2);
+            }
+            else
+            {
+                WizardErrorText.Text = _vm.StatusMessage;
+            }
         }
-        else
+        catch (Exception ex)
         {
-            WizardErrorText.Text = _vm.StatusMessage;
+            WizardErrorText.Text = $"تعذر تحليل صورة الفاتورة: {ex.Message}";
         }
     }
 

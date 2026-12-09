@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
 using BuffetManager.Core.Data;
@@ -14,6 +15,7 @@ public sealed class OfflineScanQueueService : IDisposable
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly GeminiInvoiceScannerService _scanner;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<int, CancellationTokenSource> _activeJobTokens = new();
     private CancellationTokenSource? _workerCts;
 
     public OfflineScanQueueService(
@@ -138,6 +140,18 @@ public sealed class OfflineScanQueueService : IDisposable
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+            // Recover any jobs left in Processing state from an interrupted session
+            var staleProcessing = await db.PendingScanJobs
+                .Where(j => j.Status == PendingScanStatus.Processing)
+                .ToListAsync(ct);
+            if (staleProcessing.Count > 0)
+            {
+                foreach (var orphan in staleProcessing)
+                    orphan.Status = PendingScanStatus.Queued;
+                await db.SaveChangesAsync(ct);
+            }
+
             var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
             var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
             if (string.IsNullOrWhiteSpace(apiKey))
@@ -171,90 +185,143 @@ public sealed class OfflineScanQueueService : IDisposable
 
     private async Task<PendingScanJob?> ProcessJobCoreAsync(int jobId, CancellationToken ct)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var job = await db.PendingScanJobs.FindAsync(new object[] { jobId }, ct);
-        if (job == null) return null;
-
-        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
-        var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
-
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            job.Status = PendingScanStatus.Failed;
-            job.ErrorMessage = "مفتاح Gemini API غير مضبوط في الإعدادات.";
-            await db.SaveChangesAsync(ct);
-            return job;
-        }
-
-        if (!File.Exists(job.ImageFilePath))
-        {
-            job.Status = PendingScanStatus.Failed;
-            job.ErrorMessage = "ملف الصورة غير موجود على القرص.";
-            await db.SaveChangesAsync(ct);
-            return job;
-        }
-
-        job.Status = PendingScanStatus.Processing;
-        job.ErrorMessage = null;
-        await db.SaveChangesAsync(ct);
+        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (_activeJobTokens.TryGetValue(jobId, out var oldCts))
+            try { oldCts.Cancel(); } catch { }
+        _activeJobTokens[jobId] = jobCts;
 
         try
         {
-            var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(ct);
-            var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, ct);
-            job.RawJsonResult = rawJson;
-            job.Status = PendingScanStatus.NeedsReview;
+            await using var db = await _dbFactory.CreateDbContextAsync(jobCts.Token);
+            var job = await db.PendingScanJobs.FindAsync(new object[] { jobId }, jobCts.Token);
+            if (job == null) return null;
+
+            var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(jobCts.Token);
+            var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+            var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                job.Status = PendingScanStatus.Failed;
+                job.ErrorMessage = "مفتاح Gemini API غير مضبوط في الإعدادات.";
+                return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
+            }
+
+            if (!File.Exists(job.ImageFilePath))
+            {
+                job.Status = PendingScanStatus.Failed;
+                job.ErrorMessage = "ملف الصورة غير موجود على القرص.";
+                return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
+            }
+
+            job.Status = PendingScanStatus.Processing;
             job.ErrorMessage = null;
-            await db.SaveChangesAsync(ct);
-            return job;
+            if (!await TrySaveJobAsync(db, job, jobCts.Token))
+                return null;
+
+            try
+            {
+                var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(jobCts.Token);
+                var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, jobCts.Token);
+                job.RawJsonResult = rawJson;
+                job.Status = PendingScanStatus.NeedsReview;
+                job.ErrorMessage = null;
+                return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Job was cancelled/deleted mid-flight by user
+                return null;
+            }
+            catch (Exception ex) when (IsTransientOrNetworkException(ex))
+            {
+                job.Status = PendingScanStatus.Failed;
+                job.RetryCount++;
+                job.ErrorMessage = $"بانتظار تحسن الاتصال بالإنترنت/الخدمة: {ex.Message}";
+                return await TrySaveJobAsync(db, job, CancellationToken.None) ? job : null;
+            }
+            catch (Exception ex)
+            {
+                job.Status = PendingScanStatus.Failed;
+                job.RetryCount++;
+                job.ErrorMessage = ex.Message;
+                return await TrySaveJobAsync(db, job, CancellationToken.None) ? job : null;
+            }
         }
-        catch (Exception ex) when (IsTransientOrNetworkException(ex))
+        finally
         {
-            job.Status = PendingScanStatus.Failed;
-            job.RetryCount++;
-            job.ErrorMessage = $"بانتظار تحسن الاتصال بالإنترنت/الخدمة: {ex.Message}";
-            await db.SaveChangesAsync(ct);
-            return job;
+            _activeJobTokens.TryRemove(new KeyValuePair<int, CancellationTokenSource>(jobId, jobCts));
         }
-        catch (Exception ex)
+    }
+
+    private static async Task<bool> TrySaveJobAsync(
+        BuffetDbContext db,
+        PendingScanJob job,
+        CancellationToken ct)
+    {
+        try
         {
-            job.Status = PendingScanStatus.Failed;
-            job.RetryCount++;
-            job.ErrorMessage = ex.Message;
             await db.SaveChangesAsync(ct);
-            return job;
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Job row was deleted concurrently while scan was in-flight
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
         }
     }
 
     public async Task MarkJobCompletedAsync(int jobId)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var job = await db.PendingScanJobs.FindAsync(jobId);
-        if (job == null) return;
-        job.Status = PendingScanStatus.Completed;
-        job.CompletedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-        QueueChanged?.Invoke();
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var job = await db.PendingScanJobs.FindAsync(jobId);
+            if (job == null) return;
+            job.Status = PendingScanStatus.Completed;
+            job.CompletedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            QueueChanged?.Invoke();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Ignore if already deleted
+        }
     }
 
     public async Task DeleteJobAsync(int jobId)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var job = await db.PendingScanJobs.FindAsync(jobId);
-        if (job == null) return;
-        var path = job.ImageFilePath;
-        db.PendingScanJobs.Remove(job);
-        await db.SaveChangesAsync();
+        if (_activeJobTokens.TryGetValue(jobId, out var activeCts))
+        {
+            try { activeCts.Cancel(); } catch { }
+        }
 
         try
         {
-            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                File.Delete(path);
-        }
-        catch { }
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var job = await db.PendingScanJobs.FindAsync(jobId);
+            if (job == null) return;
+            var path = job.ImageFilePath;
+            db.PendingScanJobs.Remove(job);
+            await db.SaveChangesAsync();
 
-        QueueChanged?.Invoke();
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    File.Delete(path);
+            }
+            catch { }
+
+            QueueChanged?.Invoke();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Ignore if deleted concurrently
+        }
     }
 
     public async Task<int> CleanupOldCompletedJobsAsync(int retentionDays = 30, CancellationToken ct = default)
