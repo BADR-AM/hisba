@@ -167,6 +167,11 @@
                                        Command="{Binding TestGeminiConnectionCommand}" />
                         </Grid>
 
+                        <TextBlock Text="الموديل المستخدم (يُحدّث تلقائياً عند اختبار الاتصال)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding AvailableGeminiModels}"
+                                  Text="{Binding GeminiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  IsEditable="True" FlowDirection="LeftToRight" Height="36" Margin="0,0,0,8" />
+
                         <TextBlock Text="{Binding GeminiTestStatus}"
                                    Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"
                                    Foreground="{StaticResource AccentCyanBrush}" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap" />

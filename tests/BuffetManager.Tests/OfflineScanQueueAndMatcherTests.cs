@@ -68,7 +68,7 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         await DatabaseInitializer.EnsureInitializedAsync(legacyDb);
         var upgraded = await legacyDb.AppSettings.FirstAsync();
         Assert.Equal("بوفيه قديم", upgraded.BuffetTitle);
-        Assert.Equal("gemini-2.5-flash", upgraded.GeminiModel);
+        Assert.Equal(GeminiInvoiceScannerService.DefaultModel, upgraded.GeminiModel);
     }
 
     [Fact]
@@ -152,5 +152,46 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
             if (File.Exists(staleImg)) File.Delete(staleImg);
             if (!string.IsNullOrWhiteSpace(queuedCopyPath) && File.Exists(queuedCopyPath)) File.Delete(queuedCopyPath);
         }
+    }
+
+    [Fact]
+    public void GeminiModelNormalization_DiscoveryParsing_AndErrorExtraction_WorkCorrectly()
+    {
+        Assert.Equal(GeminiInvoiceScannerService.DefaultModel, GeminiInvoiceScannerService.NormalizeModelName(null));
+        Assert.Equal("gemini-3.8-flash", GeminiInvoiceScannerService.NormalizeModelName("  models/gemini-3.8-flash "));
+
+        Assert.True(GeminiInvoiceScannerService.IsRetiredModel("gemini-2.0-flash"));
+        Assert.True(GeminiInvoiceScannerService.IsRetiredModel("gemini-2.5-flash"));
+        Assert.False(GeminiInvoiceScannerService.IsRetiredModel("gemini-3.8-flash"));
+
+        Assert.Equal(GeminiInvoiceScannerService.DefaultModel, GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel("gemini-2.0-flash"));
+        Assert.Equal("gemini-4-hydrogen", GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel("models/gemini-4-hydrogen"));
+
+        const string modelsJson = """
+        {
+          "models": [
+            { "name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"] },
+            { "name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemini-4-hydrogen", "supportedGenerationMethods": ["generateContent", "countTokens"] },
+            { "name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"] },
+            { "name": "models/gemma-3-4b-it", "supportedGenerationMethods": ["generateContent"] }
+          ]
+        }
+        """;
+
+        var discovered = GeminiInvoiceScannerService.ParseAvailableModelsJson(modelsJson);
+        Assert.Equal(new[] { "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite" }, discovered);
+
+        const string errorJson = """
+        {
+          "error": {
+            "code": 404,
+            "message": "models/gemini-2.5-flash is not found for API version v1beta.",
+            "status": "NOT_FOUND"
+          }
+        }
+        """;
+        Assert.Equal("models/gemini-2.5-flash is not found for API version v1beta.", GeminiInvoiceScannerService.ExtractApiErrorMessage(errorJson));
     }
 }

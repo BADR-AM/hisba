@@ -34,7 +34,7 @@ public class AppSettings
     public string? GeminiApiKey { get; set; }
 
     [MaxLength(100)]
-    public string GeminiModel { get; set; } = "gemini-2.5-flash";
+    public string GeminiModel { get; set; } = Services.GeminiInvoiceScannerService.DefaultModel;
 
     public bool IsOnboardingCompleted { get; set; }
 

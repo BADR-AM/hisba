@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -44,17 +45,34 @@ public partial class OnboardingViewModel : ObservableObject
 
     // Step 3: Gemini AI & Local Server (Optional)
     [ObservableProperty] private string _geminiApiKey = string.Empty;
-    [ObservableProperty] private string _geminiModel = "gemini-2.5-flash";
+    [ObservableProperty] private string _geminiModel = GeminiInvoiceScannerService.DefaultModel;
     [ObservableProperty] private string _geminiTestStatus = string.Empty;
     [ObservableProperty] private bool _isTestingGemini;
     [ObservableProperty] private bool _enableLocalSyncServer = true;
 
-    public List<string> AvailableGeminiModels { get; } = new()
+    public ObservableCollection<string> AvailableGeminiModels { get; } = new(GeminiInvoiceScannerService.RecommendedModels);
+
+    private void UpdateAvailableGeminiModels(IEnumerable<string> models, string? preferredModel = null)
     {
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash"
-    };
+        var current = string.IsNullOrWhiteSpace(preferredModel) ? GeminiModel : preferredModel;
+        var cleanCurrent = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(current);
+
+        var merged = models
+            .Concat(GeminiInvoiceScannerService.RecommendedModels)
+            .Select(GeminiInvoiceScannerService.NormalizeModelName)
+            .Where(m => !GeminiInvoiceScannerService.IsRetiredModel(m))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AvailableGeminiModels.Clear();
+        foreach (var item in merged)
+            AvailableGeminiModels.Add(item);
+
+        if (!AvailableGeminiModels.Contains(cleanCurrent, StringComparer.OrdinalIgnoreCase))
+            AvailableGeminiModels.Insert(0, cleanCurrent);
+
+        GeminiModel = cleanCurrent;
+    }
 
     public bool IsStep1 => CurrentStep == 1;
     public bool IsStep2 => CurrentStep == 2;
@@ -85,7 +103,7 @@ public partial class OnboardingViewModel : ObservableObject
             AutoBackupEnabled = settings.AutoBackupEnabled;
             GeminiApiKey = SecretProtectionService.Unprotect(settings.GeminiApiKey) ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(settings.GeminiModel))
-                GeminiModel = settings.GeminiModel;
+                UpdateAvailableGeminiModels(GeminiInvoiceScannerService.RecommendedModels, settings.GeminiModel);
         }
 
         var existingCycle = await db.TrainingCycles.AsNoTracking().OrderBy(c => c.Id).FirstOrDefaultAsync();
@@ -172,11 +190,15 @@ public partial class OnboardingViewModel : ObservableObject
     {
         if (IsTestingGemini) return;
         IsTestingGemini = true;
-        GeminiTestStatus = "جاري اختبار الاتصال بـ Gemini AI...";
+        GeminiTestStatus = "جاري اختبار الاتصال وجلب الموديلات المتاحة من Gemini AI...";
         try
         {
-            var (_, msg) = await _scanner.TestApiKeyAsync(GeminiApiKey, GeminiModel);
-            GeminiTestStatus = msg;
+            var result = await _scanner.TestAndResolveModelAsync(GeminiApiKey, GeminiModel);
+            if (result.DiscoveredModels.Count > 0)
+                UpdateAvailableGeminiModels(result.DiscoveredModels, result.EffectiveModel);
+            else
+                GeminiModel = result.EffectiveModel;
+            GeminiTestStatus = result.Message;
         }
         finally
         {
@@ -227,7 +249,7 @@ public partial class OnboardingViewModel : ObservableObject
         settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
             ? null
             : SecretProtectionService.Protect(GeminiApiKey.Trim());
-        settings.GeminiModel = string.IsNullOrWhiteSpace(GeminiModel) ? "gemini-2.5-flash" : GeminiModel.Trim();
+        settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
         settings.IsOnboardingCompleted = true;
 
         var existingEmptyCycle = await db.TrainingCycles

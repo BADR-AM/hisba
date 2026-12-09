@@ -23,6 +23,12 @@ public static class DatabaseInitializer
                 existingSettings.GeminiApiKey = SecretProtectionService.Protect(existingSettings.GeminiApiKey);
                 modified = true;
             }
+            var upgradedModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(existingSettings.GeminiModel);
+            if (!string.Equals(existingSettings.GeminiModel, upgradedModel, StringComparison.Ordinal))
+            {
+                existingSettings.GeminiModel = upgradedModel;
+                modified = true;
+            }
             if (!existingSettings.IsOnboardingCompleted && isUpgradeWithExistingCycles)
             {
                 existingSettings.IsOnboardingCompleted = true;
@@ -202,7 +208,7 @@ public static class DatabaseInitializer
         if (!existingCols.Contains("GeminiApiKey"))
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiApiKey TEXT NULL;");
         if (!existingCols.Contains("GeminiModel"))
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN GeminiModel TEXT NOT NULL DEFAULT 'gemini-2.5-flash';");
+            await db.Database.ExecuteSqlRawAsync($"ALTER TABLE AppSettings ADD COLUMN GeminiModel TEXT NOT NULL DEFAULT '{GeminiInvoiceScannerService.DefaultModel}';");
         if (!existingCols.Contains("SecondaryBackupFolderPath"))
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN SecondaryBackupFolderPath TEXT NULL;");
         if (!existingCols.Contains("BackupRetentionCount"))

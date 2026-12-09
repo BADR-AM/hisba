@@ -317,14 +317,26 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <ComboBox Grid.Column="0" ItemsSource="{Binding AvailableGeminiModels}" SelectedItem="{Binding GeminiModel}" FlowDirection="LeftToRight" Height="38" />
-                                        <ui:Button Grid.Column="2" Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="18,0"
+                                        <ComboBox Grid.Column="0"
+                                                  ItemsSource="{Binding AvailableGeminiModels}"
+                                                  Text="{Binding GeminiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  IsEditable="True"
+                                                  FlowDirection="LeftToRight"
+                                                  Height="38" />
+                                        <ui:Button Grid.Column="2" Content="تحديث الموديلات" Appearance="Secondary" Height="38" Padding="12,0"
+                                                   IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
+                                                   Command="{Binding RefreshGeminiModelsCommand}" />
+                                        <ui:Button Grid.Column="4" Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="14,0"
                                                    IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
                                                    Command="{Binding SaveAndTestGeminiKeyCommand}" />
                                     </Grid>
+                                    <TextBlock Text="يمكنك الاختيار من القائمة أو كتابة اسم الموديل يدوياً، أو الضغط على «تحديث الموديلات» لجلب أحدث موديلات حسابك."
+                                               FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
 
                                     <TextBlock Text="{Binding GeminiTestStatus}"
                                                Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"

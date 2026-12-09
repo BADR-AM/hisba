@@ -32,12 +32,190 @@ public class ScannedInvoiceResult
     public List<ScannedInvoiceLine> Lines { get; set; } = new();
 }
 
+public sealed record GeminiKeyTestResult(
+    bool Ok,
+    string Message,
+    string EffectiveModel,
+    IReadOnlyList<string> DiscoveredModels);
+
+public sealed record GeminiModelsListResult(
+    bool Ok,
+    IReadOnlyList<string> Models,
+    System.Net.HttpStatusCode? StatusCode,
+    string? ErrorMessage);
+
 public class GeminiInvoiceScannerService
 {
+    public const string DefaultModel = "gemini-3.8-flash";
+
+    public static readonly IReadOnlyList<string> RecommendedModels = new[]
+    {
+        "gemini-3.8-flash",
+        "gemini-4-hydrogen",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite"
+    };
+
+    private static readonly HashSet<string> RetiredModels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gemini-1.5-flash",
+        "gemini-1.5-flash-001",
+        "gemini-1.5-flash-002",
+        "gemini-1.5-flash-8b",
+        "gemini-1.5-pro",
+        "gemini-1.5-pro-001",
+        "gemini-1.5-pro-002",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-001",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash-lite-001",
+        "gemini-2.5-flash"
+    };
+
     private static readonly HttpClient SharedHttpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(60)
     };
+
+    public static string NormalizeModelName(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model))
+            return DefaultModel;
+
+        var trimmed = model.Trim();
+        if (trimmed.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+            trimmed = trimmed["models/".Length..].Trim();
+
+        return string.IsNullOrWhiteSpace(trimmed) ? DefaultModel : trimmed;
+    }
+
+    public static bool IsRetiredModel(string? model)
+    {
+        var clean = NormalizeModelName(model);
+        return RetiredModels.Contains(clean);
+    }
+
+    public static string UpgradeRetiredOrDefaultModel(string? model)
+    {
+        var clean = NormalizeModelName(model);
+        return RetiredModels.Contains(clean) ? DefaultModel : clean;
+    }
+
+    public static string? ExtractApiErrorMessage(string? rawBody)
+    {
+        if (string.IsNullOrWhiteSpace(rawBody))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.TryGetProperty("error", out var err) &&
+                err.TryGetProperty("message", out var msgEl) &&
+                msgEl.ValueKind == JsonValueKind.String)
+            {
+                return msgEl.GetString();
+            }
+        }
+        catch
+        {
+            // Ignore malformed JSON error payload
+        }
+
+        var singleLine = rawBody.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length > 220 ? singleLine[..220] + "..." : singleLine;
+    }
+
+    public static IReadOnlyList<string> ParseAvailableModelsJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return Array.Empty<string>();
+
+        var allGeminiGenerateModels = new List<string>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("models", out var modelsArr) ||
+                modelsArr.ValueKind != JsonValueKind.Array)
+                return Array.Empty<string>();
+
+            foreach (var item in modelsArr.EnumerateArray())
+            {
+                if (!item.TryGetProperty("name", out var nameEl) ||
+                    nameEl.ValueKind != JsonValueKind.String)
+                    continue;
+
+                var supportsGenerate = false;
+                if (item.TryGetProperty("supportedGenerationMethods", out var methodsEl) &&
+                    methodsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var m in methodsEl.EnumerateArray())
+                    {
+                        if (string.Equals(m.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+                        {
+                            supportsGenerate = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!supportsGenerate)
+                    continue;
+
+                var clean = NormalizeModelName(nameEl.GetString());
+                if (!clean.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (clean.Contains("embedding", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("tts", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("native-audio", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("robotics", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("computer-use", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("deep-research", StringComparison.OrdinalIgnoreCase) ||
+                    clean.Contains("image-generation", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                allGeminiGenerateModels.Add(clean);
+            }
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+
+        var distinct = allGeminiGenerateModels
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var activeOnly = distinct.Where(m => !RetiredModels.Contains(m)).ToList();
+        var pool = activeOnly.Count > 0 ? activeOnly : distinct;
+
+        return pool
+            .OrderBy(GetModelSortPriority)
+            .ThenByDescending(m => m, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static int GetModelSortPriority(string modelName)
+    {
+        for (int i = 0; i < RecommendedModels.Count; i++)
+        {
+            if (string.Equals(RecommendedModels[i], modelName, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+
+        if (modelName.Contains("gemini-4", StringComparison.OrdinalIgnoreCase))
+            return 20;
+        if (modelName.Contains("gemini-3", StringComparison.OrdinalIgnoreCase) && modelName.Contains("flash", StringComparison.OrdinalIgnoreCase))
+            return 30;
+        if (modelName.Contains("flash", StringComparison.OrdinalIgnoreCase))
+            return 40;
+        if (modelName.Contains("pro", StringComparison.OrdinalIgnoreCase))
+            return 50;
+
+        return 100;
+    }
 
     private static string GetMimeType(string filePath)
     {
@@ -51,45 +229,203 @@ public class GeminiInvoiceScannerService
         };
     }
 
-    public async Task<(bool Ok, string Message)> TestApiKeyAsync(string apiKey, string model = "gemini-2.5-flash")
+    public async Task<GeminiModelsListResult> ListAvailableModelsAsync(
+        string apiKey,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
-            return (false, "يرجى إدخال مفتاح Gemini API أولاً.");
+            return new GeminiModelsListResult(false, Array.Empty<string>(), null, "يرجى إدخال مفتاح Gemini API أولاً.");
+
+        var cleanKey = apiKey.Trim();
+        var collected = new List<string>();
+        string? pageToken = null;
 
         try
         {
-            var cleanKey = apiKey.Trim();
-            var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
-            var payload = new
+            for (int page = 0; page < 3; page++)
             {
-                contents = new[]
+                var url = $"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={Uri.EscapeDataString(cleanKey)}";
+                if (!string.IsNullOrWhiteSpace(pageToken))
+                    url += $"&pageToken={Uri.EscapeDataString(pageToken)}";
+
+                using var resp = await SharedHttpClient.GetAsync(url, cancellationToken);
+                var body = await resp.Content.ReadAsStringAsync(cancellationToken);
+
+                if (!resp.IsSuccessStatusCode)
                 {
-                    new { parts = new object[] { new { text = "Reply with OK only." } } }
+                    var err = ExtractApiErrorMessage(body);
+                    return new GeminiModelsListResult(false, Array.Empty<string>(), resp.StatusCode, err);
                 }
-            };
 
-            using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            using var resp = await SharedHttpClient.PostAsync(url, content);
-            var body = await resp.Content.ReadAsStringAsync();
+                collected.AddRange(ParseAvailableModelsJson(body));
 
-            if (!resp.IsSuccessStatusCode)
-            {
-                return (false, $"فشل الاتصال ({(int)resp.StatusCode}): تأكد من صحة المفتاح والاتصال بالإنترنت.");
+                pageToken = null;
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("nextPageToken", out var nextEl) &&
+                        nextEl.ValueKind == JsonValueKind.String)
+                    {
+                        pageToken = nextEl.GetString();
+                    }
+                }
+                catch
+                {
+                    pageToken = null;
+                }
+
+                if (string.IsNullOrWhiteSpace(pageToken))
+                    break;
             }
 
-            return (true, "تم التحقق من المفتاح بنجاح! الاتصال بـ Gemini AI جاهز.");
+            var merged = collected
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(GetModelSortPriority)
+                .ThenByDescending(m => m, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return new GeminiModelsListResult(true, merged, System.Net.HttpStatusCode.OK, null);
         }
         catch (Exception ex)
         {
-            return (false, $"تعذر الاتصال بالإنترنت: {ex.Message}");
+            return new GeminiModelsListResult(false, Array.Empty<string>(), null, ex.Message);
         }
+    }
+
+    public async Task<(bool Ok, string Message)> TestApiKeyAsync(
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await TestAndResolveModelAsync(apiKey, model, cancellationToken);
+        return (result.Ok, result.Message);
+    }
+
+    public async Task<GeminiKeyTestResult> TestAndResolveModelAsync(
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default)
+    {
+        var requested = NormalizeModelName(model);
+        if (string.IsNullOrWhiteSpace(apiKey))
+            return new GeminiKeyTestResult(false, "يرجى إدخال مفتاح Gemini API أولاً.", UpgradeRetiredOrDefaultModel(requested), RecommendedModels);
+
+        var cleanKey = apiKey.Trim();
+        var listResult = await ListAvailableModelsAsync(cleanKey, cancellationToken);
+
+        if (!listResult.Ok && listResult.StatusCode is System.Net.HttpStatusCode.BadRequest
+                or System.Net.HttpStatusCode.Unauthorized
+                or System.Net.HttpStatusCode.Forbidden)
+        {
+            var errDetail = string.IsNullOrWhiteSpace(listResult.ErrorMessage) ? "تأكد من صحة المفتاح وصلاحياته." : listResult.ErrorMessage;
+            return new GeminiKeyTestResult(
+                false,
+                $"فشل التحقق من المفتاح ({(int)listResult.StatusCode.Value}): {errDetail}",
+                UpgradeRetiredOrDefaultModel(requested),
+                RecommendedModels);
+        }
+
+        var discovered = listResult.Ok && listResult.Models.Count > 0
+            ? listResult.Models
+            : Array.Empty<string>();
+
+        var candidates = new List<string>();
+        void AddCandidate(string candidate)
+        {
+            var clean = NormalizeModelName(candidate);
+            if (!candidates.Contains(clean, StringComparer.OrdinalIgnoreCase))
+                candidates.Add(clean);
+        }
+
+        if (discovered.Count > 0)
+        {
+            if (!IsRetiredModel(requested) && discovered.Contains(requested, StringComparer.OrdinalIgnoreCase))
+                AddCandidate(requested);
+
+            foreach (var d in discovered)
+                AddCandidate(d);
+        }
+        else
+        {
+            AddCandidate(UpgradeRetiredOrDefaultModel(requested));
+            foreach (var rec in RecommendedModels)
+                AddCandidate(rec);
+        }
+
+        var payloadJson = JsonSerializer.Serialize(new
+        {
+            contents = new[]
+            {
+                new { parts = new object[] { new { text = "Reply with OK only." } } }
+            }
+        });
+
+        System.Net.HttpStatusCode? lastCode = null;
+        string? lastError = null;
+        string lastTried = candidates.FirstOrDefault() ?? DefaultModel;
+
+        foreach (var candidate in candidates.Take(4))
+        {
+            lastTried = candidate;
+            try
+            {
+                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(candidate)}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
+                using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
+                var body = await resp.Content.ReadAsStringAsync(cancellationToken);
+
+                if (resp.IsSuccessStatusCode)
+                {
+                    var dropdownModels = (discovered.Count > 0 ? discovered : RecommendedModels)
+                        .Append(candidate)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(GetModelSortPriority)
+                        .ThenByDescending(m => m, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    var switched = !string.Equals(candidate, requested, StringComparison.OrdinalIgnoreCase);
+                    var msg = switched
+                        ? $"تم التحقق من المفتاح بنجاح! تم التبديل تلقائياً إلى الموديل المتاح ({candidate})."
+                        : $"تم التحقق من المفتاح بنجاح! الاتصال بالموديل ({candidate}) جاهز.";
+
+                    return new GeminiKeyTestResult(true, msg, candidate, dropdownModels);
+                }
+
+                lastCode = resp.StatusCode;
+                lastError = ExtractApiErrorMessage(body);
+
+                if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    continue;
+
+                break;
+            }
+            catch (Exception ex)
+            {
+                return new GeminiKeyTestResult(
+                    false,
+                    $"تعذر الاتصال بالإنترنت: {ex.Message}",
+                    candidate,
+                    discovered.Count > 0 ? discovered : RecommendedModels);
+            }
+        }
+
+        var codeStr = lastCode.HasValue ? ((int)lastCode.Value).ToString() : "Error";
+        var reason = string.IsNullOrWhiteSpace(lastError)
+            ? "تأكد من صحة المفتاح والاتصال بالإنترنت أو اختر موديلاً من القائمة المحدّثة."
+            : lastError;
+
+        return new GeminiKeyTestResult(
+            false,
+            $"فشل الاتصال ({codeStr}) بالموديل {lastTried}: {reason}",
+            lastTried,
+            discovered.Count > 0 ? discovered : RecommendedModels);
     }
 
     public async Task<ScannedInvoiceResult> ScanInvoiceImageAsync(
         string imagePath,
         string apiKey,
         IReadOnlyList<CatalogItem> catalogItems,
-        string model = "gemini-2.5-flash")
+        string model = DefaultModel)
     {
         var textPayload = await ScanInvoiceToRawJsonAsync(imagePath, apiKey, catalogItems, model);
         return ParseAndMatchResponse(textPayload, catalogItems);
@@ -99,7 +435,7 @@ public class GeminiInvoiceScannerService
         string imagePath,
         string apiKey,
         IReadOnlyList<CatalogItem> catalogItems,
-        string model = "gemini-2.5-flash",
+        string model = DefaultModel,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -188,19 +524,44 @@ public class GeminiInvoiceScannerService
         };
 
         var cleanKey = apiKey.Trim();
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
+        var primaryModel = UpgradeRetiredOrDefaultModel(model);
+        var requestJson = JsonSerializer.Serialize(requestBody);
 
-        using var content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
-        using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
-        var rawJson = await resp.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!resp.IsSuccessStatusCode)
+        var (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(primaryModel, cleanKey, requestJson, cancellationToken);
+        if (!ok && statusCode == System.Net.HttpStatusCode.NotFound)
         {
-            int code = (int)resp.StatusCode;
-            throw new HttpRequestException($"تعذر تحليل الفاتورة عبر Gemini ({code}). تأكد من صلاحية المفتاح أو جرب مرة أخرى.", null, resp.StatusCode);
+            var listResult = await ListAvailableModelsAsync(cleanKey, cancellationToken);
+            var fallbackModel = (listResult.Ok && listResult.Models.Count > 0 ? listResult.Models : RecommendedModels)
+                .FirstOrDefault(m => !string.Equals(m, primaryModel, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(fallbackModel))
+                (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(fallbackModel, cleanKey, requestJson, cancellationToken);
+        }
+
+        if (!ok)
+        {
+            int code = statusCode.HasValue ? (int)statusCode.Value : 0;
+            var detail = string.IsNullOrWhiteSpace(errorMsg) ? "تأكد من صلاحية المفتاح والموديل المختار." : errorMsg;
+            throw new HttpRequestException($"تعذر تحليل الفاتورة عبر Gemini ({code}): {detail}", null, statusCode);
         }
 
         return ExtractCandidateText(rawJson);
+    }
+
+    private static async Task<(bool Ok, string RawBody, System.Net.HttpStatusCode? StatusCode, string? ErrorMessage)> SendGenerateContentAsync(
+        string model,
+        string cleanKey,
+        string requestJson,
+        CancellationToken cancellationToken)
+    {
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
+        using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+        using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
+        var rawJson = await resp.Content.ReadAsStringAsync(cancellationToken);
+        if (resp.IsSuccessStatusCode)
+            return (true, rawJson, resp.StatusCode, null);
+
+        return (false, rawJson, resp.StatusCode, ExtractApiErrorMessage(rawJson));
     }
 
     public static string ExtractCandidateText(string geminiEnvelopeJson)

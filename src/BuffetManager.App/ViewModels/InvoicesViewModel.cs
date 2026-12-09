@@ -863,7 +863,7 @@ public partial class InvoicesViewModel : ObservableObject
         await using var db = await _dbFactory.CreateDbContextAsync();
         var settings = await db.AppSettings.FirstOrDefaultAsync();
         var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
-        var model = string.IsNullOrWhiteSpace(settings?.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
+        var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
 
         if (string.IsNullOrWhiteSpace(apiKey))
             return (false, true, "لم يتم إضافة مفتاح Gemini المجاني في الإعدادات بعد.");

@@ -177,7 +177,7 @@ public sealed class OfflineScanQueueService : IDisposable
 
         var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
-        var model = string.IsNullOrWhiteSpace(settings?.GeminiModel) ? "gemini-2.5-flash" : settings.GeminiModel;
+        var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
