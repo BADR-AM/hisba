@@ -56,10 +56,30 @@ public partial class CatalogViewModel : ObservableObject
 
     [ObservableProperty] private string _statusMessage = string.Empty;
 
+    public bool IsUnitBased => PricingMode == PricingMode.UnitBased;
+    public bool IsConsumable => PricingMode == PricingMode.ConsumableZero;
+    public decimal PreviewProfitAmount => PricingMode == PricingMode.ConsumableZero ? 0m : DefaultSellPrice - DefaultCostPrice;
+    public decimal PreviewProfitPercent =>
+        PricingMode != PricingMode.ConsumableZero && DefaultCostPrice > 0m
+            ? Math.Round(((DefaultSellPrice - DefaultCostPrice) / DefaultCostPrice) * 100m, 1)
+            : 0m;
+
     partial void OnSearchTextChanged(string value) => _ = LoadItemsOnlyAsync();
     partial void OnUnitsPerPackChanged(int value) => AutoComputeSellPrice();
     partial void OnDefaultUnitSellPriceChanged(decimal value) => AutoComputeSellPrice();
-    partial void OnPricingModeChanged(PricingMode value) => AutoComputeSellPrice();
+    partial void OnDefaultCostPriceChanged(decimal value) => NotifyMarginChanged();
+    partial void OnPricingModeChanged(PricingMode value)
+    {
+        OnPropertyChanged(nameof(IsUnitBased));
+        OnPropertyChanged(nameof(IsConsumable));
+        AutoComputeSellPrice();
+    }
+
+    private void NotifyMarginChanged()
+    {
+        OnPropertyChanged(nameof(PreviewProfitAmount));
+        OnPropertyChanged(nameof(PreviewProfitPercent));
+    }
 
     private void AutoComputeSellPrice()
     {
@@ -75,6 +95,7 @@ public partial class CatalogViewModel : ObservableObject
         {
             DefaultSellPrice = Math.Round(DefaultUnitSellPrice, 2);
         }
+        NotifyMarginChanged();
     }
 
     public async Task LoadAsync()
@@ -116,18 +137,21 @@ public partial class CatalogViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SaveItemAsync()
+    private async Task SaveItemAsync() => await SaveItemCoreAsync();
+
+    public async Task<bool> SaveItemCoreAsync()
     {
         if (string.IsNullOrWhiteSpace(ItemName))
         {
             StatusMessage = "يرجى إدخال اسم الصنف.";
-            return;
+            return false;
         }
 
         AutoComputeSellPrice();
         await using var db = await _dbFactory.CreateDbContextAsync();
 
-        if (EditingItemId == 0)
+        bool isEdit = EditingItemId > 0;
+        if (!isEdit)
         {
             db.CatalogItems.Add(new CatalogItem
             {
@@ -162,11 +186,13 @@ public partial class CatalogViewModel : ObservableObject
         await db.SaveChangesAsync();
         ClearItemForm();
         await LoadItemsOnlyAsync();
-        StatusMessage = "تم حفظ الصنف في الكتالوج الذكي بنجاح.";
+        StatusMessage = isEdit ? "تم تحديث الصنف بنجاح." : "تم حفظ الصنف في الكتالوج الذكي بنجاح.";
+        _appState.ShowToast(StatusMessage);
+        return true;
     }
 
     [RelayCommand]
-    private void EditItem(CatalogItem? item)
+    public void EditItem(CatalogItem? item)
     {
         if (item == null) return;
         EditingItemId = item.Id;
@@ -197,7 +223,7 @@ public partial class CatalogViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearItemForm()
+    public void ClearItemForm()
     {
         EditingItemId = 0;
         ItemName = string.Empty;
@@ -206,8 +232,10 @@ public partial class CatalogViewModel : ObservableObject
         DefaultUnitSellPrice = 0m;
         DefaultCostPrice = 0m;
         DefaultSellPrice = 0m;
-        SelectedCategory = null;
+        SelectedCategory = Categories.FirstOrDefault();
         ItemIsActive = true;
+        StatusMessage = string.Empty;
+        NotifyMarginChanged();
     }
 
     [RelayCommand]
@@ -215,16 +243,19 @@ public partial class CatalogViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(NewCategoryName)) return;
         await using var db = await _dbFactory.CreateDbContextAsync();
-        db.ItemCategories.Add(new ItemCategory
+        var cat = new ItemCategory
         {
             Name = NewCategoryName.Trim(),
             IsProfitGroup = NewCategoryIsProfitGroup,
             ColorHex = NewCategoryIsProfitGroup ? "#10B981" : "#3B82F6"
-        });
+        };
+        db.ItemCategories.Add(cat);
         await db.SaveChangesAsync();
         NewCategoryName = string.Empty;
         await LoadAsync();
+        SelectedCategory = Categories.FirstOrDefault(c => c.Id == cat.Id);
         StatusMessage = "تمت إضافة المجموعة / الفئة بنجاح.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
@@ -242,5 +273,6 @@ public partial class CatalogViewModel : ObservableObject
         NewSupplierIsGameya = false;
         await LoadAsync();
         StatusMessage = "تمت إضافة المورد بنجاح.";
+        _appState.ShowToast(StatusMessage);
     }
 }

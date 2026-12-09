@@ -1,0 +1,338 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using BuffetManager.App.Helpers;
+using BuffetManager.App.Services;
+using BuffetManager.App.ViewModels;
+using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
+using Microsoft.Win32;
+using Wpf.Ui.Controls;
+
+namespace BuffetManager.App.Views.Wizards;
+
+public partial class InvoiceWizardDialog : FluentWindow
+{
+    private readonly InvoicesViewModel _vm;
+    private readonly AppStateService _appState;
+    private readonly Func<string, Task<bool>>? _scanCallbackAsync;
+    private int _step = 1;
+
+    public InvoiceWizardDialog(
+        InvoicesViewModel vm,
+        AppStateService appState,
+        int initialStep = 1,
+        Func<string, Task<bool>>? scanCallbackAsync = null)
+    {
+        _vm = vm;
+        _appState = appState;
+        _scanCallbackAsync = scanCallbackAsync;
+        DataContext = vm;
+        InitializeComponent();
+
+        WizardTitleBar.Title = vm.EditingInvoiceId > 0
+            ? $"معالج تعديل الفاتورة رقم #{vm.EditingInvoiceId}"
+            : "معالج تسجيل فاتورة جديدة";
+
+        Loaded += (_, _) =>
+        {
+            SyncSourceCards();
+            SyncPricingCards();
+            WizItemSuggestBox.ItemsSource = _vm.FilterCatalogItems(string.Empty);
+            GoToStep(initialStep);
+        };
+    }
+
+    private void GoToStep(int step)
+    {
+        _step = Math.Clamp(step, 1, 3);
+        WizardErrorText.Text = string.Empty;
+
+        Step1Panel.Visibility = _step == 1 ? Visibility.Visible : Visibility.Collapsed;
+        Step2Panel.Visibility = _step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        Step3Panel.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
+
+        PrevBtn.Visibility = _step > 1 ? Visibility.Visible : Visibility.Collapsed;
+        NextBtn.Visibility = _step < 3 ? Visibility.Visible : Visibility.Collapsed;
+        SaveBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
+        SavePdfBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
+        NextBtn.Content = _step == 1 ? "التالي: الأصناف" : "التالي: المراجعة";
+
+        UpdateStepCircle(Step1Circle, null, _step >= 1);
+        UpdateStepCircle(Step2Circle, Step2CircleText, _step >= 2);
+        UpdateStepCircle(Step3Circle, Step3CircleText, _step >= 3);
+
+        if (_step == 2)
+        {
+            Dispatcher.BeginInvoke(() => WizItemSuggestBox.Focus());
+        }
+    }
+
+    private static void UpdateStepCircle(Border circle, System.Windows.Controls.TextBlock? label, bool active)
+    {
+        circle.Background = active
+            ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81))
+            : Brushes.Transparent;
+        if (label != null)
+        {
+            label.Foreground = active
+                ? Brushes.White
+                : (Brush)Application.Current.Resources["PrimaryTextBrush"];
+        }
+    }
+
+    private void SyncSourceCards()
+    {
+        CardGameya.IsChecked = _vm.SourceType == InvoiceSourceType.Gameya;
+        CardExtGoods.IsChecked = _vm.SourceType == InvoiceSourceType.ExternalGoods;
+        CardExtExp.IsChecked = _vm.SourceType == InvoiceSourceType.ExternalExpense;
+    }
+
+    private void SyncPricingCards()
+    {
+        ModeUnitBtn.IsChecked = _vm.QuickPricingMode == PricingMode.UnitBased;
+        ModeDirectBtn.IsChecked = _vm.QuickPricingMode == PricingMode.DirectPrice;
+        ModeZeroBtn.IsChecked = _vm.QuickPricingMode == PricingMode.ConsumableZero;
+    }
+
+    private void SourceCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<InvoiceSourceType>(tag, out var src))
+        {
+            _vm.SourceType = src;
+            SyncPricingCards();
+        }
+    }
+
+    private void PricingCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<PricingMode>(tag, out var mode))
+        {
+            _vm.QuickPricingMode = mode;
+        }
+    }
+
+    private void Step1Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(1);
+    private void Step2Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(2);
+    private void Step3Header_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.Lines.Count == 0)
+        {
+            WizardErrorText.Text = "أضف صنفاً واحداً على الأقل قبل الانتقال للمراجعة.";
+            GoToStep(2);
+            return;
+        }
+        GoToStep(3);
+    }
+
+    private void Prev_Click(object sender, RoutedEventArgs e) => GoToStep(_step - 1);
+
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        if (_step == 1)
+        {
+            if (_vm.SelectedSupplier == null)
+            {
+                WizardErrorText.Text = "يرجى اختيار المورد أولاً.";
+                return;
+            }
+            GoToStep(2);
+        }
+        else if (_step == 2)
+        {
+            if (_vm.Lines.Count == 0)
+            {
+                WizardErrorText.Text = "أضف صنفاً واحداً على الأقل للمتابعة.";
+                WizItemSuggestBox.Focus();
+                return;
+            }
+            GoToStep(3);
+        }
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var saved = await _vm.SaveInvoiceCoreAsync();
+        if (saved == null)
+        {
+            WizardErrorText.Text = _vm.StatusMessage;
+            return;
+        }
+        DialogResult = true;
+        Close();
+    }
+
+    private async void SaveAndPdf_Click(object sender, RoutedEventArgs e)
+    {
+        var saved = await _vm.SaveInvoiceCoreAsync();
+        if (saved == null)
+        {
+            WizardErrorText.Text = _vm.StatusMessage;
+            return;
+        }
+
+        var dlg = new SaveFileDialog
+        {
+            Title = "حفظ بيان تربيح الفاتورة PDF",
+            Filter = "PDF Document|*.pdf",
+            FileName = $"Invoice_{saved.StatementNumber ?? saved.Id.ToString()}_{saved.InvoiceDate:yyyyMMdd}.pdf"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            ReportExportService.ExportInvoicePdf(
+                saved,
+                _appState.LiveGameyaDebt - (saved.SourceType == InvoiceSourceType.Gameya ? saved.TotalCost : 0m),
+                _appState.LiveGameyaDebt,
+                _appState.BuffetTitle,
+                dlg.FileName);
+            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+        }
+
+        DialogResult = true;
+        Close();
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Cancel_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            Save_Click(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void AttachImage_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختر صورة الفاتورة",
+            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.bmp;*.pdf|كل الملفات|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _vm.ImagePath = BackupService.SaveAttachmentCopy(dlg.FileName);
+            WizardErrorText.Text = "تم إرفاق صورة الفاتورة بنجاح.";
+        }
+    }
+
+    private async void ScanFromWizard_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
+            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+        };
+        if (dlg.ShowDialog() != true || _scanCallbackAsync == null) return;
+
+        bool imported = await _scanCallbackAsync(dlg.FileName);
+        if (imported)
+        {
+            SyncSourceCards();
+            GoToStep(2);
+        }
+        else
+        {
+            WizardErrorText.Text = _vm.StatusMessage;
+        }
+    }
+
+    private void WizItemSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        {
+            sender.ItemsSource = _vm.FilterCatalogItems(sender.Text);
+        }
+    }
+
+    private void WizItemSuggestBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is CatalogItem item)
+        {
+            _vm.SelectedCatalogItem = item;
+            SyncPricingCards();
+            Dispatcher.BeginInvoke(() => EnterKeyTraversalBehavior.FocusControl(WizQtyBox));
+        }
+    }
+
+    private void WizItemSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var query = string.IsNullOrWhiteSpace(args.QueryText) ? sender.Text : args.QueryText;
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var exact = _vm.FilterCatalogItems(query).FirstOrDefault();
+            if (exact != null && string.Equals(
+                GeminiInvoiceScannerService.NormalizeArabic(exact.Name),
+                GeminiInvoiceScannerService.NormalizeArabic(query),
+                StringComparison.Ordinal))
+            {
+                _vm.SelectedCatalogItem = exact;
+                SyncPricingCards();
+            }
+        }
+        Dispatcher.BeginInvoke(() => EnterKeyTraversalBehavior.FocusControl(WizQtyBox));
+    }
+
+    private void WizItemSuggestBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !WizItemSuggestBox.IsSuggestionListOpen)
+        {
+            EnterKeyTraversalBehavior.FocusControl(WizQtyBox);
+            e.Handled = true;
+        }
+    }
+
+    private void WizCostBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (_vm.QuickIsConsumable)
+            AddQuickLineAndRefocus();
+        else
+            EnterKeyTraversalBehavior.FocusControl(WizSellBox);
+        e.Handled = true;
+    }
+
+    private void WizSellBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        AddQuickLineAndRefocus();
+        e.Handled = true;
+    }
+
+    private void AddOrUpdateLine_Click(object sender, RoutedEventArgs e) => AddQuickLineAndRefocus();
+
+    private void AddQuickLineAndRefocus()
+    {
+        _vm.AddQuickLineCommand.Execute(null);
+        if (!string.IsNullOrWhiteSpace(_vm.StatusMessage))
+            WizardErrorText.Text = _vm.StatusMessage;
+        else
+            WizardErrorText.Text = string.Empty;
+
+        SyncPricingCards();
+        WizItemSuggestBox.ItemsSource = _vm.FilterCatalogItems(string.Empty);
+        Dispatcher.BeginInvoke(() => WizItemSuggestBox.Focus());
+    }
+
+    private void EditLineFromGrid_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is InvoiceLineVm line)
+        {
+            _vm.BeginEditLineCommand.Execute(line);
+            SyncPricingCards();
+            WizQtyBox.Focus();
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Windows;
+using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using Microsoft.Win32;
 using Wpf.Ui.Controls;
@@ -14,6 +15,8 @@ public partial class OnboardingWindow : FluentWindow
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        Title = $"حِسبة {AppStateService.AppVersion} — معالج الإعداد الأولي";
+        OnboardingTitleBar.Title = $"معالج الإعداد الأولي لنظام حِسبة ({AppStateService.AppVersion})";
         Loaded += async (_, _) => await _vm.InitializeFromDbAsync();
     }
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using BuffetManager.Core.Data;
@@ -20,19 +21,36 @@ public class AppStateService
         _dbFactory = dbFactory;
     }
 
-    public const string AppVersion = "v1.6.0";
+    public static string AppVersion
+    {
+        get
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v2.1.0";
+        }
+    }
+
     public int ActiveCycleId { get; private set; }
     public string ActiveCycleName { get; private set; } = string.Empty;
     public string BuffetTitle { get; private set; } = "حِسبة — بوفيه مركز تدريب المجندين";
     public bool IsDarkTheme { get; private set; } = true;
     public decimal LiveFloorBalance { get; private set; }
     public decimal LiveGameyaDebt { get; private set; }
+    public int PendingInvoicesBadgeCount { get; private set; }
+    public int PendingDraftAuditsBadgeCount { get; private set; }
 
     public event Action? StateChanged;
     public event Action<string>? NavigateRequested;
+    public event Action<string, bool>? ToastRequested;
 
     public string? PendingNavigationParameter { get; private set; }
     public bool IsModalDialogOpen { get; set; }
+
+    public void ShowToast(string message, bool isError = false)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        ToastRequested?.Invoke(message, isError);
+    }
 
     public async Task RefreshStateAsync()
     {
@@ -47,6 +65,14 @@ public class AppStateService
         IsDarkTheme = settings?.IsDarkTheme ?? true;
         LiveFloorBalance = await acct.ComputeFloorBalanceAsync(cycle.Id);
         LiveGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
+
+        var inboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
+        var scanCount = await db.PendingScanJobs.CountAsync(j =>
+            j.Status == PendingScanStatus.Queued ||
+            j.Status == PendingScanStatus.Failed ||
+            j.Status == PendingScanStatus.NeedsReview);
+        PendingInvoicesBadgeCount = inboxCount + scanCount;
+        PendingDraftAuditsBadgeCount = await db.InventoryAudits.CountAsync(a => a.IsDraft);
 
         StateChanged?.Invoke();
         WeakReferenceMessenger.Default.Send(new BuffetStateChangedMessage("state"));

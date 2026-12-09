@@ -394,4 +394,49 @@ public class AccountingServiceTests : IDisposable
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task EditReturnAndPayment_RecalculateFloorAndDebtAccurately()
+    {
+        var cycle = await _service.GetOrCreateActiveCycleAsync();
+        cycle.OpeningFloor = 10_000m;
+        cycle.OpeningGameyaDebt = 8_000m;
+        await _db.SaveChangesAsync();
+
+        var ret = await _service.RecordReturnAsync(new ReturnRecord
+        {
+            CycleId = cycle.Id,
+            ReturnDate = DateTime.Today,
+            SourceType = ReturnSourceType.Gameya,
+            Description = "مرتجع أولي",
+            TotalCostReturned = 400m,
+            TotalSellReturned = 500m
+        });
+
+        Assert.Equal(9_500m, await _service.ComputeFloorBalanceAsync(cycle.Id));
+        Assert.Equal(7_600m, await _service.ComputeGameyaDebtAtCycleEndAsync(cycle.Id));
+
+        // Simulate editing the return via ReturnWizardDialog
+        ret.TotalCostReturned = 600m;
+        ret.TotalSellReturned = 750m;
+        ret.Description = "مرتجع معدل";
+        await _service.RecordReturnAsync(ret);
+
+        Assert.Equal(9_250m, await _service.ComputeFloorBalanceAsync(cycle.Id));
+        Assert.Equal(7_400m, await _service.ComputeGameyaDebtAtCycleEndAsync(cycle.Id));
+
+        // Simulate recording & editing a GameyaPayment via GameyaPaymentDialog
+        var pay = await _service.RecordGameyaPaymentAsync(new GameyaPayment
+        {
+            CycleId = cycle.Id,
+            PaymentDate = DateTime.Today,
+            Amount = 1_000m,
+            ReceiptRef = "P-1"
+        });
+        Assert.Equal(6_400m, await _service.ComputeGameyaDebtAtCycleEndAsync(cycle.Id));
+
+        pay.Amount = 1_400m;
+        await _service.RecordGameyaPaymentAsync(pay);
+        Assert.Equal(6_000m, await _service.ComputeGameyaDebtAtCycleEndAsync(cycle.Id));
+    }
 }

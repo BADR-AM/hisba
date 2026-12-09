@@ -20,7 +20,8 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         _appState = appState;
     }
 
-    // Tab 1: Returns
+    // Returns (Add / Edit via ReturnWizardDialog)
+    [ObservableProperty] private int _editingReturnId;
     [ObservableProperty] private ReturnSourceType _returnSourceType = ReturnSourceType.Gameya;
     [ObservableProperty] private DateTime _returnDate = DateTime.Today;
     [ObservableProperty] private string _returnDescription = string.Empty;
@@ -28,9 +29,13 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     [ObservableProperty] private decimal _returnSellValue;
     [ObservableProperty] private decimal _returnCashRefunded;
     [ObservableProperty] private string _returnNotes = string.Empty;
+    [ObservableProperty] private CatalogItem? _selectedReturnCatalogItem;
+    [ObservableProperty] private decimal _returnQuantity = 1m;
+    [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
     [ObservableProperty] private ObservableCollection<ReturnRecord> _returnsHistory = new();
 
-    // Tab 2: Gameya Payments & Statement
+    // Gameya Payments & Statement (Add / Edit via GameyaPaymentDialog)
+    [ObservableProperty] private int _editingPaymentId;
     [ObservableProperty] private DateTime _paymentDate = DateTime.Today;
     [ObservableProperty] private decimal _paymentAmount;
     [ObservableProperty] private string _paymentReceiptRef = string.Empty;
@@ -44,11 +49,41 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
     public bool IsExternalReturn => ReturnSourceType == ReturnSourceType.External;
     public bool IsGameyaReturn => ReturnSourceType == ReturnSourceType.Gameya;
+    public bool IsWasteReturn => ReturnSourceType == ReturnSourceType.WasteOrDamage;
+    public decimal PreviewDebtAfterPayment => Math.Max(0m, CurrentGameyaDebt - PaymentAmount);
+
+    partial void OnPaymentAmountChanged(decimal value) => OnPropertyChanged(nameof(PreviewDebtAfterPayment));
+    partial void OnCurrentGameyaDebtChanged(decimal value) => OnPropertyChanged(nameof(PreviewDebtAfterPayment));
 
     partial void OnReturnSourceTypeChanged(ReturnSourceType value)
     {
         OnPropertyChanged(nameof(IsExternalReturn));
         OnPropertyChanged(nameof(IsGameyaReturn));
+        OnPropertyChanged(nameof(IsWasteReturn));
+    }
+
+    partial void OnSelectedReturnCatalogItemChanged(CatalogItem? value)
+    {
+        if (value == null) return;
+        ReturnDescription = $"{value.Name} ({ReturnQuantity:0.##})";
+        RecalculateReturnFromCatalogItem();
+    }
+
+    partial void OnReturnQuantityChanged(decimal value)
+    {
+        if (SelectedReturnCatalogItem == null) return;
+        ReturnDescription = $"{SelectedReturnCatalogItem.Name} ({Math.Max(0.1m, value):0.##})";
+        RecalculateReturnFromCatalogItem();
+    }
+
+    private void RecalculateReturnFromCatalogItem()
+    {
+        if (SelectedReturnCatalogItem == null) return;
+        var qty = Math.Max(0.1m, ReturnQuantity);
+        ReturnCost = Math.Round(qty * SelectedReturnCatalogItem.DefaultCostPrice, 2);
+        ReturnSellValue = Math.Round(qty * SelectedReturnCatalogItem.DefaultSellPrice, 2);
+        if (IsExternalReturn)
+            ReturnCashRefunded = ReturnCost;
     }
 
     public async Task LoadAsync()
@@ -59,6 +94,9 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
         CurrentGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
         Statement = await acct.GetGameyaStatementAsync(cycle.Id);
+
+        CatalogItems = new ObservableCollection<CatalogItem>(
+            await db.CatalogItems.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync());
 
         ReturnsHistory = new ObservableCollection<ReturnRecord>(
             await db.Returns.Include(r => r.Supplier)
@@ -75,18 +113,72 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
                 .ToListAsync());
     }
 
+    public void BeginNewReturn(ReturnSourceType initialType = ReturnSourceType.Gameya)
+    {
+        EditingReturnId = 0;
+        ReturnSourceType = initialType;
+        ReturnDate = DateTime.Today;
+        SelectedReturnCatalogItem = null;
+        ReturnQuantity = 1m;
+        ReturnDescription = string.Empty;
+        ReturnCost = 0m;
+        ReturnSellValue = 0m;
+        ReturnCashRefunded = 0m;
+        ReturnNotes = string.Empty;
+        StatusMessage = string.Empty;
+    }
+
+    public void BeginEditReturn(ReturnRecord record)
+    {
+        EditingReturnId = record.Id;
+        ReturnSourceType = record.SourceType;
+        ReturnDate = record.ReturnDate;
+        SelectedReturnCatalogItem = null;
+        ReturnQuantity = 1m;
+        ReturnDescription = record.Description;
+        ReturnCost = record.TotalCostReturned;
+        ReturnSellValue = record.TotalSellReturned;
+        ReturnCashRefunded = record.CashRefunded;
+        ReturnNotes = record.Notes ?? string.Empty;
+        StatusMessage = string.Empty;
+    }
+
+    public void BeginNewPayment()
+    {
+        EditingPaymentId = 0;
+        PaymentDate = DateTime.Today;
+        PaymentAmount = 0m;
+        PaymentReceiptRef = string.Empty;
+        PaidFromBuffetCash = true;
+        PaymentNotes = string.Empty;
+        StatusMessage = string.Empty;
+    }
+
+    public void BeginEditPayment(GameyaPayment payment)
+    {
+        EditingPaymentId = payment.Id;
+        PaymentDate = payment.PaymentDate;
+        PaymentAmount = payment.Amount;
+        PaymentReceiptRef = payment.ReceiptRef ?? string.Empty;
+        PaidFromBuffetCash = payment.PaidFromBuffetCash;
+        PaymentNotes = payment.Notes ?? string.Empty;
+        StatusMessage = string.Empty;
+    }
+
     [RelayCommand]
-    private async Task SaveReturnAsync()
+    private async Task SaveReturnAsync() => await SaveReturnCoreAsync();
+
+    public async Task<bool> SaveReturnCoreAsync()
     {
         if (string.IsNullOrWhiteSpace(ReturnDescription))
         {
             StatusMessage = "يرجى كتابة بيان المرتجع أو التالف.";
-            return;
+            return false;
         }
         if (ReturnCost < 0 || ReturnSellValue < 0)
         {
             StatusMessage = "القيم لا يمكن أن تكون سالبة.";
-            return;
+            return false;
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -101,6 +193,7 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
         var record = new ReturnRecord
         {
+            Id = EditingReturnId,
             CycleId = cycle.Id,
             ReturnDate = ReturnDate.Date,
             SourceType = ReturnSourceType,
@@ -116,12 +209,10 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         await _appState.RefreshStateAsync();
         await LoadAsync();
 
-        ReturnDescription = string.Empty;
-        ReturnCost = 0m;
-        ReturnSellValue = 0m;
-        ReturnCashRefunded = 0m;
-        ReturnNotes = string.Empty;
-        StatusMessage = "تم تسجيل المرتجع وتحديث الأرضية وحساب الجمعية.";
+        var actionWord = EditingReturnId > 0 ? "تحديث" : "تسجيل";
+        BeginNewReturn();
+        _appState.ShowToast($"تم {actionWord} المرتجع وتحديث الأرضية وحساب الجمعية.");
+        return true;
     }
 
     [RelayCommand]
@@ -133,16 +224,18 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         await acct.DeleteReturnAsync(record.Id);
         await _appState.RefreshStateAsync();
         await LoadAsync();
-        StatusMessage = "تم حذف سجل المرتجع.";
+        _appState.ShowToast("تم حذف سجل المرتجع وإعادة احتساب الأرصدة.");
     }
 
     [RelayCommand]
-    private async Task SavePaymentAsync()
+    private async Task SavePaymentAsync() => await SavePaymentCoreAsync();
+
+    public async Task<bool> SavePaymentCoreAsync()
     {
         if (PaymentAmount <= 0)
         {
             StatusMessage = "يرجى إدخال مبلغ سداد صحيح أكبر من صفر.";
-            return;
+            return false;
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -151,6 +244,7 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
         await acct.RecordGameyaPaymentAsync(new GameyaPayment
         {
+            Id = EditingPaymentId,
             CycleId = cycle.Id,
             PaymentDate = PaymentDate.Date,
             Amount = PaymentAmount,
@@ -162,10 +256,10 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         await _appState.RefreshStateAsync();
         await LoadAsync();
 
-        PaymentAmount = 0m;
-        PaymentReceiptRef = string.Empty;
-        PaymentNotes = string.Empty;
-        StatusMessage = $"تم تسجيل دفعة السداد للجمعية! المتبقي حالياً: {CurrentGameyaDebt:N2} ج.م";
+        var actionWord = EditingPaymentId > 0 ? "تحديث" : "تسجيل";
+        BeginNewPayment();
+        _appState.ShowToast($"تم {actionWord} دفعة السداد! المتبقي للجمعية: {CurrentGameyaDebt:N2} ج.م");
+        return true;
     }
 
     [RelayCommand]
@@ -177,6 +271,6 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         await acct.DeleteGameyaPaymentAsync(payment.Id);
         await _appState.RefreshStateAsync();
         await LoadAsync();
-        StatusMessage = "تم حذف دفعة السداد وإعادة احتساب دين الجمعية.";
+        _appState.ShowToast("تم حذف دفعة السداد وإعادة احتساب دين الجمعية.");
     }
 }

@@ -2,10 +2,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using BuffetManager.App.Services;
 using BuffetManager.App.Views;
 using BuffetManager.Core.Data;
+using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,7 @@ public partial class MainWindow : FluentWindow
     private readonly LocalSyncServerService _syncServer;
     private readonly OfflineScanQueueService _scanQueue;
     private string _currentTag = "dashboard";
+    private CancellationTokenSource? _toastCts;
 
     public ICommand ShortcutNewInvoiceCommand { get; }
     public ICommand ShortcutSettlementCommand { get; }
@@ -47,6 +50,7 @@ public partial class MainWindow : FluentWindow
 
         _appState.StateChanged += UpdateSidebarInfo;
         _appState.NavigateRequested += NavigateToTag;
+        _appState.ToastRequested += ShowToastBanner;
         _syncServer.StatusChanged += UpdateFooterStatus;
         _syncServer.InboxItemReceived += _ => Dispatcher.Invoke(async () =>
         {
@@ -124,13 +128,77 @@ public partial class MainWindow : FluentWindow
     {
         Dispatcher.Invoke(() =>
         {
+            Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • خادم محلي";
             AppTitleBar.Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • خادم محلي";
             SidebarBuffetTitle.Text = _appState.BuffetTitle;
             SidebarCycleName.Text = $"{_appState.ActiveCycleName} • متصل";
             SidebarFloorText.Text = $"\u200E{_appState.LiveFloorBalance:N2} ج.م";
             SidebarDebtText.Text = $"\u200E{_appState.LiveGameyaDebt:N2} ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
+
+            if (_appState.PendingInvoicesBadgeCount > 0)
+            {
+                InvoicesBadgeText.Text = _appState.PendingInvoicesBadgeCount.ToString();
+                InvoicesBadgeBorder.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                InvoicesBadgeBorder.Visibility = Visibility.Collapsed;
+            }
+
+            if (_appState.PendingDraftAuditsBadgeCount > 0)
+            {
+                SettingsBadgeText.Text = _appState.PendingDraftAuditsBadgeCount.ToString();
+                SettingsBadgeBorder.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                SettingsBadgeBorder.Visibility = Visibility.Collapsed;
+            }
+
             UpdateFooterStatus();
+        });
+    }
+
+    private void ShowToastBanner(string message, bool isError)
+    {
+        Dispatcher.Invoke(async () =>
+        {
+            _toastCts?.Cancel();
+            _toastCts = new CancellationTokenSource();
+            var ct = _toastCts.Token;
+
+            ToastText.Text = message;
+            ToastBanner.Background = new SolidColorBrush(isError
+                ? Color.FromRgb(0x7F, 0x1D, 0x1D)
+                : Color.FromRgb(0x06, 0x5F, 0x46));
+            ToastBanner.BorderBrush = new SolidColorBrush(isError
+                ? Color.FromRgb(0xEF, 0x44, 0x44)
+                : Color.FromRgb(0x10, 0xB9, 0x81));
+            ToastIcon.Symbol = isError ? SymbolRegular.ErrorCircle24 : SymbolRegular.CheckmarkCircle24;
+            ToastIcon.Foreground = new SolidColorBrush(isError
+                ? Color.FromRgb(0xFC, 0xA5, 0xA5)
+                : Color.FromRgb(0x34, 0xD3, 0x99));
+
+            ToastBanner.Opacity = 0;
+            ToastBanner.Visibility = Visibility.Visible;
+            ToastBanner.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+
+            try
+            {
+                await Task.Delay(3500, ct);
+                var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(260));
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (!ct.IsCancellationRequested)
+                        ToastBanner.Visibility = Visibility.Collapsed;
+                };
+                ToastBanner.BeginAnimation(OpacityProperty, fadeOut);
+            }
+            catch (TaskCanceledException)
+            {
+                // Replaced by newer toast
+            }
         });
     }
 
@@ -242,27 +310,31 @@ public partial class MainWindow : FluentWindow
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
             var settings = await db.AppSettings.FirstOrDefaultAsync();
-            var path = BackupService.CreateBackup(BackupService.GetDatabasePath(), settings?.BackupFolderPath);
+            var path = BackupService.CreateBackup(
+                BackupService.GetDatabasePath(),
+                settings?.BackupFolderPath,
+                settings?.SecondaryBackupFolderPath,
+                settings?.BackupRetentionCount ?? 14);
             if (settings != null)
             {
-                settings.LastBackupAt = DateTime.Now;
-                await db.SaveChangesAsync();
+                using (db.BeginAuditSuppressedScope())
+                {
+                    settings.LastBackupAt = DateTime.Now;
+                    await db.SaveChangesAsync();
+                }
             }
-            System.Windows.MessageBox.Show(
-                $"تم حفظ نسخة احتياطية بنجاح في:\n{path}",
-                "نسخ احتياطي سريع",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Information,
-                System.Windows.MessageBoxResult.OK,
-                System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+            await new AuditLogService(db).RecordAsync(
+                AuditActionType.BackupAction,
+                nameof(BackupService),
+                null,
+                _appState.ActiveCycleId > 0 ? _appState.ActiveCycleId : null,
+                $"نسخ احتياطي سريع: {Path.GetFileName(path)}");
+
+            _appState.ShowToast($"تم حفظ النسخة الاحتياطية بنجاح: {Path.GetFileName(path)}");
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"حدث خطأ أثناء النسخ الاحتياطي:\n{ex.Message}",
-                "خطأ",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Error);
+            _appState.ShowToast($"فشل النسخ الاحتياطي: {ex.Message}", isError: true);
         }
     }
 }

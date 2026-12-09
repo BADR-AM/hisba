@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
+using BuffetManager.App.Views.Wizards;
 using BuffetManager.Core.Services;
 using Microsoft.Win32;
 
@@ -53,6 +54,24 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
         }
     }
 
+    private void OpenCycleCloseWizard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appState.IsModalDialogOpen) return;
+        _appState.IsModalDialogOpen = true;
+        try
+        {
+            var dlg = new CycleCloseWizardDialog(_vm)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            dlg.ShowDialog();
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
+        }
+    }
+
     private void CloseCycleConfirm_Click(object sender, RoutedEventArgs e)
     {
         var confirm = MessageBox.Show(
@@ -92,7 +111,7 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
                 await _appState.RefreshStateAsync();
                 await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
                 await _vm.LoadAsync();
-                _vm.StatusMessage = "تمت استعادة النسخة الاحتياطية بنجاح!";
+                _appState.ShowToast("تمت استعادة النسخة الاحتياطية بنجاح!");
             }
         }
     }

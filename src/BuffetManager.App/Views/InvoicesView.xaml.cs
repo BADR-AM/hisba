@@ -3,13 +3,12 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using BuffetManager.App.Helpers;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
+using BuffetManager.App.Views.Wizards;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
 using Microsoft.Win32;
-using Wpf.Ui.Controls;
 using MessageBoxButton = System.Windows.MessageBoxButton;
 using MessageBoxResult = System.Windows.MessageBoxResult;
 
@@ -27,21 +26,10 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         DataContext = vm;
         InitializeComponent();
 
-        _vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(InvoicesViewModel.SourceType))
-                SyncRadioButtons();
-        };
-        _vm.ValidationFailedFocusRequested += OnValidationFailedFocusRequested;
         _vm.ReviewJobRequested += job => Dispatcher.InvokeAsync(() => OpenReviewDialogForJobAsync(job));
     }
 
-    public async Task LoadAsync()
-    {
-        await _vm.LoadAsync();
-        SyncRadioButtons();
-        QuickItemSuggestBox.ItemsSource = _vm.FilterCatalogItems(QuickItemSuggestBox.Text);
-    }
+    public Task LoadAsync() => _vm.LoadAsync();
 
     public void FocusPrimaryInput(string? navigationParameter = null)
     {
@@ -50,7 +38,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             if (string.Equals(navigationParameter, "NewInvoice", StringComparison.OrdinalIgnoreCase))
             {
                 _vm.ClearForm();
-                QuickItemSuggestBox.Focus();
+                OpenWizardDialog(initialStep: 1);
             }
             else if (string.Equals(navigationParameter, "MobileInbox", StringComparison.OrdinalIgnoreCase))
             {
@@ -60,152 +48,100 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             {
                 ScanQueueCard.BringIntoView();
             }
-            else
-            {
-                QuickItemSuggestBox.Focus();
-            }
         });
     }
 
-    public Task ExecuteSaveShortcutAsync() => _vm.SaveInvoiceCommand.ExecuteAsync(null);
+    public Task ExecuteSaveShortcutAsync() => Task.CompletedTask;
 
     public void ExecuteCancelOrEscape()
     {
+        _vm.HistorySearchText = string.Empty;
+        _vm.HistorySourceFilter = "الكل";
+    }
+
+    private void NewInvoiceWizard_Click(object sender, RoutedEventArgs e)
+    {
         _vm.ClearForm();
-        _vm.StatusMessage = "تم إلغاء التعديل الحالي وتجهيز فاتورة جديدة.";
-        QuickItemSuggestBox.Focus();
+        OpenWizardDialog(initialStep: 1);
     }
 
-    private void OnValidationFailedFocusRequested(int lineIndex, string fieldHint)
+    private async void EditInvoiceWizard_Click(object sender, RoutedEventArgs e)
     {
-        Dispatcher.BeginInvoke(() =>
+        if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
         {
-            if (lineIndex >= 0 && lineIndex < _vm.Lines.Count)
+            await _vm.EditInvoiceAsync(inv);
+            OpenWizardDialog(initialStep: 2);
+        }
+    }
+
+    private async void OpenInboxInWizard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item)
+        {
+            _vm.ClearForm();
+            await _vm.AttachMobileInboxCommand.ExecuteAsync(item);
+            OpenWizardDialog(initialStep: 2);
+        }
+    }
+
+    private void OpenWizardDialog(int initialStep)
+    {
+        if (_appState.IsModalDialogOpen) return;
+        _appState.IsModalDialogOpen = true;
+        try
+        {
+            var dlg = new InvoiceWizardDialog(_vm, _appState, initialStep, ScanFromWizardAsync)
             {
-                LinesDataGrid.SelectedIndex = lineIndex;
-                LinesDataGrid.ScrollIntoView(_vm.Lines[lineIndex]);
-                LinesDataGrid.Focus();
-            }
-            else
+                Owner = Window.GetWindow(this)
+            };
+            dlg.ShowDialog();
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
+        }
+    }
+
+    private async Task<bool> ScanFromWizardAsync(string filePath)
+    {
+        var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(filePath);
+        if (readyForReview && job != null)
+        {
+            var reviewVm = await _vm.CreateReviewViewModelAsync(job);
+            if (reviewVm != null)
             {
-                QuickItemSuggestBox.Focus();
+                var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (reviewDlg.ShowDialog() == true)
+                {
+                    await _vm.ApplyReviewedScanAsync(reviewVm);
+                    return true;
+                }
             }
-        });
-    }
-
-    private void SyncRadioButtons()
-    {
-        RadioGameya.IsChecked = _vm.SourceType == InvoiceSourceType.Gameya;
-        RadioExtGoods.IsChecked = _vm.SourceType == InvoiceSourceType.ExternalGoods;
-        RadioExtExp.IsChecked = _vm.SourceType == InvoiceSourceType.ExternalExpense;
-    }
-
-    private void InvTypeRadio_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<InvoiceSourceType>(tag, out var parsed))
-        {
-            _vm.SourceType = parsed;
+            return false;
         }
-    }
 
-    private void QuickItemSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        if (missingKey)
         {
-            var filtered = _vm.FilterCatalogItems(sender.Text);
-            sender.ItemsSource = filtered;
+            _vm.StatusMessage = "تم حفظ الصورة في الطابور، لكن أضف مفتاح Gemini من الإعدادات لتفعيل القراءة التلقائية.";
+            return false;
         }
-    }
 
-    private void QuickItemSuggestBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is CatalogItem item)
+        if (queuedOffline)
         {
-            _vm.SelectedCatalogItem = item;
-            Dispatcher.BeginInvoke(() => EnterKeyTraversalBehavior.FocusControl(QuickQtyBox));
+            _vm.StatusMessage = message;
         }
+        return false;
     }
 
-    private void QuickItemSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        var query = string.IsNullOrWhiteSpace(args.QueryText) ? sender.Text : args.QueryText;
-        if (!string.IsNullOrWhiteSpace(query))
+        if (e.Key == Key.Enter)
         {
-            var exact = _vm.FilterCatalogItems(query).FirstOrDefault();
-            if (exact != null && string.Equals(
-                GeminiInvoiceScannerService.NormalizeArabic(exact.Name),
-                GeminiInvoiceScannerService.NormalizeArabic(query),
-                StringComparison.Ordinal))
-            {
-                _vm.SelectedCatalogItem = exact;
-            }
-        }
-        Dispatcher.BeginInvoke(() => EnterKeyTraversalBehavior.FocusControl(QuickQtyBox));
-    }
-
-    private void QuickItemSuggestBox_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && !QuickItemSuggestBox.IsSuggestionListOpen)
-        {
-            EnterKeyTraversalBehavior.FocusControl(QuickQtyBox);
+            _vm.LoadHistoryCommand.Execute(null);
             e.Handled = true;
-        }
-    }
-
-    private void QuickUnitCostBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-
-        if (_vm.QuickPricingMode == PricingMode.ConsumableZero)
-        {
-            AddQuickLineAndRefocus();
-        }
-        else
-        {
-            EnterKeyTraversalBehavior.FocusControl(QuickUnitSellBox);
-        }
-        e.Handled = true;
-    }
-
-    private void QuickUnitSellBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        AddQuickLineAndRefocus();
-        e.Handled = true;
-    }
-
-    private void AddQuickLineButton_Click(object sender, RoutedEventArgs e)
-    {
-        AddQuickLineAndRefocus();
-    }
-
-    private void AddQuickLineAndRefocus()
-    {
-        _vm.AddQuickLineCommand.Execute(null);
-        QuickItemSuggestBox.ItemsSource = _vm.FilterCatalogItems(string.Empty);
-        Dispatcher.BeginInvoke(() => QuickItemSuggestBox.Focus());
-    }
-
-    private void LinesDataGrid_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Delete && _vm.SelectedLine != null && e.OriginalSource is not System.Windows.Controls.TextBox)
-        {
-            _vm.RemoveSelectedLineCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    private void AttachImage_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog
-        {
-            Title = "اختر صورة الفاتورة",
-            Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.bmp;*.pdf|كل الملفات|*.*"
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            _vm.ImagePath = BackupService.SaveAttachmentCopy(dlg.FileName);
-            _vm.StatusMessage = "تم إرفاق صورة الفاتورة بنجاح.";
         }
     }
 
@@ -238,8 +174,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
         else if (queuedOffline)
         {
-            System.Windows.MessageBox.Show(message, "طابور العمل دون إنترنت", MessageBoxButton.OK, MessageBoxImage.Information,
-                MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            _appState.ShowToast(message);
         }
     }
 
@@ -258,7 +193,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             else if (missingKey)
             {
                 var goSettings = System.Windows.MessageBox.Show(
-                    "تم حفظ الصورة محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات؟",
+                    "تم حفظ الصورة محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته؟",
                     "تفعيل القراءة الذكية",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information,
@@ -270,8 +205,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             }
             else if (queuedOffline)
             {
-                System.Windows.MessageBox.Show(message, "طابور العمل دون إنترنت", MessageBoxButton.OK, MessageBoxImage.Information,
-                    MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                _appState.ShowToast(message);
             }
         }
     }
@@ -299,6 +233,12 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             if (dlg.ShowDialog() == true)
             {
                 await _vm.ApplyReviewedScanAsync(reviewVm);
+                // Open step 3 of the wizard right away so the operator confirms impact and clicks Save
+                var wiz = new InvoiceWizardDialog(_vm, _appState, initialStep: 3, ScanFromWizardAsync)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                wiz.ShowDialog();
             }
         }
         finally
@@ -314,7 +254,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             if (File.Exists(inv.ImagePath))
                 Process.Start(new ProcessStartInfo(inv.ImagePath) { UseShellExecute = true });
             else
-                System.Windows.MessageBox.Show("لم يتم العثور على ملف الصورة المرفقة.", "تنبيه", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                _appState.ShowToast("لم يتم العثور على ملف الصورة المرفقة.", isError: true);
         }
     }
 
@@ -328,13 +268,16 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                 var res = System.Windows.MessageBox.Show(
                     $"هل أنت متأكد من حذف الفاتورة ({inv.InvoiceDate:yyyy-MM-dd} — تكلفة {inv.TotalCost:N2} ج.م)؟",
                     "تأكيد الحذف",
-                    System.Windows.MessageBoxButton.YesNo,
-                    System.Windows.MessageBoxImage.Warning,
-                    System.Windows.MessageBoxResult.No,
-                    System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
 
-                if (res == System.Windows.MessageBoxResult.Yes)
+                if (res == MessageBoxResult.Yes)
+                {
                     _vm.DeleteInvoiceCommand.Execute(inv);
+                    _appState.ShowToast("تم حذف الفاتورة وإعادة احتساب الأرصدة.");
+                }
             }
             finally
             {
@@ -363,6 +306,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                     dlg.FileName);
 
                 Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+                _appState.ShowToast("تم تصدير بيان الفاتورة بصيغة PDF بنجاح.");
             }
         }
     }

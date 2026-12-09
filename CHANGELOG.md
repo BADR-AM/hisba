@@ -1,5 +1,11 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v2.1.0] - 2026-12-09
+- **تجربة المعالجات التفاعلية السهلة (`Wizards`) وإعادة تصميم الواجهة (`Hisba UX 2.0`):**
+  - بناء 5 معالجات وحوارات مركّزة للإضافة والتعديل: `InvoiceWizardDialog` (3 خطوات مع بطاقات بصرية ووضع مبسط للمصروفات ومعاينة الأثر المالي)، `CatalogItemWizardDialog` (خطوتان مع حساب تلقائي لهامش الربح)، `ReturnWizardDialog` (خطوتان مع حاسبة اختيارية من الكتالوج)، `GameyaPaymentDialog`، و`CycleCloseWizardDialog` (3 خطوات مع استيراد مسودات الموبايل).
+  - تحويل شاشات الفواتير، الكتالوج، المرتجعات، والإعدادات إلى تخطيط `List-First` خالٍ من التمرير المتداخل مع حالات فراغ موجّهة (`Empty States`) ودعم تعديل المرتجعات والدفعات والتقفيل اليومي.
+  - تطوير `MainWindow` بفواصل منطقية وشارات تنبيه حية (`Badges`) وإشعارات عائمة (`Floating Toast`) وتوحيد أرقام الإصدارات ديناميكياً، وإزالة تكرار حقول الأرصدة في `LoginWindow` عند أول تشغيل.
+
 ## [v2.0.0] - 2026-12-08
 - **#12 سجل التدقيق المالي غير القابل للتعديل (`AuditLog`):** إضافة جدول `AuditLogs` (Migration `AddV200AuditLog`) محمي ضد التعديل أو الحذف في EF Core ومشغّلات SQLite (`BEFORE UPDATE` / `BEFORE DELETE`)، مع التوثيق التلقائي للعمليات المالية والأمنية وحجب الأسرار، وشاشة عرض وبحث وفلترة داخل الإعدادات.
 - **#13 إعادة الهيكلة وتفكيك النواة (`Modular Architecture`):** تقسيم `Entities.cs` و`DTOs.cs` إلى ملفات نطاق منظمة (`Models/` و`Services/Dtos/`)، وفصل `AccountingService.cs` إلى `CoreLedgerService` و`FinancialReportingService` و`ExecutiveAlertService` و`AuditLogService`.

@@ -241,4 +241,60 @@
         </Setter>
     </Style>
 
+    <!-- أنماط المعالجات التفاعلية (Wizards) وبطاقات الاختيار البصرية -->
+    <Style x:Key="VisualChoiceCardRadioStyle" TargetType="RadioButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="ChoiceBd"
+                            Background="{DynamicResource CardAltBgBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1.5"
+                            CornerRadius="12"
+                            Padding="14,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Grid.Column="0" VerticalAlignment="Center" />
+                            <Border x:Name="CheckDot"
+                                    Grid.Column="1"
+                                    Width="20" Height="20"
+                                    CornerRadius="10"
+                                    BorderThickness="2"
+                                    BorderBrush="{DynamicResource SecondaryTextBrush}"
+                                    Background="Transparent"
+                                    VerticalAlignment="Top"
+                                    Margin="10,2,0,0">
+                                <Ellipse x:Name="InnerDot" Width="10" Height="10" Fill="#10B981" Visibility="Collapsed" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ChoiceBd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                            <Setter TargetName="ChoiceBd" Property="BorderBrush" Value="#475569" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="ChoiceBd" Property="Background" Value="#1810B981" />
+                            <Setter TargetName="ChoiceBd" Property="BorderBrush" Value="#10B981" />
+                            <Setter TargetName="CheckDot" Property="BorderBrush" Value="#10B981" />
+                            <Setter TargetName="InnerDot" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        <Setter Property="Margin" Value="8,10,8,4" />
+    </Style>
+
 </ResourceDictionary>

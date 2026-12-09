@@ -191,12 +191,60 @@ public partial class InvoicesViewModel : ObservableObject
 
     // Filters & status
     [ObservableProperty] private string _historySearchText = string.Empty;
+    [ObservableProperty] private string _historySourceFilter = "الكل";
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _updateCatalogOnSave = true;
     [ObservableProperty] private bool _isScanningImage;
+    [ObservableProperty] private InvoiceLineVm? _editingLine;
+
+    public List<string> AvailableSourceFilters { get; } = new()
+    {
+        "الكل",
+        "جمعية (آجل)",
+        "خارجية بضاعة",
+        "مصروف تشغيلي"
+    };
+
+    public bool IsEditingLine => EditingLine != null;
+    public bool QuickIsUnitBased => !IsExpenseOnly && QuickPricingMode == PricingMode.UnitBased;
+    public bool QuickIsConsumable => IsExpenseOnly || QuickPricingMode == PricingMode.ConsumableZero;
+    public decimal QuickPreviewCostTotal => Math.Round((QuickQty > 0 ? QuickQty : 1m) * QuickUnitCost, 2);
+    public decimal QuickPreviewSellTotal
+    {
+        get
+        {
+            if (QuickIsConsumable) return 0m;
+            var qty = QuickQty > 0 ? QuickQty : 1m;
+            var units = QuickPricingMode == PricingMode.UnitBased ? Math.Max(1, QuickUnitsPerPack) : 1;
+            return Math.Round(qty * units * QuickUnitSellPrice, 2);
+        }
+    }
+    public decimal QuickPreviewProfit => QuickPreviewSellTotal - QuickPreviewCostTotal;
 
     public bool IsExpenseOnly => SourceType == InvoiceSourceType.ExternalExpense;
     public bool IsGameya => SourceType == InvoiceSourceType.Gameya;
+
+    partial void OnHistorySourceFilterChanged(string value) => _ = LoadHistoryAsync();
+
+    partial void OnEditingLineChanged(InvoiceLineVm? value) => OnPropertyChanged(nameof(IsEditingLine));
+
+    partial void OnQuickQtyChanged(decimal value) => NotifyQuickPreviewChanged();
+    partial void OnQuickUnitCostChanged(decimal value) => NotifyQuickPreviewChanged();
+    partial void OnQuickUnitsPerPackChanged(int value) => NotifyQuickPreviewChanged();
+    partial void OnQuickUnitSellPriceChanged(decimal value) => NotifyQuickPreviewChanged();
+    partial void OnQuickPricingModeChanged(PricingMode value)
+    {
+        OnPropertyChanged(nameof(QuickIsUnitBased));
+        OnPropertyChanged(nameof(QuickIsConsumable));
+        NotifyQuickPreviewChanged();
+    }
+
+    private void NotifyQuickPreviewChanged()
+    {
+        OnPropertyChanged(nameof(QuickPreviewCostTotal));
+        OnPropertyChanged(nameof(QuickPreviewSellTotal));
+        OnPropertyChanged(nameof(QuickPreviewProfit));
+    }
 
     partial void OnSourceTypeChanged(InvoiceSourceType value)
     {
@@ -214,6 +262,9 @@ public partial class InvoicesViewModel : ObservableObject
         {
             QuickPricingMode = PricingMode.ConsumableZero;
         }
+        OnPropertyChanged(nameof(QuickIsUnitBased));
+        OnPropertyChanged(nameof(QuickIsConsumable));
+        NotifyQuickPreviewChanged();
         RecalculateInvoiceSummary();
     }
 
@@ -259,6 +310,13 @@ public partial class InvoicesViewModel : ObservableObject
             .Include(i => i.Supplier)
             .Include(i => i.Lines)
             .Where(i => i.CycleId == cycle.Id);
+
+        if (HistorySourceFilter == "جمعية (آجل)")
+            query = query.Where(i => i.SourceType == InvoiceSourceType.Gameya);
+        else if (HistorySourceFilter == "خارجية بضاعة")
+            query = query.Where(i => i.SourceType == InvoiceSourceType.ExternalGoods);
+        else if (HistorySourceFilter == "مصروف تشغيلي")
+            query = query.Where(i => i.SourceType == InvoiceSourceType.ExternalExpense);
 
         if (!string.IsNullOrWhiteSpace(HistorySearchText))
         {
@@ -372,22 +430,70 @@ public partial class InvoicesViewModel : ObservableObject
         }
 
         var matchedCatalog = SelectedCatalogItem ?? CatalogItems.FirstOrDefault(c => c.Name == name);
-        var line = new InvoiceLineVm
+        if (EditingLine != null)
         {
-            CatalogItemId = matchedCatalog?.Id,
-            ItemName = name,
-            CategoryId = QuickCategory?.Id ?? matchedCatalog?.CategoryId,
-            Quantity = QuickQty > 0 ? QuickQty : 1m,
-            UnitCostPrice = QuickUnitCost,
-            PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : QuickPricingMode,
-            UnitsPerPack = Math.Max(1, QuickUnitsPerPack),
-            UnitSellPrice = QuickUnitSellPrice,
-            TotalsChanged = RecalculateInvoiceSummary
-        };
-        line.RecalculateFromUnitInputs();
-        Lines.Add(line);
+            EditingLine.CatalogItemId = matchedCatalog?.Id ?? EditingLine.CatalogItemId;
+            EditingLine.ItemName = name;
+            EditingLine.CategoryId = QuickCategory?.Id ?? matchedCatalog?.CategoryId ?? EditingLine.CategoryId;
+            EditingLine.Quantity = QuickQty > 0 ? QuickQty : 1m;
+            EditingLine.UnitCostPrice = QuickUnitCost;
+            EditingLine.PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : QuickPricingMode;
+            EditingLine.UnitsPerPack = Math.Max(1, QuickUnitsPerPack);
+            EditingLine.UnitSellPrice = QuickUnitSellPrice;
+            EditingLine.RecalculateFromUnitInputs();
+            EditingLine = null;
+        }
+        else
+        {
+            var line = new InvoiceLineVm
+            {
+                CatalogItemId = matchedCatalog?.Id,
+                ItemName = name,
+                CategoryId = QuickCategory?.Id ?? matchedCatalog?.CategoryId,
+                Quantity = QuickQty > 0 ? QuickQty : 1m,
+                UnitCostPrice = QuickUnitCost,
+                PricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : QuickPricingMode,
+                UnitsPerPack = Math.Max(1, QuickUnitsPerPack),
+                UnitSellPrice = QuickUnitSellPrice,
+                TotalsChanged = RecalculateInvoiceSummary
+            };
+            line.RecalculateFromUnitInputs();
+            Lines.Add(line);
+        }
 
-        // Reset quick inputs for rapid entry of next row
+        ResetQuickInputs();
+        RecalculateInvoiceSummary();
+    }
+
+    [RelayCommand]
+    private void BeginEditLine(InvoiceLineVm? line)
+    {
+        if (line == null) return;
+        EditingLine = line;
+        SelectedCatalogItem = line.CatalogItemId.HasValue
+            ? CatalogItems.FirstOrDefault(c => c.Id == line.CatalogItemId.Value)
+            : null;
+        QuickItemName = line.ItemName;
+        QuickQty = line.Quantity;
+        QuickUnitCost = line.UnitCostPrice;
+        QuickPricingMode = line.PricingMode;
+        QuickUnitsPerPack = Math.Max(1, line.UnitsPerPack);
+        QuickUnitSellPrice = line.UnitSellPrice;
+        QuickCategory = line.CategoryId.HasValue
+            ? Categories.FirstOrDefault(c => c.Id == line.CategoryId.Value)
+            : null;
+        NotifyQuickPreviewChanged();
+    }
+
+    [RelayCommand]
+    private void CancelEditLine()
+    {
+        EditingLine = null;
+        ResetQuickInputs();
+    }
+
+    private void ResetQuickInputs()
+    {
         SelectedCatalogItem = null;
         QuickItemName = string.Empty;
         QuickQty = 1m;
@@ -395,7 +501,7 @@ public partial class InvoicesViewModel : ObservableObject
         QuickUnitsPerPack = 1;
         QuickUnitSellPrice = 0m;
         StatusMessage = string.Empty;
-        RecalculateInvoiceSummary();
+        NotifyQuickPreviewChanged();
     }
 
     [RelayCommand]
@@ -432,17 +538,22 @@ public partial class InvoicesViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveInvoiceAsync()
     {
+        await SaveInvoiceCoreAsync();
+    }
+
+    public async Task<Invoice?> SaveInvoiceCoreAsync()
+    {
         if (!Lines.Any())
         {
             StatusMessage = "لا يمكن حفظ فاتورة فارغة — أضف صنفاً واحداً على الأقل.";
             ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
-            return;
+            return null;
         }
         if (SelectedSupplier == null)
         {
             StatusMessage = "يرجى اختيار المورد.";
             ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
-            return;
+            return null;
         }
 
         for (int idx = 0; idx < Lines.Count; idx++)
@@ -452,25 +563,25 @@ public partial class InvoicesViewModel : ObservableObject
             {
                 StatusMessage = $"البند رقم {idx + 1} ينقصه اسم الصنف.";
                 ValidationFailedFocusRequested?.Invoke(idx, "ItemName");
-                return;
+                return null;
             }
             if (l.Quantity <= 0m)
             {
                 StatusMessage = $"البند «{l.ItemName}» كميته يجب أن تكون أكبر من صفر.";
                 ValidationFailedFocusRequested?.Invoke(idx, "Quantity");
-                return;
+                return null;
             }
             if (l.UnitCostPrice < 0m)
             {
                 StatusMessage = $"البند «{l.ItemName}» تكلفته غير صالحة.";
                 ValidationFailedFocusRequested?.Invoke(idx, "UnitCostPrice");
-                return;
+                return null;
             }
             if (!IsExpenseOnly && l.PricingMode != PricingMode.ConsumableZero && l.UnitSellPrice <= 0m && l.TotalSellValue <= 0m)
             {
                 StatusMessage = $"البند «{l.ItemName}» ينقصه سعر البيع/التربيح (أو حوّله لخامة بدون تربيح).";
                 ValidationFailedFocusRequested?.Invoke(idx, "UnitSellPrice");
-                return;
+                return null;
             }
         }
 
@@ -502,18 +613,20 @@ public partial class InvoicesViewModel : ObservableObject
             }).ToList()
         };
 
-        await acct.SaveInvoiceAsync(invoice, UpdateCatalogOnSave);
+        var saved = await acct.SaveInvoiceAsync(invoice, UpdateCatalogOnSave);
         await _appState.RefreshStateAsync();
         await LoadAsync();
 
-        var savedCost = invoice.TotalCost;
-        var savedSell = invoice.TotalSellValue;
+        var savedCost = saved.TotalCost;
+        var savedSell = saved.TotalSellValue;
         ClearForm();
         StatusMessage = $"تم حفظ الفاتورة بنجاح! (التكلفة: {savedCost:N2} ج | المتربح المضاف للأرضية: {savedSell:N2} ج)";
+        _appState.ShowToast($"تم حفظ الفاتورة بنجاح (التكلفة: {savedCost:N2} ج.م)");
+        return saved;
     }
 
     [RelayCommand]
-    private async Task EditInvoiceAsync(Invoice? invoice)
+    public async Task EditInvoiceAsync(Invoice? invoice)
     {
         if (invoice == null) return;
         EditingInvoiceId = invoice.Id;
@@ -573,12 +686,14 @@ public partial class InvoicesViewModel : ObservableObject
     public void ClearForm()
     {
         EditingInvoiceId = 0;
+        EditingLine = null;
         InvoiceDate = DateTime.Today;
         StatementNumber = string.Empty;
         ReceiptNumber = string.Empty;
         Notes = string.Empty;
         ImagePath = null;
         Lines.Clear();
+        ResetQuickInputs();
         RecalculateInvoiceSummary();
         _ = RefreshDebtPreviewAsync();
     }

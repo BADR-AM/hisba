@@ -299,5 +299,13 @@ public partial class DashboardViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void GoToPage(string tag) => _appState.RequestNavigate(tag);
+    private void GoToPage(string tag)
+    {
+        if (string.Equals(tag, "invoices-new", StringComparison.OrdinalIgnoreCase))
+        {
+            _appState.RequestNavigate("invoices", "NewInvoice");
+            return;
+        }
+        _appState.RequestNavigate(tag);
+    }
 }

@@ -43,7 +43,7 @@
                     </Border>
 
                     <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Margin="0,0,8,0" Height="38" Padding="14,0"
-                               Command="{Binding GoToPageCommand}" CommandParameter="invoices">
+                               Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,6,0" />
                             <TextBlock Text="+ فاتورة جديدة (F2)" FontWeight="Bold" Foreground="White" />
@@ -280,9 +280,9 @@
                 </StackPanel>
 
                 <!-- LeftPanel (40%): ActivityTable + MobileSyncBox -->
-                <Grid Grid.Column="2" Height="405">
+                <Grid Grid.Column="2" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" MinHeight="250" />
                         <RowDefinition Height="12" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -303,6 +303,25 @@
                                     <DataGridTextColumn Header="القيمة" Binding="{Binding AmountText}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
                                 </DataGrid.Columns>
                             </DataGrid>
+                            <TextBlock Grid.Row="1"
+                                       Text="لا توجد حركات مسجلة في الدورة بعد — ابدأ بتسجيل فاتورة جديدة (F2)"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12.5"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Margin="16">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RecentActivities.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Grid>
                     </Border>
 

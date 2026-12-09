@@ -50,6 +50,16 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
         }
     }
 
+    private void EditSettlementRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
+        {
+            _vm.SelectForEditCommand.Execute(settlement);
+            FloorSalesBox.Focus();
+            FloorSalesBox.SelectAll();
+        }
+    }
+
     private void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
     {
         var confirm = MessageBox.Show(

@@ -6,14 +6,20 @@
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <StackPanel Margin="0,0,0,16">
-                <TextBlock Text="التقفيل الليلي (التنزيل اليدوي من الأرضية)" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                <TextBlock Text="سجّل إجمالي المبيعات المخصومة من الأرضية ليخصم التطبيق تلقائياً الفواتير والمصروفات الفورية ويحسب صافي الكاش المستلم" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
-            </StackPanel>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <Grid Margin="0,0,0,14">
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="التقفيل اليومي وإغلاق الدرج" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="1) اختر التاريخ   ←   2) أدخل إجمالي مبيعات اليوم حسب الجرد/الدرج   ←   3) راجع الكاش الصافي واعتمد"
+                       FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="14" />
@@ -23,20 +29,21 @@
                 <!-- إدخال التقفيل -->
                 <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.5">
                     <StackPanel>
-                        <TextBlock Text="بيانات تسوية اليوم" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,14" />
+                        <TextBlock Text="خطوات تسوية اليوم" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,12" />
 
-                        <TextBlock Text="تاريخ التقفيل" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <DatePicker SelectedDate="{Binding SelectedDate}" Height="38" FlowDirection="LeftToRight" Margin="0,0,0,14" />
+                        <TextBlock Text="1. تاريخ التقفيل" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <DatePicker SelectedDate="{Binding SelectedDate}" Height="38" FlowDirection="LeftToRight" Margin="0,0,0,12" />
 
-                        <TextBlock Text="المبيعات المخصومة من الأرضية اليوم (ج.م)" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" />
+                        <TextBlock Text="2. إجمالي مبيعات اليوم (حسب الجرد / الدرج)" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,2" />
+                        <TextBlock Text="المبيعات المخصومة من رصيد الأرضية المتربحة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6" />
                         <ui:TextBox x:Name="FloorSalesBox"
                                     Text="{Binding FloorSalesDeducted, UpdateSourceTrigger=PropertyChanged}"
                                     helpers:EnterKeyTraversalBehavior.IsEnabled="True"
                                     helpers:EnterKeyTraversalBehavior.NextTarget="{Binding ElementName=SettlementNotesBox}"
                                     FlowDirection="LeftToRight" TextAlignment="Center"
-                                    FontSize="20" FontWeight="Bold" Height="46" Margin="0,0,0,14" />
+                                    FontSize="20" FontWeight="Bold" Height="46" Margin="0,0,0,12" />
 
-                        <TextBlock Text="ملاحظات التسوية" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="3. ملاحظات التسوية (اختياري)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                         <ui:TextBox x:Name="SettlementNotesBox"
                                     Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
                                     PlaceholderText="مثلاً: تسليم وردية المساء..." Height="38" Margin="0,0,0,16"
@@ -162,10 +169,14 @@
             </Grid>
 
             <!-- سجل تقفيلات الأيام -->
-            <Border Style="{StaticResource ModernCardStyle}">
-                <StackPanel>
-                    <TextBlock Text="سجل التقفيل اليومي للدورة" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
-                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding SettlementHistory}" IsReadOnly="True" MaxHeight="300">
+            <Border Grid.Row="2" Style="{StaticResource ModernCardStyle}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="سجل التقفيل اليومي للدورة" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                    <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding SettlementHistory}" IsReadOnly="True">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="المضاف للأرضية" Binding="{Binding FloorAddedToday, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
@@ -173,21 +184,24 @@
                             <DataGridTextColumn Header="خارجي فوري" Binding="{Binding ExternalImmediateCost, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="مصروفات" Binding="{Binding OperatingExpensesCost, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="صافي الكاش المستلم" Binding="{Binding NetCashCollected, StringFormat=N2}" Width="135" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="الأرضية بعد" Binding="{Binding FloorAfter, StringFormat=N2}" Width="120" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="دين الجمعية بعد" Binding="{Binding GameyaDebtAfter, StringFormat=N2}" Width="120" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTemplateColumn Header="حذف" Width="70">
+                            <DataGridTextColumn Header="الأرضية بعد" Binding="{Binding FloorAfter, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTextColumn Header="دين الجمعية بعد" Binding="{Binding GameyaDebtAfter, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTemplateColumn Header="إجراءات" Width="130">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <ui:Button Content="حذف" Appearance="Danger" Padding="8,3" HorizontalAlignment="Center"
-                                                   Command="{Binding DataContext.DeleteSettlementCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   CommandParameter="{Binding}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                                       Click="EditSettlementRow_Click" />
+                                            <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
+                                                       Command="{Binding DataContext.DeleteSettlementCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                </StackPanel>
+                </Grid>
             </Border>
-        </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </UserControl>

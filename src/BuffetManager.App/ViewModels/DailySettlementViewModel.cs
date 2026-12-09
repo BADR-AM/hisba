@@ -130,6 +130,15 @@ public partial class DailySettlementViewModel : ObservableObject
         await LoadAsync();
 
         StatusMessage = $"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} بنجاح! صافي الكاش المستلم: {saved.NetCashCollected:N2} ج.م | الأرضية الجديدة: {saved.FloorAfter:N2} ج.م";
+        _appState.ShowToast($"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} (صافي الكاش: {saved.NetCashCollected:N2} ج.م)");
+    }
+
+    [RelayCommand]
+    private void SelectForEdit(DailySettlement? settlement)
+    {
+        if (settlement == null) return;
+        SelectedDate = settlement.Date;
+        StatusMessage = $"تم تحميل بيانات تقفيل {settlement.Date:yyyy-MM-dd} للتعديل.";
     }
 
     [RelayCommand]
@@ -142,5 +151,6 @@ public partial class DailySettlementViewModel : ObservableObject
         await _appState.RefreshStateAsync();
         await LoadAsync();
         StatusMessage = "تم حذف التقفيل اليومي وإعادة احتساب الأرضية.";
+        _appState.ShowToast("تم حذف التقفيل اليومي وإعادة احتساب الأرضية.");
     }
 }

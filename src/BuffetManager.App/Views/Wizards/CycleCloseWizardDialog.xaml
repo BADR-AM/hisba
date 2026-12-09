@@ -1,0 +1,209 @@
+<ui:FluentWindow x:Class="BuffetManager.App.Views.Wizards.CycleCloseWizardDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="معالج جرد وتقفيل الدورة التدريبية — حِسبة"
+                 Icon="pack://application:,,,/Resources/Hisba.ico"
+                 Width="760"
+                 Height="590"
+                 MinWidth="680"
+                 MinHeight="530"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 Background="{DynamicResource PageBgBrush}"
+                 PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Grid FlowDirection="RightToLeft">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Title="معالج الجرد وتقفيل الدورة التدريبية" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
+
+        <!-- Stepper -->
+        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="30,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
+                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#10B981" HorizontalAlignment="Center">
+                        <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="مراجعة أرصدة الدورة" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step2Header_Click">
+                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                        <TextBlock x:Name="Step2CircleText" Text="2" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="الجرد الفعلي والفرق" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step3Header_Click">
+                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                        <TextBlock x:Name="Step3CircleText" Text="3" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="الدورة الجديدة والاعتماد" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="24,18">
+            <!-- Step 1 -->
+            <StackPanel x:Name="Step1Panel">
+                <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="1. ملخص الدورة الحالية قبل الإغلاق" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,14" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="الدورة النشطة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding ActiveCycle.Name}" FontSize="17" FontWeight="Bold" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="الأرضية المتوقعة بالبرنامج" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding ExpectedCurrentFloor, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="رصيد الأرضية الافتتاحي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding ActiveCycle.OpeningFloor, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="مديونية الجمعية المتبقية (ستُرحّل)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding ExpectedGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Step 2 -->
+            <ScrollViewer x:Name="Step2Panel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.3"
+                            Visibility="{Binding HasPendingAuditDrafts, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="مسودات جرد واردة من تطبيق الموبايل (اضغط للاستيراد التلقائي):" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding PendingAuditDrafts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock FontWeight="Bold" Text="{Binding ActualFloor, StringFormat='قيمة الجرد: {0:N2} ج.م'}" />
+                                                    <TextBlock Text="{Binding Notes}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                </StackPanel>
+                                                <ui:Button Grid.Column="1" Content="استيراد هذه القيمة" Appearance="Primary" Padding="12,4"
+                                                           Command="{Binding DataContext.ApplyAuditDraftCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                           CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1.3">
+                        <StackPanel>
+                            <TextBlock Text="2. أدخل قيمة البضاعة الفعلية بعد الجرد (متربحة)" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,12" />
+                            <ui:TextBox x:Name="ActualFloorBox" Text="{Binding ActualClosingFloorInput, UpdateSourceTrigger=PropertyChanged}"
+                                        FlowDirection="LeftToRight" TextAlignment="Center" FontSize="22" FontWeight="Bold" Height="50" Margin="0,0,0,14" />
+
+                            <Border Style="{StaticResource CompactCardStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="فرق الجرد (العجز بالسالب / الزيادة بالموجب)" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ExpectedCurrentFloor, StringFormat='الأرضية المتوقعة: {0:N2} ج.م'}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding PreviewVariance, Converter={StaticResource CurrencyConverter}}"
+                                               FontSize="20" FontWeight="Bold" Foreground="{Binding PreviewVariance, Converter={StaticResource PosNegBrush}}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Step 3 -->
+            <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                <Border Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentEmeraldBrush}" BorderThickness="1.3">
+                    <StackPanel>
+                        <TextBlock Text="3. فتح الدورة الجديدة وترحيل الأرصدة" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,0,0,12" />
+
+                        <TextBlock Text="اسم الدورة الجديدة" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox x:Name="NewCycleNameBox" Text="{Binding NewCycleName, UpdateSourceTrigger=PropertyChanged}" Height="40" Margin="0,0,0,12" />
+
+                        <TextBlock Text="ملاحظات الجرد وتقفيل الدورة (اختياري)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                        <ui:TextBox Text="{Binding AuditNotes, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,14" />
+
+                        <Border Style="{StaticResource CompactCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="ما سيتم تنفيذه عند الاعتماد:" FontSize="13" FontWeight="Bold" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding ActualClosingFloorInput, StringFormat='• إغلاق الدورة الحالية وترحيل أرضية افتتاحية {0:N2} ج.م للدورة الجديدة.'}" FontSize="12.5" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding ExpectedGameyaDebt, StringFormat='• ترحيل دين الجمعية المتبقي ({0:N2} ج.م) للدورة الجديدة.'}" FontSize="12.5" Margin="0,0,0,4" />
+                                <TextBlock Text="• إنشاء نسخة احتياطية تلقائية لقاعدة البيانات وتوثيق العملية في سجل التدقيق المالي." FontSize="12.5" Foreground="{StaticResource AccentEmeraldBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="22,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ui:Button Grid.Column="0" Content="إلغاء" Appearance="Secondary" Height="38" Padding="18,0" Click="Cancel_Click" />
+                <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{StaticResource AccentAmberBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />
+                    <ui:Button x:Name="NextBtn" Content="التالي" Appearance="Primary" Height="38" Padding="20,0" FontWeight="Bold" Click="Next_Click" />
+                    <ui:Button x:Name="ConfirmBtn" Content="اعتماد الجرد وتقفيل الدورة" Appearance="Success" Height="38" Padding="22,0" FontWeight="Bold" Click="Confirm_Click" Visibility="Collapsed" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

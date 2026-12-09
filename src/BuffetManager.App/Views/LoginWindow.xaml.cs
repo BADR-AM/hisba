@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
+using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
@@ -22,17 +22,20 @@ public partial class LoginWindow : FluentWindow
 
     private async void LoginWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        Title = $"حِسبة {AppStateService.AppVersion} — تسجيل الدخول";
+        LoginTitleBar.Title = $"حِسبة {AppStateService.AppVersion} — حِسبتك صح، وأرباحك أوضح";
+
         await using var db = await _dbFactory.CreateDbContextAsync();
         var settings = await db.AppSettings.FirstOrDefaultAsync();
         _isFirstRun = string.IsNullOrWhiteSpace(settings?.PasswordHash);
 
         if (_isFirstRun)
         {
-            TitleText.Text = "تهيئة النظام لأول مرة";
-            SubtitleText.Text = "عيّن كلمة مرور للضابط وأدخل الأرصدة الافتتاحية الحالية";
+            TitleText.Text = "أهلاً بك في حِسبة";
+            SubtitleText.Text = "الخطوة الأولى: أنشئ كلمة مرور بسيطة لحماية حساباتك";
             FirstRunPanel.Visibility = Visibility.Visible;
             LoginPanel.Visibility = Visibility.Collapsed;
-            ActionButton.Content = "حفظ وبدء التشغيل";
+            ActionButton.Content = "حفظ والمتابعة للمعالج";
             SetupPasswordBox.Focus();
         }
         else
@@ -75,20 +78,12 @@ public partial class LoginWindow : FluentWindow
                 return;
             }
 
-            decimal.TryParse(OpeningFloorBox.Text.Replace(",", ""), NumberStyles.Any, CultureInfo.InvariantCulture, out var openFloor);
-            decimal.TryParse(OpeningDebtBox.Text.Replace(",", ""), NumberStyles.Any, CultureInfo.InvariantCulture, out var openDebt);
-
             var (hash, salt) = AuthService.HashPassword(p1);
             if (settings != null)
             {
                 settings.PasswordHash = hash;
                 settings.PasswordSalt = salt;
             }
-
-            var acct = new AccountingService(db);
-            var cycle = await acct.GetOrCreateActiveCycleAsync();
-            cycle.OpeningFloor = openFloor;
-            cycle.OpeningGameyaDebt = openDebt;
 
             await db.SaveChangesAsync();
             DialogResult = true;

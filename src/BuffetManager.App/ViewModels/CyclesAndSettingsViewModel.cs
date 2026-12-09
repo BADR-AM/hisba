@@ -49,6 +49,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     [ObservableProperty] private decimal _openingFloorInput;
     [ObservableProperty] private decimal _openingGameyaDebtInput;
     [ObservableProperty] private decimal _expectedCurrentFloor;
+    [ObservableProperty] private decimal _expectedGameyaDebt;
     [ObservableProperty] private decimal _actualClosingFloorInput;
     [ObservableProperty] private decimal _previewVariance;
     [ObservableProperty] private string _newCycleName = $"دورة {DateTime.Today.AddMonths(1):yyyy-MM}";
@@ -134,6 +135,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         OpeningFloorInput = ActiveCycle.OpeningFloor;
         OpeningGameyaDebtInput = ActiveCycle.OpeningGameyaDebt;
         ExpectedCurrentFloor = await acct.ComputeFloorBalanceAsync(ActiveCycle.Id);
+        ExpectedGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(ActiveCycle.Id);
         ActualClosingFloorInput = ExpectedCurrentFloor;
         PreviewVariance = 0m;
 
@@ -374,15 +376,18 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         await _appState.RefreshStateAsync();
         await LoadAsync();
         StatusMessage = "تم تحديث الأرصدة الافتتاحية للدورة الحالية بنجاح.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
-    private async Task CloseCycleAndStartNewAsync()
+    private async Task CloseCycleAndStartNewAsync() => await CloseCycleAndStartNewCoreAsync();
+
+    public async Task<bool> CloseCycleAndStartNewCoreAsync()
     {
         if (string.IsNullOrWhiteSpace(NewCycleName))
         {
             StatusMessage = "يرجى إدخال اسم للدورة الجديدة.";
-            return;
+            return false;
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -396,6 +401,8 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         await _appState.RefreshStateAsync();
         await LoadAsync();
         StatusMessage = $"تم تقفيل الدورة! فرق الجرد: {audit.Variance:N2} ج.م — وبدأت الدورة الجديدة ({nextCycle.Name}).";
+        _appState.ShowToast(StatusMessage);
+        return true;
     }
 
     [RelayCommand]
@@ -426,6 +433,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         AppStateService.ApplyTheme(IsDarkTheme);
         await _appState.RefreshStateAsync();
         StatusMessage = "تم حفظ الإعدادات بنجاح.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
@@ -497,6 +505,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         NewPassword = string.Empty;
         ConfirmPassword = string.Empty;
         StatusMessage = "تم تغيير كلمة المرور بنجاح.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
@@ -524,5 +533,6 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             $"إنشاء نسخة احتياطية يدوية: {System.IO.Path.GetFileName(file)}");
         await LoadAsync();
         StatusMessage = $"تم إنشاء نسخة احتياطية بنجاح في: {file}";
+        _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {System.IO.Path.GetFileName(file)}");
     }
 }

@@ -1,0 +1,82 @@
+<ui:FluentWindow x:Class="BuffetManager.App.Views.Wizards.GameyaPaymentDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="تسجيل دفعة سداد للجمعية — حِسبة"
+                 Icon="pack://application:,,,/Resources/Hisba.ico"
+                 Width="540"
+                 Height="520"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 Background="{DynamicResource PageBgBrush}"
+                 PreviewKeyDown="Window_PreviewKeyDown">
+
+    <Grid FlowDirection="RightToLeft">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="DialogTitleBar" Title="تسجيل دفعة سداد للجمعية" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
+
+        <StackPanel Grid.Row="1" Margin="24,16">
+            <Border Style="{StaticResource CompactCardStyle}" BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1.2" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="الدين المستحق حالياً" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="{Binding CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="المتبقي المتوقع بعد الدفعة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="{Binding PreviewDebtAfterPayment, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="تاريخ السداد" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                    <DatePicker SelectedDate="{Binding PaymentDate}" Height="40" FlowDirection="LeftToRight" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="المبلغ المسدد (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="AmountBox" Text="{Binding PaymentAmount, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" FontSize="17" FontWeight="Bold" Height="40" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="رقم الإيصال / المرجع" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+            <ui:TextBox Text="{Binding PaymentReceiptRef, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: إيصال توريد 504" Height="38" Margin="0,0,0,12" />
+
+            <CheckBox Content="تم السداد من نقدية البوفيه المحصلة" IsChecked="{Binding PaidFromBuffetCash}" Margin="0,0,0,12" />
+
+            <TextBlock Text="ملاحظات (اختياري)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+            <ui:TextBox Text="{Binding PaymentNotes, UpdateSourceTrigger=PropertyChanged}" Height="38" />
+
+            <TextBlock x:Name="ErrorText" Text="" Foreground="{StaticResource AccentAmberBrush}" FontWeight="SemiBold" Margin="0,10,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="22,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:Button Grid.Column="0" Content="إلغاء" Appearance="Secondary" Height="38" Padding="18,0" Click="Cancel_Click" />
+                <ui:Button Grid.Column="2" Content="اعتماد وحفظ الدفعة" Appearance="Primary" Height="38" Padding="22,0" FontWeight="Bold" Click="Save_Click" />
+            </Grid>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

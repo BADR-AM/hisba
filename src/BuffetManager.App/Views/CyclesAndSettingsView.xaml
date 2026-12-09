@@ -5,360 +5,406 @@
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <StackPanel Margin="0,0,0,16">
-                <TextBlock Text="إدارة الدورات والجرد الفعلي والأمان" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                <TextBlock Text="ضبط الأرصدة الافتتاحية، جرد وتقفيل الدورة التدريبية، كلمة المرور، والنسخ الاحتياطي" FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="إدارة الدورات والجرد والإعدادات" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                <TextBlock Text="تنظيم مبوّب للدورات والجرد الفعلي، النسخ الاحتياطي، الأمان والـ AI، وسجل التدقيق المالي"
+                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
             </StackPanel>
 
-            <Border Background="#1E10B981" BorderBrush="{StaticResource AccentGreenBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12"
-                    Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
-                <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource AccentGreenBrush}" FontSize="13.5" FontWeight="Bold" />
-            </Border>
+            <ui:Button Grid.Column="1" Background="#F59E0B" BorderBrush="#F59E0B" Foreground="#0F172A" Height="40" Padding="18,0"
+                       VerticalAlignment="Center" Click="OpenCycleCloseWizard_Click">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="LockClosed24" Foreground="#0F172A" Margin="0,0,7,0" />
+                    <TextBlock Text="معالج جرد وتقفيل الدورة" FontWeight="Bold" Foreground="#0F172A" />
+                </StackPanel>
+            </ui:Button>
+        </Grid>
 
-            <!-- مسودات الجرد الواردة من الموبايل PWA (#10) -->
-            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.5"
-                    Visibility="{Binding HasPendingAuditDrafts, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Text="مسودات الجرد الفعلي الواردة من تطبيق الموبايل (PWA)" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,8" />
-                    <ItemsControl ItemsSource="{Binding PendingAuditDrafts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
-                                    <Grid>
+        <TabControl Grid.Row="1">
+            <!-- التبويب 1: الدورة الحالية والجرد والأرشيف -->
+            <TabItem Header="الدورة الحالية والجرد والأرشيف">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- مسودات الجرد من الموبايل (تظهر عند وجودها فقط) -->
+                    <Border Grid.Row="0" Style="{StaticResource ModernCardStyle}" Padding="12" Margin="0,0,0,12" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.4"
+                            Visibility="{Binding HasPendingAuditDrafts, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="مسودات الجرد الفعلي الواردة من تطبيق الموبايل (PWA)" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" VerticalAlignment="Center" />
+                                <ui:Button Grid.Column="1" Content="فتح معالج التقفيل الآن" Appearance="Primary" Padding="14,5" Click="OpenCycleCloseWizard_Click" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding PendingAuditDrafts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock FontWeight="Bold" FontSize="13">
+                                                        <Run Text="الأرضية الفعلية المرصودة: " />
+                                                        <Run Text="{Binding ActualFloor, StringFormat=N2}" FlowDirection="LeftToRight" />
+                                                        <Run Text=" ج.م" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Notes}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <ui:Button Content="نقل واعتماد" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
+                                                               Command="{Binding DataContext.ApplyAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                    <ui:Button Content="تجاهل" Appearance="Danger" Padding="10,4"
+                                                               Command="{Binding DataContext.DismissAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- الأرصدة الافتتاحية + دعوة معالج التقفيل -->
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="تعديل اسم وأرصدة الدورة النشطة" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,12" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.3*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="اسم الدورة الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding ActiveCycle.Name, UpdateSourceTrigger=PropertyChanged}" Height="38" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="الأرضية الافتتاحية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding OpeningFloorInput, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="دين الجمعية الافتتاحي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:TextBox Text="{Binding OpeningGameyaDebtInput, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    </StackPanel>
+                                </Grid>
+                                <ui:Button Content="حفظ تعديلات الدورة النشطة" Appearance="Primary" Height="38" Command="{Binding UpdateOpeningBalancesCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1.3">
+                            <StackPanel>
+                                <TextBlock Text="الجرد وتقفيل الدورة" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="الأرضية المتوقعة حالياً:" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ExpectedCurrentFloor, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
+                                </Grid>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="دين الجمعية الحالي:" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ExpectedGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                </Grid>
+                                <ui:Button Content="بدء معالج الجرد والتقفيل (3 خطوات)" Appearance="Primary" Height="40" HorizontalAlignment="Stretch" FontWeight="Bold" Click="OpenCycleCloseWizard_Click" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- أرشيف الدورات -->
+                    <Border Grid.Row="2" Style="{StaticResource ModernCardStyle}" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="أرشيف الدورات التدريبية" FontSize="15" FontWeight="Bold" Margin="0,0,0,8" />
+                            <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AllCycles}" IsReadOnly="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="اسم الدورة" Binding="{Binding Name}" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="تاريخ البدء" Binding="{Binding StartDate, StringFormat='yyyy-MM-dd'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="تاريخ الإغلاق" Binding="{Binding EndDate, StringFormat='yyyy-MM-dd'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="أرضية البداية" Binding="{Binding OpeningFloor, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="أرضية الإغلاق" Binding="{Binding ActualClosingFloor, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="فرق الجرد" Binding="{Binding InventoryVariance, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridCheckBoxColumn Header="مغلقة" Binding="{Binding IsClosed}" Width="75" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- التبويب 2: النسخ الاحتياطي والهوية والتنبيهات -->
+            <TabItem Header="النسخ الاحتياطي والتنبيهات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="الهوية ومسارات النسخ الاحتياطي" FontSize="16" FontWeight="Bold" Margin="0,0,0,12" />
+
+                                <TextBlock Text="اسم البوفيه / المركز (يظهر في التقارير)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,10" />
+
+                                <CheckBox Content="تفعيل الوضع الليلي المريح (Night Duty)" IsChecked="{Binding IsDarkTheme}" Margin="0,0,0,8" />
+                                <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج" IsChecked="{Binding AutoBackupEnabled}" Margin="0,0,0,12" />
+
+                                <TextBlock Text="مجلد حفظ النسخ الاحتياطية الأساسي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0" Text="{Binding BackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" />
+                                    <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseBackupFolder_Click" />
+                                </Grid>
+
+                                <TextBlock Text="مجلد نسخ ثانوي إضافي (OneDrive / Google Drive / فلاشة)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0" Text="{Binding SecondaryBackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="اختياري — مسار مجلد سحابي أو فلاشة" Height="38" />
+                                    <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseSecondaryBackupFolder_Click" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="130" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding LastBackupText}" FlowDirection="LeftToRight" FontSize="12" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="النسخ المحتفظ بها" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                        <ui:TextBox Text="{Binding BackupRetentionCount, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,0" Command="{Binding SaveSettingsCommand}" />
+                                    <ui:Button Content="نسخ احتياطي الآن" Appearance="Success" Height="38" Margin="0,0,8,0" Command="{Binding CreateBackupNowCommand}" />
+                                    <ui:Button Content="استعادة نسخة" Appearance="Secondary" Height="38" Click="RestoreBackup_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="حدود التنبيهات الذكية والاحتفاظ بالصور" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,12" />
+
+                                <TextBlock Text="نسبة تنبيه الهالك العام في الدورة (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding WasteAlertThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                                <TextBlock Text="نسبة تنبيه صنف عالي الهالك في مقترح الشراء (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding HighWasteItemThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                                <TextBlock Text="سقف تنبيه مديونية الجمعية (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding GameyaDebtAlertLimit, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                                <TextBlock Text="أيام الاحتفاظ بصور مسح الذكاء الاصطناعي المكتملة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding CompletedScanImageRetentionDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,16" />
+
+                                <ui:Button Content="حفظ حدود التنبيهات" Appearance="Primary" Height="38" Command="{Binding SaveSettingsCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- التبويب 3: الأمان والمزامنة والـ AI والتحديثات -->
+            <TabItem Header="الأمان والموبايل والـ AI والتحديثات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="1.15*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="كلمة مرور الدخول" FontSize="16" FontWeight="Bold" Margin="0,0,0,12" />
+
+                                <TextBlock Text="كلمة المرور الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:PasswordBox x:Name="CurrentPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,10" />
+
+                                <TextBlock Text="كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:PasswordBox x:Name="NewPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,10" />
+
+                                <TextBlock Text="تأكيد كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:PasswordBox x:Name="ConfirmPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,14" />
+
+                                <ui:Button Content="تغيير كلمة المرور" Appearance="Primary" Height="38" Command="{Binding ChangePasswordCommand}" Margin="0,0,0,16" />
+
+                                <Separator Background="{DynamicResource CardBorderBrush}" Margin="0,0,0,12" />
+                                <TextBlock Text="رمز جلسة مزامنة الموبايل (Session Token)" FontSize="14" FontWeight="Bold" Margin="0,0,0,4" />
+                                <TextBlock Text="يؤمّن الاتصال من الموبايل برمز جلسة متجدد مضمّن في الـ QR." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding SessionTokenDisplay}" FlowDirection="LeftToRight" Height="36" />
+                                    <ui:Button Grid.Column="2" Content="تحديث الرمز" Appearance="Secondary" Height="36" Command="{Binding RegenerateSessionTokenCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="2">
+                            <!-- Gemini AI -->
+                            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.3">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock FontWeight="Bold" FontSize="13">
-                                                <Run Text="الأرضية الفعلية المرصودة: " />
-                                                <Run Text="{Binding ActualFloor, StringFormat=N2}" FlowDirection="LeftToRight" />
-                                                <Run Text=" ج.م" />
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding Notes}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <ui:Button Content="نقل لخانة الجرد" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
-                                                       Command="{Binding DataContext.ApplyAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}" />
-                                            <ui:Button Content="تجاهل" Appearance="Danger" Padding="10,4"
-                                                       Command="{Binding DataContext.DismissAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}" />
-                                        </StackPanel>
+                                        <TextBlock Grid.Column="0" Text="القراءة الذكية للفواتير (Gemini AI)" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" VerticalAlignment="Center" />
+                                        <ui:Button Grid.Column="1" Content="إنشاء مفتاح مجاني من جوجل" Appearance="Primary" Height="34" Command="{Binding OpenGoogleAiStudioCommand}" />
                                     </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
 
-            <!-- الدورات والجرد الفعلي -->
-            <Grid Margin="0,0,0,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                                    <TextBlock Text="مفتاح Gemini API (مشفر محلياً via Windows DPAPI)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="AIzaSy..." Height="38" Margin="0,0,0,10" />
 
-                <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="الدورة النشطة والأرصدة الافتتاحية" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox Grid.Column="0" ItemsSource="{Binding AvailableGeminiModels}" SelectedItem="{Binding GeminiModel}" FlowDirection="LeftToRight" Height="38" />
+                                        <ui:Button Grid.Column="2" Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="18,0"
+                                                   IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
+                                                   Command="{Binding SaveAndTestGeminiKeyCommand}" />
+                                    </Grid>
 
-                        <TextBlock Text="اسم الدورة الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding ActiveCycle.Name, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,10" />
+                                    <TextBlock Text="{Binding GeminiTestStatus}"
+                                               Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"
+                                               Foreground="{StaticResource AccentCyanBrush}"
+                                               FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
 
-                        <TextBlock Text="رصيد الأرضية الافتتاحي (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding OpeningFloorInput, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" Margin="0,0,0,10" />
+                            <!-- Auto Update -->
+                            <Border Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentEmeraldBrush}" BorderThickness="1.3">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج (Velopack)" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" FlowDirection="LeftToRight" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" VerticalAlignment="Center" />
+                                    </Grid>
 
-                        <TextBlock Text="رصيد دين الجمعية الافتتاحي (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding OpeningGameyaDebtInput, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" Margin="0,0,0,16" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <ui:Button Content="فحص التحديثات الآن" Appearance="Primary" Height="36" Margin="0,0,8,0"
+                                                   IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
+                                                   Command="{Binding CheckForUpdatesCommand}" />
+                                        <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="36" Margin="0,0,8,0"
+                                                   Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
+                                                   Command="{Binding ApplyPendingUpdateCommand}" />
+                                        <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="36"
+                                                   Command="{Binding OpenReleasesPageCommand}" />
+                                    </StackPanel>
 
-                        <ui:Button Content="تحديث الأرصدة الافتتاحية" Appearance="Primary" Height="40" Command="{Binding UpdateOpeningBalancesCommand}" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentAmberBrush}" BorderThickness="1.5">
-                    <StackPanel>
-                        <TextBlock Text="الجرد الفعلي وتقفيل الدورة الحالية" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,12" />
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="الأرضية المتوقعة بالبرنامج:" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding ExpectedCurrentFloor, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
-                        </Grid>
-
-                        <TextBlock Text="قيمة البضاعة الفعلية بعد الجرد (متربحة)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding ActualClosingFloorInput, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" FontWeight="Bold" Height="40" Margin="0,0,0,10" />
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="فرق الجرد (العجز / الزيادة):" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding PreviewVariance, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold"
-                                       Foreground="{Binding PreviewVariance, Converter={StaticResource PosNegBrush}}" />
-                        </Grid>
-
-                        <TextBlock Text="اسم الدورة الجديدة بعد الترحيل" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding NewCycleName, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,14" />
-
-                        <ui:Button Content="اعتماد الجرد وتقفيل الدورة وفتح دورة جديدة" Appearance="Primary" Height="40" Click="CloseCycleConfirm_Click" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- الإعدادات والنسخ الاحتياطي وتغيير كلمة المرور -->
-            <Grid Margin="0,0,0,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="إعدادات التطبيق والنسخ الاحتياطي" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,12" />
-
-                        <TextBlock Text="اسم البوفيه / المركز (يظهر بالتقارير)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,10" />
-
-                        <CheckBox Content="تفعيل الوضع الليلي المريح (Night Duty)" IsChecked="{Binding IsDarkTheme}" Margin="0,0,0,8" />
-                        <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج" IsChecked="{Binding AutoBackupEnabled}" Margin="0,0,0,10" />
-
-                        <TextBlock Text="مجلد حفظ النسخ الاحتياطية الأساسي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding BackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" />
-                            <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseBackupFolder_Click" />
-                        </Grid>
-
-                        <TextBlock Text="مجلد نسخ ثانوي إضافي (مثل OneDrive / Google Drive / فلاشة)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding SecondaryBackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="اختياري — مسار مجلد سحابي أو فلاشة" Height="38" />
-                            <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseSecondaryBackupFolder_Click" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="110" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                <TextBlock Text="{Binding LastBackupText}" FlowDirection="LeftToRight" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="عدد النسخ المحتفظ بها" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
-                                <ui:TextBox Text="{Binding BackupRetentionCount, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="تنبيه الهالك (%)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
-                                <ui:TextBox Text="{Binding WasteAlertThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="تنبيه شراء عالي الهالك (%)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
-                                <ui:TextBox Text="{Binding HighWasteItemThresholdPercent, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Text="سقف دين الجمعية (ج.م)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
-                                <ui:TextBox Text="{Binding GameyaDebtAlertLimit, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="6">
-                                <TextBlock Text="حفظ صور الـ AI (يوم)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
-                                <ui:TextBox Text="{Binding CompletedScanImageRetentionDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="34" />
-                            </StackPanel>
-                        </Grid>
-
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,0" Command="{Binding SaveSettingsCommand}" />
-                            <ui:Button Content="نسخ احتياطي الآن" Appearance="Success" Height="38" Margin="0,0,8,0" Command="{Binding CreateBackupNowCommand}" />
-                            <ui:Button Content="استعادة نسخة" Appearance="Secondary" Height="38" Click="RestoreBackup_Click" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="الأمان وتغيير كلمة المرور" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,12" />
-
-                        <TextBlock Text="كلمة المرور الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:PasswordBox x:Name="CurrentPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,10" />
-
-                        <TextBlock Text="كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:PasswordBox x:Name="NewPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,10" />
-
-                        <TextBlock Text="تأكيد كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:PasswordBox x:Name="ConfirmPwdBox" PasswordChanged="Pwd_Changed" Height="38" Margin="0,0,0,16" />
-
-                        <ui:Button Content="تغيير كلمة المرور" Appearance="Primary" Height="40" Command="{Binding ChangePasswordCommand}" Margin="0,0,0,14" />
-
-                        <Separator Background="{DynamicResource CardBorderBrush}" Margin="0,0,0,12" />
-                        <TextBlock Text="أمان مزامنة الشبكة المحلية (Session Token)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,4" />
-                        <TextBlock Text="يتم تأمين نقاط /api/sync و/ws برمز جلسة عشوائي مضمّن في الـ QR لمنع أي وصول غير مصرح به." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding SessionTokenDisplay}" FlowDirection="LeftToRight" Height="36" />
-                            <ui:Button Grid.Column="2" Content="تحديث الرمز" Appearance="Secondary" Height="36" Command="{Binding RegenerateSessionTokenCommand}" />
-                        </Grid>
-
-                        <Separator Background="{DynamicResource CardBorderBrush}" Margin="0,12,0,10" />
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج (Velopack)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" FlowDirection="LeftToRight" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" VerticalAlignment="Center" />
-                        </Grid>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <ui:Button Content="فحص التحديثات الآن" Appearance="Secondary" Height="34" Margin="0,0,8,0"
-                                       IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
-                                       Command="{Binding CheckForUpdatesCommand}" />
-                            <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="34" Margin="0,0,8,0"
-                                       Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
-                                       Command="{Binding ApplyPendingUpdateCommand}" />
-                            <ui:Button Content="صفحة الإصدارات" Appearance="Secondary" Height="34"
-                                       Command="{Binding OpenReleasesPageCommand}" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding UpdateStatusText}"
-                                   Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
-                                   FontSize="11.5" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- القراءة الذكية للفواتير بالذكاء الاصطناعي (Gemini AI) -->
-            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1.5">
-                <StackPanel>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="القراءة الذكية للفواتير بالذكاء الاصطناعي (Gemini AI — مجاني واختياري)" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" />
-                            <TextBlock Text="1) اضغط «إنشاء مفتاح مجاني» وسجّل دخول بجوجل ثم انسخ المفتاح   2) الصقه هنا واضغط «حفظ واختبار المفتاح»"
-                                       FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ui:Button Grid.Column="1" Content="إنشاء مفتاح مجاني من جوجل" Appearance="Primary" Height="38" Command="{Binding OpenGoogleAiStudioCommand}" />
-                    </Grid>
-
-                    <Grid Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="مفتاح Gemini API (محفوظ محلياً على جهازك فقط)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                            <ui:TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="AIzaSy..." Height="38" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="النموذج المستخدم" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableGeminiModels}" SelectedItem="{Binding GeminiModel}" FlowDirection="LeftToRight" Height="38" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
-                            <ui:Button Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="18,0"
-                                       IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
-                                       Command="{Binding SaveAndTestGeminiKeyCommand}" />
+                                    <TextBlock Text="{Binding UpdateStatusText}"
+                                               Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                               FontSize="12" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
+                </ScrollViewer>
+            </TabItem>
 
-                    <TextBlock Text="{Binding GeminiTestStatus}"
-                               Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"
-                               Foreground="{StaticResource AccentCyanBrush}"
-                               FontSize="12.5" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
+            <!-- التبويب 4: سجل التدقيق المالي غير القابل للتعديل (AuditLog #12) -->
+            <TabItem Header="سجل التدقيق المالي (Audit Log)">
+                <Border Margin="0,12,0,0" Style="{StaticResource ModernCardStyle}" Padding="14" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1.2">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
 
-            <!-- سجل الدورات -->
-            <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Text="أرشيف الدورات التدريبية" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
-                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AllCycles}" IsReadOnly="True" MaxHeight="220">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="اسم الدورة" Binding="{Binding Name}" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTextColumn Header="تاريخ البدء" Binding="{Binding StartDate, StringFormat='yyyy-MM-dd'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="تاريخ الإغلاق" Binding="{Binding EndDate, StringFormat='yyyy-MM-dd'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="أرضية البداية" Binding="{Binding OpeningFloor, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="أرضية الإغلاق" Binding="{Binding ActualClosingFloor, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="فرق الجرد" Binding="{Binding InventoryVariance, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridCheckBoxColumn Header="مغلقة" Binding="{Binding IsClosed}" Width="75" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
-            </Border>
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="170" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="240" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="سجل التدقيق المالي غير القابل للتعديل (Append-Only)" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
+                                <TextBlock Text="توثيق آلي وتلقائي لجميع العمليات المالية والأمنية وتقفيل الدورات دون إمكانية الحذف أو التعديل" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableAuditEntityTypes}" SelectedItem="{Binding AuditEntityFilter}" FlowDirection="LeftToRight" Height="36" />
+                            <ui:TextBox Grid.Column="3" Text="{Binding AuditSearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث في السجل..." Height="36" />
+                            <ui:Button Grid.Column="5" Content="تحديث السجل" Appearance="Secondary" Height="36" Command="{Binding RefreshAuditLogsCommand}" />
+                        </Grid>
 
-            <!-- سجل التدقيق المالي غير القابل للتعديل (AuditLog #12) -->
-            <Border Style="{StaticResource ModernCardStyle}" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock Text="سجل التدقيق المالي غير القابل للتعديل (Audit Log)" FontSize="15.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
-                            <TextBlock Text="يتم توثيق كافة عمليات الإضافة والتعديل والحذف وتقفيل الدورات والأمان تلقائياً دون إمكانية الحذف أو التعديل" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableAuditEntityTypes}" SelectedItem="{Binding AuditEntityFilter}" FlowDirection="LeftToRight" Height="36" />
-                        <ui:TextBox Grid.Column="3" Text="{Binding AuditSearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث في السجل..." Height="36" />
-                        <ui:Button Grid.Column="5" Content="تحديث السجل" Appearance="Secondary" Height="36" Command="{Binding RefreshAuditLogsCommand}" />
+                        <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AuditLogs}" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="التوقيت" Binding="{Binding LocalTimeText}" Width="145" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionLabel}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="النطاق" Binding="{Binding EntityType}" Width="135" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="المنفّذ" Binding="{Binding Actor}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="التفاصيل" Binding="{Binding Summary}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </Grid>
-
-                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AuditLogs}" IsReadOnly="True" MaxHeight="260">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="التوقيت" Binding="{Binding LocalTimeText}" Width="140" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionLabel}" Width="110" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTextColumn Header="النطاق" Binding="{Binding EntityType}" Width="130" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="المنفّذ" Binding="{Binding Actor}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTextColumn Header="التفاصيل" Binding="{Binding Summary}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+                </Border>
+            </TabItem>
+        </TabControl>
+    </Grid>
 </UserControl>
