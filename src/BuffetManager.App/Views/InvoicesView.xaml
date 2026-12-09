@@ -98,7 +98,7 @@
                                                     <TextBlock Text="{Binding Status, Converter={StaticResource EnumArabic}}" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,8,0" />
                                                     <TextBlock Text="{Binding CreatedAtUtc, StringFormat='yyyy-MM-dd HH:mm'}" FlowDirection="LeftToRight" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{StaticResource AccentAmberBrush}" TextTrimming="CharacterEllipsis"
+                                                <TextBlock Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                            Visibility="{Binding ErrorMessage, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">

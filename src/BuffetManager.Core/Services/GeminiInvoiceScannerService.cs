@@ -103,6 +103,16 @@ public class GeminiInvoiceScannerService
         return RetiredModels.Contains(clean) ? DefaultModel : clean;
     }
 
+    public static bool ShouldFallbackOnStatus(System.Net.HttpStatusCode? statusCode)
+    {
+        return statusCode is System.Net.HttpStatusCode.NotFound
+            or System.Net.HttpStatusCode.TooManyRequests
+            or System.Net.HttpStatusCode.InternalServerError
+            or System.Net.HttpStatusCode.BadGateway
+            or System.Net.HttpStatusCode.ServiceUnavailable
+            or System.Net.HttpStatusCode.GatewayTimeout;
+    }
+
     public static string? ExtractApiErrorMessage(string? rawBody)
     {
         if (string.IsNullOrWhiteSpace(rawBody))
@@ -394,7 +404,7 @@ public class GeminiInvoiceScannerService
                 lastCode = resp.StatusCode;
                 lastError = ExtractApiErrorMessage(body);
 
-                if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                if (ShouldFallbackOnStatus(resp.StatusCode))
                     continue;
 
                 break;
@@ -528,21 +538,33 @@ public class GeminiInvoiceScannerService
         var requestJson = JsonSerializer.Serialize(requestBody);
 
         var (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(primaryModel, cleanKey, requestJson, cancellationToken);
-        if (!ok && statusCode == System.Net.HttpStatusCode.NotFound)
+        if (!ok && ShouldFallbackOnStatus(statusCode))
         {
             var listResult = await ListAvailableModelsAsync(cleanKey, cancellationToken);
-            var fallbackModel = (listResult.Ok && listResult.Models.Count > 0 ? listResult.Models : RecommendedModels)
-                .FirstOrDefault(m => !string.Equals(m, primaryModel, StringComparison.OrdinalIgnoreCase));
+            var fallbackPool = (listResult.Ok && listResult.Models.Count > 0 ? listResult.Models : RecommendedModels)
+                .Concat(RecommendedModels)
+                .Select(NormalizeModelName)
+                .Where(m => !IsRetiredModel(m) && !string.Equals(m, primaryModel, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(3)
+                .ToList();
 
-            if (!string.IsNullOrWhiteSpace(fallbackModel))
+            foreach (var fallbackModel in fallbackPool)
+            {
                 (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(fallbackModel, cleanKey, requestJson, cancellationToken);
+                if (ok || !ShouldFallbackOnStatus(statusCode))
+                    break;
+            }
         }
 
         if (!ok)
         {
             int code = statusCode.HasValue ? (int)statusCode.Value : 0;
             var detail = string.IsNullOrWhiteSpace(errorMsg) ? "تأكد من صلاحية المفتاح والموديل المختار." : errorMsg;
-            throw new HttpRequestException($"تعذر تحليل الفاتورة عبر Gemini ({code}): {detail}", null, statusCode);
+            var prefix = statusCode == System.Net.HttpStatusCode.ServiceUnavailable
+                ? $"ضغط مؤقت على خوادم Gemini ({code}) رغم تجربة الموديلات البديلة"
+                : $"تعذر تحليل الفاتورة عبر Gemini ({code})";
+            throw new HttpRequestException($"{prefix}: {detail}", null, statusCode);
         }
 
         return ExtractCandidateText(rawJson);

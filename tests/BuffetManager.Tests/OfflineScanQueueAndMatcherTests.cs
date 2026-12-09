@@ -193,6 +193,11 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         }
         """;
         Assert.Equal("models/gemini-2.5-flash is not found for API version v1beta.", GeminiInvoiceScannerService.ExtractApiErrorMessage(errorJson));
+
+        Assert.True(GeminiInvoiceScannerService.ShouldFallbackOnStatus(System.Net.HttpStatusCode.ServiceUnavailable));
+        Assert.True(GeminiInvoiceScannerService.ShouldFallbackOnStatus(System.Net.HttpStatusCode.TooManyRequests));
+        Assert.True(GeminiInvoiceScannerService.ShouldFallbackOnStatus(System.Net.HttpStatusCode.NotFound));
+        Assert.False(GeminiInvoiceScannerService.ShouldFallbackOnStatus(System.Net.HttpStatusCode.Unauthorized));
     }
 
     [Fact]
