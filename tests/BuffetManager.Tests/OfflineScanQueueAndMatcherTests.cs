@@ -247,4 +247,49 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
             if (File.Exists(imgTemp)) File.Delete(imgTemp);
         }
     }
+
+    [Fact]
+    public async Task ImportCatalogItemsAsync_AddsNew_DeduplicatesArabic_AndRespectsUpdateFlag()
+    {
+        var acct = new AccountingService(_db);
+        var teaCat = await _db.ItemCategories.FirstAsync(c => c.Name.Contains("الشاي"));
+
+        var batch1 = new[]
+        {
+            // Existing item in seeded DB (with slightly different Arabic spelling: ه / ي) -> should skip when updateExistingPrices=false
+            new CatalogImportLineInput("شاى العروسه 100 فتله", PricingMode.UnitBased, 100, 72m, 5m, teaCat.Id),
+            // Brand new item -> should be added
+            new CatalogImportLineInput("بسكويت شوكولاتة جديد", PricingMode.UnitBased, 12, 48m, 5m, teaCat.Id),
+            // Duplicate new item within the same batch -> should NOT duplicate
+            new CatalogImportLineInput("بسكويت شوكولاته جديد", PricingMode.UnitBased, 12, 48m, 5m, teaCat.Id),
+            // New consumable item -> SellPrice forced to 0
+            new CatalogImportLineInput("مناديل سفرة أبيض", PricingMode.ConsumableZero, 1, 25m, 10m, teaCat.Id)
+        };
+
+        var res1 = await acct.ImportCatalogItemsAsync(batch1, teaCat.Id, updateExistingPrices: false);
+        Assert.Equal(2, res1.AddedCount);
+        Assert.Equal(0, res1.UpdatedCount);
+        Assert.Equal(2, res1.SkippedCount);
+
+        var addedBiscuit = await _db.CatalogItems.FirstOrDefaultAsync(c => c.Name == "بسكويت شوكولاتة جديد");
+        Assert.NotNull(addedBiscuit);
+        Assert.Equal(60m, addedBiscuit.DefaultSellPrice);
+        Assert.Equal(48m, addedBiscuit.DefaultCostPrice);
+
+        var addedTissue = await _db.CatalogItems.FirstOrDefaultAsync(c => c.Name == "مناديل سفرة أبيض");
+        Assert.NotNull(addedTissue);
+        Assert.Equal(0m, addedTissue.DefaultSellPrice);
+
+        // Now run with updateExistingPrices=true on the same Arabic variant -> updates price instead of skipping/duplicating
+        var res2 = await acct.ImportCatalogItemsAsync(
+            new[] { new CatalogImportLineInput("بسكويت شوكولاته جديد", PricingMode.UnitBased, 12, 52m, 6m, teaCat.Id) },
+            teaCat.Id,
+            updateExistingPrices: true);
+
+        Assert.Equal(0, res2.AddedCount);
+        Assert.Equal(1, res2.UpdatedCount);
+        var updatedBiscuit = await _db.CatalogItems.FindAsync(addedBiscuit.Id);
+        Assert.Equal(72m, updatedBiscuit!.DefaultSellPrice);
+        Assert.Equal(52m, updatedBiscuit.DefaultCostPrice);
+    }
 }

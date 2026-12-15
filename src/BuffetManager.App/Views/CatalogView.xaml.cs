@@ -31,6 +31,67 @@ public partial class CatalogView : UserControl, IAsyncLoadable
         OpenItemWizard();
     }
 
+    private async void ImportFromInvoiceAi_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "اختر صورة فاتورة لقراءة أصنافها وإضافتها للكتالوج",
+                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            var (ok, missingKey, reviewVm, message) = await _vm.PrepareCatalogImportFromInvoiceAsync(dlg.FileName);
+            if (missingKey)
+            {
+                var goSettings = MessageBox.Show(
+                    "لم يتم إضافة مفتاح Gemini API المجاني بعد.\nهل تريد الانتقال إلى الإعدادات لإضافته وتفعيل القراءة الذكية؟",
+                    "تفعيل القراءة الذكية",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information,
+                    MessageBoxResult.Yes,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                if (goSettings == MessageBoxResult.Yes)
+                    _appState.RequestNavigate("settings");
+                return;
+            }
+
+            if (!ok || reviewVm == null)
+            {
+                _appState.ShowToast(message, isError: true);
+                return;
+            }
+
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (reviewDlg.ShowDialog() == true)
+                {
+                    var importResult = await reviewVm.ImportCheckedLinesToCatalogAsync();
+                    await _vm.LoadAsync();
+                    var summary = $"تم استيراد {importResult.AddedCount} صنفاً جديداً للكتالوج" +
+                                  (importResult.UpdatedCount > 0 ? $"، وتحديث {importResult.UpdatedCount}" : string.Empty) +
+                                  (importResult.SkippedCount > 0 ? $"، وتخطي {importResult.SkippedCount} موجود مسبقاً." : ".");
+                    _appState.ShowToast(summary);
+                }
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر استيراد الأصناف من الفاتورة: {ex.Message}", isError: true);
+        }
+    }
+
     private void EditItemWizard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is CatalogItem item)

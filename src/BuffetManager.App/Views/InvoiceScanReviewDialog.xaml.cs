@@ -19,6 +19,9 @@ public partial class InvoiceScanReviewDialog : FluentWindow
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        ImportSelectColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Visible : Visibility.Collapsed;
+        CategorySelectColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Visible : Visibility.Collapsed;
+        QtyColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Collapsed : Visibility.Visible;
         LoadPreviewImage();
     }
 
@@ -130,6 +133,25 @@ public partial class InvoiceScanReviewDialog : FluentWindow
 
     private void ApproveAndTransfer_Click(object sender, RoutedEventArgs e)
     {
+        if (_vm.IsCatalogImportMode)
+        {
+            if (!_vm.Lines.Any(l => l.IncludeInCatalog && !string.IsNullOrWhiteSpace(l.ItemName)))
+            {
+                System.Windows.MessageBox.Show(
+                    "يرجى تحديد صنف واحد على الأقل للاستيراد إلى الكتالوج.",
+                    "استيراد للكتالوج",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information,
+                    System.Windows.MessageBoxResult.OK,
+                    System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+                return;
+            }
+
+            DialogResult = true;
+            Close();
+            return;
+        }
+
         if (_vm.HasTotalMismatchAlert && !_vm.MismatchAcknowledged)
         {
             System.Windows.MessageBox.Show(

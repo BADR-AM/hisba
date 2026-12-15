@@ -25,6 +25,7 @@ public partial class ScanReviewLineVm : ObservableObject
     [ObservableProperty] private decimal _unitSellPrice;
     [ObservableProperty] private decimal _totalSellValue;
     [ObservableProperty] private MatchConfidence _confidence = MatchConfidence.Unmatched;
+    [ObservableProperty] private bool _includeInCatalog = true;
 
     public bool NeedsAttention => Confidence != MatchConfidence.High;
     public string ConfidenceBadge => Confidence switch
@@ -138,13 +139,18 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         IReadOnlyList<CatalogItem> catalogItems,
         bool isExpenseOnly,
         int? pendingJobId = null,
-        int? mobileInboxItemId = null)
+        int? mobileInboxItemId = null,
+        bool isCatalogImportMode = false,
+        IReadOnlyList<ItemCategory>? categories = null)
     {
         _dbFactory = dbFactory;
         ImagePath = imagePath;
         PendingJobId = pendingJobId;
         MobileInboxItemId = mobileInboxItemId;
+        IsCatalogImportMode = isCatalogImportMode;
         CatalogItems = new ObservableCollection<CatalogItem>(catalogItems);
+        Categories = new ObservableCollection<ItemCategory>(categories ?? Array.Empty<ItemCategory>());
+        SelectedDefaultCategory = Categories.FirstOrDefault();
 
         StatementNumber = parsed.StatementNumber ?? string.Empty;
         ReceiptNumber = parsed.ReceiptNumber ?? string.Empty;
@@ -218,8 +224,23 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
     public int? PendingJobId { get; }
     public int? MobileInboxItemId { get; }
     public string ImagePath { get; }
+    public bool IsCatalogImportMode { get; }
+    public bool IsInvoiceReviewMode => !IsCatalogImportMode;
+    public bool ShowTotalMismatchCheckbox => IsInvoiceReviewMode && HasTotalMismatchAlert;
+
+    public string WindowHeaderTitle => IsCatalogImportMode
+        ? "استيراد أصناف الفاتورة إلى الكتالوج (Split-View) — راجع الأسعار والمجموعة قبل الحفظ"
+        : "مراجعة الفاتورة المستخرجة (Split-View) — التحقق البشري والربط مع الكتالوج";
+
+    public string PrimaryApproveButtonText => IsCatalogImportMode
+        ? "إضافة الأصناف المختارة للكتالوج"
+        : "اعتماد وترحيل الفاتورة";
 
     [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
+    [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
+    [ObservableProperty] private ItemCategory? _selectedDefaultCategory;
+    [ObservableProperty] private bool _updateExistingPricesInCatalog;
+    [ObservableProperty] private bool _autoAddNewItemsToCatalog = true;
     [ObservableProperty] private ObservableCollection<ScanReviewLineVm> _lines = new();
     [ObservableProperty] private string _statementNumber = string.Empty;
     [ObservableProperty] private string _receiptNumber = string.Empty;
@@ -260,6 +281,7 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
 
         HasTotalMismatchAlert = warnings.Count > 0;
         TotalMismatchMessage = string.Join(" | ", warnings);
+        OnPropertyChanged(nameof(ShowTotalMismatchCheckbox));
     }
 
     public List<CatalogItem> FilterCatalogForLink(string query)
@@ -341,6 +363,87 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         line.LinkToCatalogItem(existing);
         StatusMessage = $"تم إنشاء الصنف «{existing.Name}» في الكتالوج وربطه بالسطر.";
         RecalculateSummary();
+    }
+
+    [RelayCommand]
+    private async Task AddAllUnmatchedToCatalogAsync()
+    {
+        var res = await EnsureUnmatchedLinesInCatalogAsync();
+        StatusMessage = res.AddedCount > 0
+            ? $"تمت إضافة {res.AddedCount} صنفاً جديداً للكتالوج وربطها تلقائياً بالأسطر."
+            : "جميع الأصناف مرتبطة بالفعل بالكتالوج.";
+    }
+
+    public async Task<CatalogImportResult> EnsureUnmatchedLinesInCatalogAsync()
+    {
+        var unmatched = Lines
+            .Where(l => !l.MatchedCatalogItemId.HasValue && !string.IsNullOrWhiteSpace(l.ItemName))
+            .ToList();
+
+        if (unmatched.Count == 0)
+            return new CatalogImportResult(0, 0, 0, Array.Empty<CatalogItem>());
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var inputs = unmatched.Select(l => new CatalogImportLineInput(
+            l.ItemName,
+            l.PricingMode,
+            l.UnitsPerPack,
+            l.UnitCostPrice,
+            l.UnitSellPrice,
+            l.CategoryId ?? SelectedDefaultCategory?.Id,
+            null));
+
+        var result = await acct.ImportCatalogItemsAsync(inputs, SelectedDefaultCategory?.Id, updateExistingPrices: false);
+
+        var freshCatalog = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        CatalogItems = new ObservableCollection<CatalogItem>(freshCatalog);
+
+        foreach (var line in unmatched)
+        {
+            var matched = GeminiInvoiceScannerService.FindBestCatalogMatch(line.ItemName, freshCatalog)
+                ?? result.LinkedItems.FirstOrDefault(x => string.Equals(x.Name, line.ItemName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+            {
+                var preservedSell = line.UnitSellPrice;
+                var preservedMode = line.PricingMode;
+                var preservedUnits = line.UnitsPerPack;
+                line.LinkToCatalogItem(matched);
+                if (preservedSell > 0m)
+                {
+                    line.PricingMode = preservedMode;
+                    line.UnitsPerPack = preservedUnits;
+                    line.UnitSellPrice = preservedSell;
+                    line.Recalculate();
+                }
+            }
+        }
+
+        RecalculateSummary();
+        return result;
+    }
+
+    public async Task<CatalogImportResult> ImportCheckedLinesToCatalogAsync()
+    {
+        var selected = Lines
+            .Where(l => l.IncludeInCatalog && !string.IsNullOrWhiteSpace(l.ItemName))
+            .ToList();
+
+        if (selected.Count == 0)
+            return new CatalogImportResult(0, 0, 0, Array.Empty<CatalogItem>());
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var inputs = selected.Select(l => new CatalogImportLineInput(
+            l.ItemName,
+            l.PricingMode,
+            l.UnitsPerPack,
+            l.UnitCostPrice,
+            l.UnitSellPrice,
+            l.CategoryId ?? SelectedDefaultCategory?.Id,
+            l.MatchedCatalogItemId));
+
+        return await acct.ImportCatalogItemsAsync(inputs, SelectedDefaultCategory?.Id, UpdateExistingPricesInCatalog);
     }
 
     [RelayCommand]

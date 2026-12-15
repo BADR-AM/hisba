@@ -812,6 +812,9 @@ public partial class InvoicesViewModel : ObservableObject
 
     public async Task ApplyReviewedScanAsync(InvoiceScanReviewViewModel reviewVm)
     {
+        if (reviewVm.AutoAddNewItemsToCatalog)
+            await reviewVm.EnsureUnmatchedLinesInCatalogAsync();
+
         StatementNumber = reviewVm.StatementNumber;
         ReceiptNumber = reviewVm.ReceiptNumber;
         InvoiceDate = reviewVm.InvoiceDate;

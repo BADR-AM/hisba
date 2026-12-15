@@ -85,4 +85,10 @@ public class AccountingService
 
     public Task<List<DashboardAlert>> GetActiveAlertsAsync(int activeCycleId) =>
         Alerts.GetActiveAlertsAsync(activeCycleId);
+
+    public Task<CatalogImportResult> ImportCatalogItemsAsync(
+        IEnumerable<CatalogImportLineInput> lines,
+        int? defaultCategoryId = null,
+        bool updateExistingPrices = false) =>
+        Ledger.ImportCatalogItemsAsync(lines, defaultCategoryId, updateExistingPrices);
 }

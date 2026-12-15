@@ -13,11 +13,16 @@ public partial class CatalogViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
+    private readonly GeminiInvoiceScannerService _scanner;
 
-    public CatalogViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
+    public CatalogViewModel(
+        IDbContextFactory<BuffetDbContext> dbFactory,
+        AppStateService appState,
+        GeminiInvoiceScannerService scanner)
     {
         _dbFactory = dbFactory;
         _appState = appState;
+        _scanner = scanner;
     }
 
     public string GetBuffetTitle() => _appState.BuffetTitle;
@@ -55,6 +60,7 @@ public partial class CatalogViewModel : ObservableObject
     [ObservableProperty] private bool _newSupplierIsGameya;
 
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isScanningInvoice;
 
     public bool IsUnitBased => PricingMode == PricingMode.UnitBased;
     public bool IsConsumable => PricingMode == PricingMode.ConsumableZero;
@@ -274,5 +280,54 @@ public partial class CatalogViewModel : ObservableObject
         await LoadAsync();
         StatusMessage = "تمت إضافة المورد بنجاح.";
         _appState.ShowToast(StatusMessage);
+    }
+
+    public async Task<(bool Ok, bool MissingKey, InvoiceScanReviewViewModel? ReviewVm, string Message)> PrepareCatalogImportFromInvoiceAsync(
+        string sourceFilePath)
+    {
+        if (IsScanningInvoice)
+            return (false, false, null, "جاري تحليل صورة فاتورة أخرى حالياً...");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+        var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+        var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+            return (false, true, null, "لم يتم إضافة مفتاح Gemini API في الإعدادات بعد.");
+
+        IsScanningInvoice = true;
+        StatusMessage = "جاري قراءة الأصناف والأسعار من صورة الفاتورة بالذكاء الاصطناعي...";
+        try
+        {
+            var catalogList = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+            var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+            var scanned = await _scanner.ScanInvoiceImageAsync(sourceFilePath, apiKey, catalogList, model);
+
+            if (scanned.Lines.Count == 0)
+                return (false, false, null, "لم يتم العثور على أي أصناف واضحة في صورة الفاتورة.");
+
+            var reviewVm = new InvoiceScanReviewViewModel(
+                _dbFactory,
+                sourceFilePath,
+                scanned,
+                catalogList,
+                isExpenseOnly: false,
+                pendingJobId: null,
+                mobileInboxItemId: null,
+                isCatalogImportMode: true,
+                categories: categories);
+
+            return (true, false, reviewVm, $"تم استخراج {scanned.Lines.Count} صنفاً بنجاح.");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+            return (false, false, null, ex.Message);
+        }
+        finally
+        {
+            IsScanningInvoice = false;
+        }
     }
 }

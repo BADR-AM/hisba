@@ -8,6 +8,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -19,20 +20,40 @@
 
             <StackPanel Grid.Column="0">
                 <TextBlock Text="كتالوج الأصناف ومجموعات الربح وطلب الشراء" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                <TextBlock Text="أضف أو عدّل الأصناف بمعالج مبسط من خطوتين، وتابع مقترح طلبية الجمعية الذكية"
+                <TextBlock Text="أضف أو عدّل الأصناف بمعالج مبسط من خطوتين، أو استورد الأصناف مباشرة من صور الفواتير بالذكاء الاصطناعي"
                            FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
             </StackPanel>
 
-            <ui:Button Grid.Column="1" Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="40" Padding="18,0"
-                       VerticalAlignment="Center" Click="NewItemWizard_Click">
-                <StackPanel Orientation="Horizontal">
-                    <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
-                    <TextBlock Text="+ إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
-                </StackPanel>
-            </ui:Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
+                           Click="NewItemWizard_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
+                        <TextBlock Text="+ إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
+                    </StackPanel>
+                </ui:Button>
+
+                <ui:Button Appearance="Primary" Height="40" Padding="14,0"
+                           IsEnabled="{Binding IsScanningInvoice, Converter={StaticResource InvertBool}}"
+                           Click="ImportFromInvoiceAi_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="CameraSparkles24" Margin="0,0,6,0" />
+                        <TextBlock Text="استيراد أصناف من فاتورة (AI)" FontWeight="SemiBold" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1">
+        <Border Grid.Row="1" Background="#2206B6D4" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
+                Visibility="{Binding IsScanningInvoice, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+                <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,10,0" />
+                <TextBlock Text="جاري قراءة الأصناف والأسعار من صورة الفاتورة بالذكاء الاصطناعي لإضافتها للكتالوج..."
+                           Foreground="{StaticResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <TabControl Grid.Row="2">
             <!-- تبويب 1: الأصناف المحفوظة (List-First) -->
             <TabItem Header="قائمة الأصناف المحفوظة">
                 <Border Margin="0,12,0,0" Style="{StaticResource ModernCardStyle}" Padding="14">

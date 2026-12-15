@@ -27,7 +27,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Title="مراجعة الفاتورة المستخرجة (Split-View) — التحقق البشري والربط مع الكتالوج"
+        <ui:TitleBar Title="{Binding WindowHeaderTitle}"
                      Grid.Row="0"
                      ShowMaximize="True"
                      ShowMinimize="False"
@@ -105,8 +105,8 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- بيانات رأس الفاتورة -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <!-- بيانات رأس الفاتورة (وضع مراجعة فاتورة) -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10" Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="8" />
@@ -134,6 +134,28 @@
                         </StackPanel>
                     </Grid>
 
+                    <!-- شريط إعدادات استيراد الكتالوج (وضع استيراد أصناف للكتالوج) -->
+                    <Border Grid.Row="0" Style="{StaticResource CompactCardStyle}" Padding="10" Margin="0,0,0,10"
+                            Visibility="{Binding IsCatalogImportMode, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="المجموعة الافتراضية للأصناف الجديدة:" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox ItemsSource="{Binding Categories}"
+                                          SelectedItem="{Binding SelectedDefaultCategory}"
+                                          DisplayMemberPath="Name"
+                                          MinWidth="190" Height="34" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="2" Content="تحديث أسعار الأصناف الموجودة أيضاً"
+                                      IsChecked="{Binding UpdateExistingPricesInCatalog}"
+                                      VerticalAlignment="Center" FontSize="12.5" />
+                        </Grid>
+                    </Border>
+
                     <!-- تنبيه صريح عند تضارب المجموع -->
                     <ui:InfoBar Grid.Row="1"
                                 Title="تنبيه عدم تطابق الإجمالي!"
@@ -141,6 +163,7 @@
                                 Severity="Warning"
                                 IsClosable="False"
                                 IsOpen="{Binding HasTotalMismatchAlert}"
+                                Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
                                 Margin="0,0,0,10" />
 
                     <!-- لوحة ربط السطر بصنف موجود في الكتالوج -->
@@ -187,9 +210,21 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" Width="1.7*" ElementStyle="{StaticResource RtlCellStyle}" />
+                            <DataGridCheckBoxColumn x:Name="ImportSelectColumn" Header="استيراد" Binding="{Binding IncludeInCatalog, UpdateSourceTrigger=PropertyChanged}" Width="58" />
+                            <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" Width="1.6*" ElementStyle="{StaticResource RtlCellStyle}" />
                             <DataGridTextColumn Header="الحالة" Binding="{Binding ConfidenceBadge}" IsReadOnly="True" Width="74" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="62" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTemplateColumn x:Name="CategorySelectColumn" Header="المجموعة" Width="128">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding DataContext.Categories, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                  SelectedValue="{Binding CategoryId, UpdateSourceTrigger=PropertyChanged}"
+                                                  SelectedValuePath="Id"
+                                                  DisplayMemberPath="Name"
+                                                  FontSize="11.5" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn x:Name="QtyColumn" Header="الكمية" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="62" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCostPrice, UpdateSourceTrigger=PropertyChanged}" Width="78" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTemplateColumn Header="التربيح" Width="125">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -257,11 +292,18 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox Content="إضافة الأصناف الجديدة للكتالوج تلقائياً"
+                                          IsChecked="{Binding AutoAddNewItemsToCatalog}"
+                                          Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
+                                          Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <ui:Button Content="+ الكل للكتالوج" Appearance="Secondary" Height="36" Padding="10,0" Margin="0,0,10,0"
+                                           Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
+                                           Command="{Binding AddAllUnmatchedToCatalogCommand}" />
                                 <CheckBox Content="متابعة رغم فرق المجموع"
                                           IsChecked="{Binding MismatchAcknowledged}"
-                                          Visibility="{Binding HasTotalMismatchAlert, Converter={StaticResource BoolToVis}}"
+                                          Visibility="{Binding ShowTotalMismatchCheckbox, Converter={StaticResource BoolToVis}}"
                                           Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <ui:Button Content="اعتماد وترحيل الفاتورة" Appearance="Success" Height="40" Padding="18,0" FontWeight="Bold" Margin="0,0,8,0"
+                                <ui:Button Content="{Binding PrimaryApproveButtonText}" Appearance="Success" Height="40" Padding="18,0" FontWeight="Bold" Margin="0,0,8,0"
                                            Click="ApproveAndTransfer_Click" />
                                 <ui:Button Content="إلغاء" Appearance="Secondary" Height="40" Click="Cancel_Click" />
                             </StackPanel>

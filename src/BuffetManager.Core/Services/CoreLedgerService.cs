@@ -4,6 +4,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.Core.Services;
 
+public sealed record CatalogImportLineInput(
+    string ItemName,
+    PricingMode PricingMode,
+    int UnitsPerPack,
+    decimal UnitCostPrice,
+    decimal UnitSellPrice,
+    int? CategoryId,
+    int? MatchedCatalogItemId = null);
+
+public sealed record CatalogImportResult(
+    int AddedCount,
+    int UpdatedCount,
+    int SkippedCount,
+    IReadOnlyList<CatalogItem> LinkedItems);
+
 /// <summary>
 /// المحرك المحاسبي الأساسي للأرضية، الفواتير، التسويات، المرتجعات، وسداد الجمعية.
 /// </summary>
@@ -497,5 +512,104 @@ public class CoreLedgerService
         }
 
         return (audit, nextCycle);
+    }
+
+    public async Task<CatalogImportResult> ImportCatalogItemsAsync(
+        IEnumerable<CatalogImportLineInput> lines,
+        int? defaultCategoryId = null,
+        bool updateExistingPrices = false)
+    {
+        var fallbackCategoryId = defaultCategoryId ?? await _db.ItemCategories
+            .OrderBy(c => c.Id)
+            .Select(c => (int?)c.Id)
+            .FirstOrDefaultAsync();
+
+        var existingItems = await _db.CatalogItems.ToListAsync();
+        var byNormalizedName = new Dictionary<string, CatalogItem>(StringComparer.OrdinalIgnoreCase);
+        var byId = new Dictionary<int, CatalogItem>();
+
+        foreach (var item in existingItems)
+        {
+            byId[item.Id] = item;
+            var key = NormalizeCatalogKey(item.Name);
+            byNormalizedName.TryAdd(key, item);
+        }
+
+        int added = 0;
+        int updated = 0;
+        int skipped = 0;
+        var resolvedList = new List<CatalogItem>();
+
+        foreach (var rawLine in lines)
+        {
+            var trimmedName = rawLine.ItemName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+                continue;
+
+            var key = NormalizeCatalogKey(trimmedName);
+            CatalogItem? target = null;
+            if (rawLine.MatchedCatalogItemId.HasValue)
+                byId.TryGetValue(rawLine.MatchedCatalogItemId.Value, out target);
+            target ??= byNormalizedName.GetValueOrDefault(key);
+
+            var units = Math.Max(1, rawLine.UnitsPerPack);
+            var unitSell = rawLine.PricingMode == PricingMode.ConsumableZero ? 0m : Math.Max(0m, rawLine.UnitSellPrice);
+            var packSell = rawLine.PricingMode switch
+            {
+                PricingMode.ConsumableZero => 0m,
+                PricingMode.UnitBased => Math.Round(units * unitSell, 2),
+                _ => Math.Round(unitSell, 2)
+            };
+            var unitCost = Math.Max(0m, rawLine.UnitCostPrice);
+
+            if (target == null)
+            {
+                target = new CatalogItem
+                {
+                    Name = trimmedName,
+                    PricingMode = rawLine.PricingMode,
+                    UnitsPerPack = units,
+                    DefaultCostPrice = unitCost,
+                    DefaultUnitSellPrice = unitSell,
+                    DefaultSellPrice = packSell,
+                    CategoryId = rawLine.CategoryId ?? fallbackCategoryId,
+                    IsActive = true,
+                    UpdatedAt = DateTime.Now
+                };
+                _db.CatalogItems.Add(target);
+                byNormalizedName[key] = target;
+                added++;
+            }
+            else if (updateExistingPrices)
+            {
+                target.PricingMode = rawLine.PricingMode;
+                target.UnitsPerPack = units;
+                target.DefaultCostPrice = unitCost;
+                target.DefaultUnitSellPrice = unitSell;
+                target.DefaultSellPrice = packSell;
+                if (rawLine.CategoryId.HasValue)
+                    target.CategoryId = rawLine.CategoryId;
+                target.IsActive = true;
+                target.UpdatedAt = DateTime.Now;
+                updated++;
+            }
+            else
+            {
+                skipped++;
+            }
+
+            resolvedList.Add(target);
+        }
+
+        if (added > 0 || updated > 0)
+            await _db.SaveChangesAsync();
+
+        return new CatalogImportResult(added, updated, skipped, resolvedList);
+    }
+
+    private static string NormalizeCatalogKey(string name)
+    {
+        var norm = GeminiInvoiceScannerService.NormalizeArabic(name);
+        return string.IsNullOrEmpty(norm) ? name.Trim() : norm;
     }
 }
