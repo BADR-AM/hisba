@@ -222,7 +222,9 @@ public sealed class OfflineScanQueueService : IDisposable
             try
             {
                 var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(jobCts.Token);
-                var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, jobCts.Token);
+                var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync(jobCts.Token);
+                var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync(jobCts.Token);
+                var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, jobCts.Token, aliases, categories);
                 job.RawJsonResult = rawJson;
                 job.Status = PendingScanStatus.NeedsReview;
                 job.ErrorMessage = null;
@@ -275,7 +277,7 @@ public sealed class OfflineScanQueueService : IDisposable
         }
     }
 
-    public async Task MarkJobCompletedAsync(int jobId)
+    public async Task MarkJobCompletedAsync(int jobId, int? resultingInvoiceId = null)
     {
         try
         {
@@ -284,6 +286,8 @@ public sealed class OfflineScanQueueService : IDisposable
             if (job == null) return;
             job.Status = PendingScanStatus.Completed;
             job.CompletedAtUtc = DateTime.UtcNow;
+            if (resultingInvoiceId.HasValue && resultingInvoiceId.Value > 0)
+                job.ResultingInvoiceId = resultingInvoiceId.Value;
             await db.SaveChangesAsync();
             QueueChanged?.Invoke();
         }

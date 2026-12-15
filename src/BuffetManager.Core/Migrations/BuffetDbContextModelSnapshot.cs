@@ -132,6 +132,8 @@ namespace BuffetManager.Core.Migrations
 
                     b.HasIndex("TimestampUtc");
 
+                    b.HasIndex("EntityType", "EntityId");
+
                     b.ToTable("AuditLogs");
                 });
 
@@ -156,12 +158,23 @@ namespace BuffetManager.Core.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal>("MinStockQuantity")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PricingMode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SupplierId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("UnitsPerPack")
@@ -176,7 +189,89 @@ namespace BuffetManager.Core.Migrations
 
                     b.HasIndex("Name");
 
+                    b.HasIndex("NormalizedName");
+
+                    b.HasIndex("SupplierId");
+
                     b.ToTable("CatalogItems");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.CatalogItemAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AliasName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CatalogItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUsedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedAlias")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UsageCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedAlias");
+
+                    b.HasIndex("CatalogItemId", "NormalizedAlias")
+                        .IsUnique();
+
+                    b.ToTable("CatalogItemAliases");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.CatalogPriceHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CatalogItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("CostPrice")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("InvoiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("PackSellPrice")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("UnitSellPrice")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.HasIndex("CatalogItemId", "RecordedAt");
+
+                    b.ToTable("CatalogPriceHistories");
                 });
 
             modelBuilder.Entity("BuffetManager.Core.Models.DailySettlement", b =>
@@ -304,6 +399,47 @@ namespace BuffetManager.Core.Migrations
                     b.ToTable("InventoryAudits");
                 });
 
+            modelBuilder.Entity("BuffetManager.Core.Models.InventoryAuditLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("ActualQty")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CatalogItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("ExpectedQty")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("InventoryAuditId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("UnitCostValue")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnitSellValue")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("VarianceAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatalogItemId");
+
+                    b.HasIndex("InventoryAuditId");
+
+                    b.ToTable("InventoryAuditLines");
+                });
+
             modelBuilder.Entity("BuffetManager.Core.Models.Invoice", b =>
                 {
                     b.Property<int>("Id")
@@ -351,6 +487,10 @@ namespace BuffetManager.Core.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReceiptNumber");
+
+                    b.HasIndex("StatementNumber");
 
                     b.HasIndex("SupplierId");
 
@@ -447,6 +587,9 @@ namespace BuffetManager.Core.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CycleId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ImagePath")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
@@ -457,6 +600,9 @@ namespace BuffetManager.Core.Migrations
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProcessedInvoiceId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("TEXT");
@@ -470,6 +616,12 @@ namespace BuffetManager.Core.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CycleId");
+
+                    b.HasIndex("IsProcessed");
+
+                    b.HasIndex("ProcessedInvoiceId");
 
                     b.ToTable("MobileInboxItems");
                 });
@@ -505,6 +657,9 @@ namespace BuffetManager.Core.Migrations
                     b.Property<string>("RawJsonResult")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ResultingInvoiceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("RetryCount")
                         .HasColumnType("INTEGER");
 
@@ -517,6 +672,10 @@ namespace BuffetManager.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("MobileInboxItemId");
+
+                    b.HasIndex("ResultingInvoiceId");
 
                     b.HasIndex("Status");
 
@@ -556,6 +715,8 @@ namespace BuffetManager.Core.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CatalogItemId");
 
                     b.HasIndex("ReturnRecordId");
 
@@ -605,6 +766,8 @@ namespace BuffetManager.Core.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OriginalInvoiceId");
 
                     b.HasIndex("SupplierId");
 
@@ -692,7 +855,50 @@ namespace BuffetManager.Core.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BuffetManager.Core.Models.Supplier", "PreferredSupplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Category");
+
+                    b.Navigation("PreferredSupplier");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.CatalogItemAlias", b =>
+                {
+                    b.HasOne("BuffetManager.Core.Models.CatalogItem", "CatalogItem")
+                        .WithMany()
+                        .HasForeignKey("CatalogItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CatalogItem");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.CatalogPriceHistory", b =>
+                {
+                    b.HasOne("BuffetManager.Core.Models.CatalogItem", "CatalogItem")
+                        .WithMany()
+                        .HasForeignKey("CatalogItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BuffetManager.Core.Models.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BuffetManager.Core.Models.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CatalogItem");
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("Supplier");
                 });
 
             modelBuilder.Entity("BuffetManager.Core.Models.DailySettlement", b =>
@@ -726,6 +932,24 @@ namespace BuffetManager.Core.Migrations
                         .IsRequired();
 
                     b.Navigation("Cycle");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.InventoryAuditLine", b =>
+                {
+                    b.HasOne("BuffetManager.Core.Models.CatalogItem", "CatalogItem")
+                        .WithMany()
+                        .HasForeignKey("CatalogItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BuffetManager.Core.Models.InventoryAudit", "InventoryAudit")
+                        .WithMany("Lines")
+                        .HasForeignKey("InventoryAuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CatalogItem");
+
+                    b.Navigation("InventoryAudit");
                 });
 
             modelBuilder.Entity("BuffetManager.Core.Models.Invoice", b =>
@@ -772,13 +996,54 @@ namespace BuffetManager.Core.Migrations
                     b.Navigation("Invoice");
                 });
 
+            modelBuilder.Entity("BuffetManager.Core.Models.MobileInboxItem", b =>
+                {
+                    b.HasOne("BuffetManager.Core.Models.TrainingCycle", "Cycle")
+                        .WithMany()
+                        .HasForeignKey("CycleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BuffetManager.Core.Models.Invoice", "ProcessedInvoice")
+                        .WithMany()
+                        .HasForeignKey("ProcessedInvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Cycle");
+
+                    b.Navigation("ProcessedInvoice");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.PendingScanJob", b =>
+                {
+                    b.HasOne("BuffetManager.Core.Models.MobileInboxItem", "MobileInboxItem")
+                        .WithMany()
+                        .HasForeignKey("MobileInboxItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BuffetManager.Core.Models.Invoice", "ResultingInvoice")
+                        .WithMany()
+                        .HasForeignKey("ResultingInvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("MobileInboxItem");
+
+                    b.Navigation("ResultingInvoice");
+                });
+
             modelBuilder.Entity("BuffetManager.Core.Models.ReturnLine", b =>
                 {
+                    b.HasOne("BuffetManager.Core.Models.CatalogItem", "CatalogItem")
+                        .WithMany()
+                        .HasForeignKey("CatalogItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BuffetManager.Core.Models.ReturnRecord", "ReturnRecord")
                         .WithMany("Lines")
                         .HasForeignKey("ReturnRecordId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("CatalogItem");
 
                     b.Navigation("ReturnRecord");
                 });
@@ -791,6 +1056,11 @@ namespace BuffetManager.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("BuffetManager.Core.Models.Invoice", "OriginalInvoice")
+                        .WithMany()
+                        .HasForeignKey("OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BuffetManager.Core.Models.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")
@@ -798,7 +1068,14 @@ namespace BuffetManager.Core.Migrations
 
                     b.Navigation("Cycle");
 
+                    b.Navigation("OriginalInvoice");
+
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("BuffetManager.Core.Models.InventoryAudit", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("BuffetManager.Core.Models.Invoice", b =>

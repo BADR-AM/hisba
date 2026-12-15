@@ -38,6 +38,20 @@ public static class DatabaseInitializer
                 await db.SaveChangesAsync();
         }
 
+        // Backfill NormalizedName for existing CatalogItems so indexed lookup & alias matching work immediately
+        var missingNormItems = await db.CatalogItems
+            .Where(c => c.NormalizedName == "")
+            .ToListAsync();
+        if (missingNormItems.Count > 0)
+        {
+            using (db.BeginAuditSuppressedScope())
+            {
+                foreach (var ci in missingNormItems)
+                    ci.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(ci.Name);
+                await db.SaveChangesAsync();
+            }
+        }
+
         if (!await db.AppSettings.AnyAsync())
         {
             db.AppSettings.Add(new AppSettings

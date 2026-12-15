@@ -100,6 +100,7 @@ public class ReturnRecord
     public Supplier? Supplier { get; set; }
 
     public int? OriginalInvoiceId { get; set; }
+    public Invoice? OriginalInvoice { get; set; }
 
     [Required, MaxLength(300)]
     public string Description { get; set; } = string.Empty;
@@ -129,6 +130,7 @@ public class ReturnLine
     public ReturnRecord? ReturnRecord { get; set; }
 
     public int? CatalogItemId { get; set; }
+    public CatalogItem? CatalogItem { get; set; }
 
     [Required, MaxLength(200)]
     public string ItemName { get; set; } = string.Empty;

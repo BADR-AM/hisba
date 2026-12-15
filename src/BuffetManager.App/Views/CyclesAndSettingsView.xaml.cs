@@ -115,4 +115,25 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
             }
         }
     }
+
+    private async void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "حفظ حزمة تشخيص حِسبة (ZIP)",
+                Filter = "ZIP Archive|*.zip",
+                FileName = $"Hisba_Diagnostics_{DateTime.Now:yyyyMMdd_HHmm}.zip"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                await _vm.ExportDiagnosticsZipAsync(dlg.FileName);
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر تصدير حزمة التشخيص: {ex.Message}", isError: true);
+        }
+    }
 }

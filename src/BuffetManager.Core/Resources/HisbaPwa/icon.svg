@@ -1,5 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#0F172A"/>
-  <path d="M36 48 C48 34, 72 34, 84 48 L64 76 L92 40" stroke="#10B981" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <circle cx="92" cy="90" r="9" fill="#06B6D4"/>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1A2640"/>
+      <stop offset="100%" stop-color="#0B1221"/>
+    </linearGradient>
+    <linearGradient id="haBowlGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B47D"/>
+    </linearGradient>
+    <linearGradient id="fgEmeraldGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#38E0A2"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#bgGrad)" stroke="#334155" stroke-opacity="0.45" stroke-width="2"/>
+  <path d="M 74 34 C 60 45, 33 58, 31 79 C 29 98, 50 109, 76 103 C 86 100, 92 94, 95 87"
+        fill="none" stroke="url(#haBowlGrad)" stroke-width="12.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 34 42 C 43 25, 65 25, 74 34"
+        fill="none" stroke="url(#fgEmeraldGrad)" stroke-width="12.4" stroke-linecap="round"/>
+  <path d="M 51 59 L 64 74 L 97 25"
+        fill="none" stroke="#090E1C" stroke-opacity="0.55" stroke-width="15.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 51 59 L 64 74 L 97 25"
+        fill="none" stroke="url(#fgEmeraldGrad)" stroke-width="12.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

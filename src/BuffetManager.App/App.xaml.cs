@@ -22,6 +22,7 @@ public partial class App : Application
         base.OnStartup(e);
         RegisterGlobalExceptionHandlers();
         var arCulture = new CultureInfo("ar-EG");
+        arCulture.NumberFormat.NativeDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
         arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
         arCulture.NumberFormat.NumberDecimalSeparator = ".";
         arCulture.NumberFormat.NumberGroupSeparator = ",";

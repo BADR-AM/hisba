@@ -14,19 +14,19 @@
 
   <ItemGroup>
     <Resource Include="Resources\Hisba.ico" />
-    <Resource Include="Resources\Fonts\Tajawal-Regular.ttf" />
-    <Resource Include="Resources\Fonts\Tajawal-Medium.ttf" />
-    <Resource Include="Resources\Fonts\Tajawal-Bold.ttf" />
-    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Regular.ttf" />
-    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Medium.ttf" />
-    <Resource Include="Resources\Fonts\IBMPlexSansArabic-Bold.ttf" />
+    <Resource Include="Resources\Fonts\ReadexPro-Regular.ttf" />
+    <Resource Include="Resources\Fonts\ReadexPro-Medium.ttf" />
+    <Resource Include="Resources\Fonts\ReadexPro-Bold.ttf" />
+    <Resource Include="Resources\Fonts\Inter-Regular.ttf" />
+    <Resource Include="Resources\Fonts\Inter-Medium.ttf" />
+    <Resource Include="Resources\Fonts\Inter-Bold.ttf" />
   </ItemGroup>
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>Hisba</AssemblyName>
-    <Version>2.1.4</Version>
+    <Version>3.0.0</Version>
     <ApplicationIcon>Resources\Hisba.ico</ApplicationIcon>
     <AssemblyTitle>حِسبة | HISBA</AssemblyTitle>
     <Product>حِسبة — إدارة الحسابات والتربيح</Product>

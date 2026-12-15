@@ -13,7 +13,7 @@
     --em: #10B981; --amb: #F59E0B; --cyan: #06B6D4; --red: #EF4444;
     --txt: #FFFFFF; --sub: #94A3B8;
   }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+  * { box-sizing: border-box; font-family: 'Inter', 'Readex Pro', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
   body { margin: 0; background: var(--bg); color: var(--txt); padding: 14px 14px 76px; }
   .wrap { max-width: 520px; margin: 0 auto; }
   .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -45,17 +45,35 @@
 <body>
 <div class="wrap">
   <div class="hdr">
-    <div>
-      <div class="brand">حِسبة | HISBA PWA</div>
-      <div id="cycle" style="font-size:12px;color:var(--sub)">جاري التحميل...</div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <svg width="36" height="36" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
+        <rect width="64" height="64" rx="16" fill="#0F172A" stroke="#10B981" stroke-width="2.5"/>
+        <path d="M16 20 Q30 10 44 18" stroke="#10B981" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+        <path d="M17 31 A16 16 0 1 0 42 46" stroke="#10B981" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+        <path d="M23 33 L32 42 L51 17" stroke="#34D399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <polygon points="55,13 43,17 52,26" fill="#34D399"/>
+      </svg>
+      <div>
+        <div class="brand">حِسبة | HISBA PWA</div>
+        <div id="cycle" style="font-size:12px;color:var(--sub)">جاري التحميل...</div>
+      </div>
     </div>
     <div id="wsBadge" class="badge">● متصل</div>
   </div>
 
   <div class="tabs">
-    <button class="tab active" onclick="switchTab('photoPane', this)">📸 تصوير فاتورة</button>
-    <button class="tab" onclick="switchTab('auditPane', this)">📋 جرد سريع</button>
-    <button class="tab" onclick="switchTab('summaryPane', this)">📊 ملخص اليوم</button>
+    <button class="tab active" onclick="switchTab('photoPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <span>تصوير فاتورة</span>
+    </button>
+    <button class="tab" onclick="switchTab('auditPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+      <span>جرد سريع</span>
+    </button>
+    <button class="tab" onclick="switchTab('summaryPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+      <span>ملخص اليوم</span>
+    </button>
   </div>
 
   <!-- الشاشة 1: تصوير فاتورة -->
@@ -244,14 +262,24 @@ async function loadCatalog() {
       const val = auditCounts[it.id] ?? '';
       return `<div class="item">
         <div><strong>${it.name}</strong><div style="font-size:11px;color:var(--sub)">${it.categoryName} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}</div></div>
-        <input type="number" step="0.5" class="qty-input" value="${val}" placeholder="الكمية" onchange="auditCounts[${it.id}]=this.value;recomputeAuditEstimate()" data-sell="${it.defaultSellPrice}" />
+        <input type="number" step="0.5" class="qty-input" value="${val}" placeholder="الكمية" onchange="auditCounts[${it.id}]=this.value;recomputeAuditEstimate()" data-id="${it.id}" data-sell="${it.defaultSellPrice}" />
       </div>`;
     }).join('');
   } catch {}
 }
 
 function recomputeAuditEstimate() {
-  // Optional auto-assist left cleanly to user input if they prefer total floor entry
+  let total = 0;
+  for (const [id, qty] of Object.entries(auditCounts)) {
+    const n = Number(qty || 0);
+    const input = document.querySelector(`.qty-input[data-id="${id}"]`);
+    const sell = Number(input?.dataset.sell || 0);
+    if (n > 0 && sell > 0) total += n * sell;
+  }
+  const floorInput = document.getElementById('auditActualFloor');
+  if (floorInput && total > 0) {
+    floorInput.value = total.toFixed(2);
+  }
 }
 
 async function submitAuditDraft() {

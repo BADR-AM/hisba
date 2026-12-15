@@ -90,7 +90,7 @@ public class DemandForecastService
             : new List<InventoryAudit>();
         var totalAuditVariance = lookbackAudits.Sum(a => a.Variance);
 
-        // Current active cycle purchases to estimate remaining stock
+        // Current active cycle purchases and latest physical audit lines to estimate remaining stock
         var activeInvoiceLines = activeCycle != null
             ? await _db.InvoiceLines
                 .Include(l => l.Invoice)
@@ -99,6 +99,15 @@ public class DemandForecastService
                             l.Invoice.SourceType != InvoiceSourceType.ExternalExpense)
                 .ToListAsync()
             : new List<InvoiceLine>();
+
+        var latestActiveAudit = activeCycle != null
+            ? await _db.InventoryAudits
+                .Include(a => a.Lines)
+                .Where(a => a.CycleId == activeCycle.Id && !a.IsDraft && a.Lines.Any())
+                .OrderByDescending(a => a.AuditDate)
+                .ThenByDescending(a => a.Id)
+                .FirstOrDefaultAsync()
+            : null;
 
         int activeElapsedDays = activeCycle != null
             ? Math.Max(1, (DateTime.Today - activeCycle.StartDate.Date).Days + 1)
@@ -132,10 +141,11 @@ public class DemandForecastService
                     CatalogItemId = item.Id,
                     ItemName = item.Name,
                     CategoryName = item.Category?.Name ?? "عام",
+                    MinStockQuantity = item.MinStockQuantity,
                     HasInsufficientData = true,
                     StatusNote = "بيانات غير كافية",
                     UnitCostPrice = item.DefaultCostPrice,
-                    SuggestedOrderQuantity = 0
+                    SuggestedOrderQuantity = item.MinStockQuantity > 0m ? (int)Math.Ceiling(item.MinStockQuantity) : 0
                 });
                 continue;
             }
@@ -169,13 +179,35 @@ public class DemandForecastService
                 : 0m;
             bool isHighWaste = wastePercent >= highWasteThreshold;
 
-            var activePurchasedQty = activeInvoiceLines
-                .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
-                .Sum(l => l.Quantity);
-            var estimatedRemaining = Math.Max(0m, Math.Round(activePurchasedQty - (avgDaily * activeElapsedDays), 2));
+            decimal estimatedRemaining;
+            var matchingAuditLine = latestActiveAudit?.Lines.FirstOrDefault(al => al.CatalogItemId == item.Id);
+            if (matchingAuditLine != null)
+            {
+                var auditDate = latestActiveAudit!.AuditDate.Date;
+                var purchasedSinceAudit = activeInvoiceLines
+                    .Where(l => l.Invoice != null && l.Invoice.InvoiceDate.Date > auditDate && MatchesLine(l.CatalogItemId, l.ItemName))
+                    .Sum(l => l.Quantity);
+                var daysSinceAudit = Math.Max(0, (DateTime.Today - auditDate).Days);
+                estimatedRemaining = Math.Max(0m, Math.Round(matchingAuditLine.ActualQty + purchasedSinceAudit - (avgDaily * daysSinceAudit), 2));
+            }
+            else
+            {
+                var activePurchasedQty = activeInvoiceLines
+                    .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
+                    .Sum(l => l.Quantity);
+                estimatedRemaining = Math.Max(0m, Math.Round(activePurchasedQty - (avgDaily * activeElapsedDays), 2));
+            }
+
+            decimal? daysOfSupply = avgDaily > 0m ? Math.Round(estimatedRemaining / avgDaily, 1) : null;
+            bool isBelowMinStock = item.MinStockQuantity > 0 && estimatedRemaining < item.MinStockQuantity;
 
             decimal safetyMultiplier = isHighWaste ? 0.90m : 1.10m;
             decimal rawNeed = (avgDaily * targetCycleDays * safetyMultiplier) - estimatedRemaining;
+            if (isBelowMinStock)
+            {
+                var minReplenish = item.MinStockQuantity - estimatedRemaining;
+                rawNeed = Math.Max(rawNeed, minReplenish);
+            }
             int suggestedQty = rawNeed > 0m ? (int)Math.Ceiling(rawNeed) : 0;
 
             suggestions.Add(new ReorderSuggestionDto
@@ -185,6 +217,8 @@ public class DemandForecastService
                 CategoryName = item.Category?.Name ?? "عام",
                 AverageDailyConsumption = avgDaily,
                 EstimatedCurrentRemainingQty = estimatedRemaining,
+                DaysOfSupplyRemaining = daysOfSupply,
+                MinStockQuantity = item.MinStockQuantity,
                 TotalPurchasedInLookback = totalPurchasedQty,
                 TotalWasteInLookback = totalWasteQty,
                 WastePercent = wastePercent,
@@ -192,7 +226,7 @@ public class DemandForecastService
                 HasInsufficientData = false,
                 StatusNote = isHighWaste
                     ? $"هالك مرتفع ({wastePercent:N1}%) — يُنصح بتقليل الكمية"
-                    : "طلب متوازن",
+                    : (isBelowMinStock ? $"أقل من حد الأمان ({item.MinStockQuantity})" : "طلب متوازن"),
                 UnitCostPrice = item.DefaultCostPrice,
                 SuggestedOrderQuantity = suggestedQty
             });

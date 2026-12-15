@@ -91,4 +91,16 @@ public class AccountingService
         int? defaultCategoryId = null,
         bool updateExistingPrices = false) =>
         Ledger.ImportCatalogItemsAsync(lines, defaultCategoryId, updateExistingPrices);
+
+    public Task<Invoice?> FindPotentialDuplicateInvoiceAsync(
+        int cycleId,
+        DateTime invoiceDate,
+        decimal totalCost,
+        string? statementNumber,
+        string? receiptNumber,
+        int excludeInvoiceId = 0) =>
+        Ledger.FindPotentialDuplicateInvoiceAsync(cycleId, invoiceDate, totalCost, statementNumber, receiptNumber, excludeInvoiceId);
+
+    public Task LearnCatalogAliasAsync(int catalogItemId, string rawAliasName, string source = "ManualLink") =>
+        Ledger.LearnCatalogAliasAsync(catalogItemId, rawAliasName, source);
 }

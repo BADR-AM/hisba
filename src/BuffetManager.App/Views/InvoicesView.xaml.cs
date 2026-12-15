@@ -175,20 +175,21 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         {
             var dlg = new OpenFileDialog
             {
-                Title = "اختر صورة الفاتورة لقراءتها بالذكاء الاصطناعي",
-                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+                Title = "اختر صورة أو أكثر للفواتير لقراءتها بالذكاء الاصطناعي",
+                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*",
+                Multiselect = true
             };
-            if (dlg.ShowDialog() != true) return;
+            if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0) return;
 
-            var (readyForReview, missingKey, queuedOffline, job, message) = await _vm.EnqueueAndScanImageAsync(dlg.FileName);
-            if (readyForReview && job != null)
+            var (queuedCount, missingKey, readyJob, message) = await _vm.EnqueueAndScanBatchAsync(dlg.FileNames);
+            if (readyJob != null && queuedCount == 1)
             {
-                await OpenReviewDialogForJobAsync(job);
+                await OpenReviewDialogForJobAsync(readyJob);
             }
             else if (missingKey)
             {
                 var goSettings = System.Windows.MessageBox.Show(
-                    "تم حفظ الصورة محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته؟",
+                    "تم حفظ الصور محلياً في الطابور، لكن لم يتم إضافة مفتاح Gemini المجاني بعد.\nهل تريد الانتقال الآن إلى شاشة الإعدادات لإضافته؟",
                     "تفعيل القراءة الذكية",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information,
@@ -198,9 +199,11 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                 if (goSettings == MessageBoxResult.Yes)
                     _appState.RequestNavigate("settings");
             }
-            else if (queuedOffline)
+            else
             {
                 _appState.ShowToast(message);
+                if (readyJob != null)
+                    await OpenReviewDialogForJobAsync(readyJob);
             }
         }
         catch (Exception ex)

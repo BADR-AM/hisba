@@ -37,53 +37,64 @@ public partial class CatalogView : UserControl, IAsyncLoadable
         {
             var dlg = new OpenFileDialog
             {
-                Title = "اختر صورة فاتورة لقراءة أصنافها وإضافتها للكتالوج",
-                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*"
+                Title = "اختر صورة فاتورة أو أكثر لقراءة أصنافها وإضافتها للكتالوج",
+                Filter = "صور الفواتير|*.jpg;*.jpeg;*.png;*.webp;*.bmp|كل الملفات|*.*",
+                Multiselect = true
             };
-            if (dlg.ShowDialog() != true) return;
+            if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0) return;
 
-            var (ok, missingKey, reviewVm, message) = await _vm.PrepareCatalogImportFromInvoiceAsync(dlg.FileName);
-            if (missingKey)
+            int totalAdded = 0, totalUpdated = 0;
+            foreach (var filePath in dlg.FileNames)
             {
-                var goSettings = MessageBox.Show(
-                    "لم يتم إضافة مفتاح Gemini API المجاني بعد.\nهل تريد الانتقال إلى الإعدادات لإضافته وتفعيل القراءة الذكية؟",
-                    "تفعيل القراءة الذكية",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information,
-                    MessageBoxResult.Yes,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (goSettings == MessageBoxResult.Yes)
-                    _appState.RequestNavigate("settings");
-                return;
-            }
-
-            if (!ok || reviewVm == null)
-            {
-                _appState.ShowToast(message, isError: true);
-                return;
-            }
-
-            _appState.IsModalDialogOpen = true;
-            try
-            {
-                var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                var (ok, missingKey, reviewVm, message) = await _vm.PrepareCatalogImportFromInvoiceAsync(filePath);
+                if (missingKey)
                 {
-                    Owner = Window.GetWindow(this)
-                };
-                if (reviewDlg.ShowDialog() == true)
+                    var goSettings = MessageBox.Show(
+                        "لم يتم إضافة مفتاح Gemini API المجاني بعد.\nهل تريد الانتقال إلى الإعدادات لإضافته وتفعيل القراءة الذكية؟",
+                        "تفعيل القراءة الذكية",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information,
+                        MessageBoxResult.Yes,
+                        MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                    if (goSettings == MessageBoxResult.Yes)
+                        _appState.RequestNavigate("settings");
+                    return;
+                }
+
+                if (!ok || reviewVm == null)
                 {
-                    var importResult = await reviewVm.ImportCheckedLinesToCatalogAsync();
-                    await _vm.LoadAsync();
-                    var summary = $"تم استيراد {importResult.AddedCount} صنفاً جديداً للكتالوج" +
-                                  (importResult.UpdatedCount > 0 ? $"، وتحديث {importResult.UpdatedCount}" : string.Empty) +
-                                  (importResult.SkippedCount > 0 ? $"، وتخطي {importResult.SkippedCount} موجود مسبقاً." : ".");
-                    _appState.ShowToast(summary);
+                    _appState.ShowToast(message, isError: true);
+                    continue;
+                }
+
+                _appState.IsModalDialogOpen = true;
+                try
+                {
+                    var reviewDlg = new InvoiceScanReviewDialog(reviewVm)
+                    {
+                        Owner = Window.GetWindow(this)
+                    };
+                    if (reviewDlg.ShowDialog() == true)
+                    {
+                        var importResult = await reviewVm.ImportCheckedLinesToCatalogAsync();
+                        totalAdded += importResult.AddedCount;
+                        totalUpdated += importResult.UpdatedCount;
+                        await _vm.LoadAsync();
+                        var summary = $"تم استيراد {importResult.AddedCount} صنفاً جديداً للكتالوج" +
+                                      (importResult.UpdatedCount > 0 ? $"، وتحديث {importResult.UpdatedCount}" : string.Empty) +
+                                      (importResult.SkippedCount > 0 ? $"، وتخطي {importResult.SkippedCount} موجود مسبقاً." : ".");
+                        _appState.ShowToast(summary);
+                    }
+                }
+                finally
+                {
+                    _appState.IsModalDialogOpen = false;
                 }
             }
-            finally
+            if (dlg.FileNames.Length > 1 && (totalAdded > 0 || totalUpdated > 0))
             {
-                _appState.IsModalDialogOpen = false;
+                _appState.ShowToast($"اكتمل الاستيراد المجمّع: +{totalAdded} صنف جديد، وتحديث {totalUpdated}.");
             }
         }
         catch (Exception ex)

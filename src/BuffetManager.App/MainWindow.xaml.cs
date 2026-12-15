@@ -23,6 +23,7 @@ public partial class MainWindow : FluentWindow
     private readonly LocalSyncServerService _syncServer;
     private readonly OfflineScanQueueService _scanQueue;
     private string _currentTag = "dashboard";
+    private bool _isSidebarCollapsed;
     private CancellationTokenSource? _toastCts;
 
     public ICommand ShortcutNewInvoiceCommand { get; }
@@ -304,6 +305,14 @@ public partial class MainWindow : FluentWindow
 
         PageHost.BeginAnimation(OpacityProperty, fade);
         PageSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, slide);
+    }
+
+    private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isSidebarCollapsed = !_isSidebarCollapsed;
+        SidebarColumn.Width = _isSidebarCollapsed ? new GridLength(0) : new GridLength(260);
+        SidebarPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        ExpandSidebarButton.Visibility = _isSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void ThemeToggleButton_Click(object sender, RoutedEventArgs e)

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -596,5 +597,72 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         await LoadAsync();
         StatusMessage = $"تم إنشاء نسخة احتياطية بنجاح في: {file}";
         _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {System.IO.Path.GetFileName(file)}");
+    }
+
+    public async Task<string> ExportDiagnosticsZipAsync(string outputZipPath)
+    {
+        var dataDir = BackupService.GetDefaultDataDirectory();
+        var dbPath = BackupService.GetDatabasePath();
+        var crashLogPath = System.IO.Path.Combine(dataDir, "crash.log");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var cyclesCount = await db.TrainingCycles.CountAsync();
+        var invoicesCount = await db.Invoices.CountAsync();
+        var catalogCount = await db.CatalogItems.CountAsync();
+        var aliasesCount = await db.CatalogItemAliases.CountAsync();
+        var priceHistoryCount = await db.CatalogPriceHistories.CountAsync();
+        var auditCount = await db.AuditLogs.CountAsync();
+        var pendingJobsCount = await db.PendingScanJobs.CountAsync(j => j.Status != PendingScanStatus.Completed);
+
+        var recentAudit = await new AuditLogService(db).QueryAsync(new AuditLogFilterDto { MaxRows = 30 });
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Hisba Diagnostics Report — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"AppVersion: {AppVersionDisplay}");
+        sb.AppendLine($"OS: {Environment.OSVersion}");
+        sb.AppendLine($"ProcessArch: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
+        sb.AppendLine($"DataDirectory: {dataDir}");
+        sb.AppendLine($"DbPath: {dbPath}");
+        sb.AppendLine($"DbExists: {File.Exists(dbPath)}");
+        if (File.Exists(dbPath))
+            sb.AppendLine($"DbSizeBytes: {new FileInfo(dbPath).Length}");
+        sb.AppendLine($"TrainingCycles: {cyclesCount}");
+        sb.AppendLine($"Invoices: {invoicesCount}");
+        sb.AppendLine($"CatalogItems: {catalogCount}");
+        sb.AppendLine($"CatalogItemAliases: {aliasesCount}");
+        sb.AppendLine($"CatalogPriceHistories: {priceHistoryCount}");
+        sb.AppendLine($"PendingScanJobsOpen: {pendingJobsCount}");
+        sb.AppendLine($"AuditLogsTotal: {auditCount}");
+        sb.AppendLine();
+        sb.AppendLine("--- Recent Audit Events (Redacted, No Secrets) ---");
+        foreach (var ev in recentAudit)
+        {
+            sb.AppendLine($"[{ev.TimestampUtc:yyyy-MM-dd HH:mm:ss}] {ev.ActionType} {ev.EntityType}#{ev.EntityId}: {ev.Summary}");
+        }
+
+        if (File.Exists(outputZipPath))
+            File.Delete(outputZipPath);
+
+        using (var fs = new FileStream(outputZipPath, FileMode.CreateNew, FileAccess.ReadWrite))
+        using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var summaryEntry = zip.CreateEntry("diagnostics_summary.txt");
+            using (var writer = new StreamWriter(summaryEntry.Open(), System.Text.Encoding.UTF8))
+            {
+                await writer.WriteAsync(sb.ToString());
+            }
+
+            if (File.Exists(crashLogPath))
+            {
+                var crashEntry = zip.CreateEntry("crash.log");
+                using var src = File.OpenRead(crashLogPath);
+                using var dst = crashEntry.Open();
+                await src.CopyToAsync(dst);
+            }
+        }
+
+        StatusMessage = $"تم تصدير حزمة التشخيص بنجاح إلى: {System.IO.Path.GetFileName(outputZipPath)}";
+        _appState.ShowToast(StatusMessage);
+        return outputZipPath;
     }
 }

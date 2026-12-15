@@ -605,6 +605,52 @@ public class LocalSyncServerService : IDisposable
         var cycle = await acct.GetOrCreateActiveCycleAsync();
         var expectedFloor = await acct.ComputeFloorBalanceAsync(cycle.Id);
 
+        var auditLines = new List<InventoryAuditLine>();
+        if (root.TryGetProperty("countedItems", out var itemsEl) || root.TryGetProperty("items", out itemsEl))
+        {
+            if (itemsEl.ValueKind == JsonValueKind.Array)
+            {
+                var catalogLookup = await db.CatalogItems.AsNoTracking().ToDictionaryAsync(c => c.Id);
+                foreach (var entry in itemsEl.EnumerateArray())
+                {
+                    int? catId = null;
+                    if (entry.TryGetProperty("catalogItemId", out var idEl) && idEl.TryGetInt32(out var cid))
+                        catId = cid;
+                    else if (entry.TryGetProperty("id", out var idEl2) && idEl2.TryGetInt32(out var cid2))
+                        catId = cid2;
+
+                    decimal qty = 0m;
+                    if (entry.TryGetProperty("quantity", out var qEl) && qEl.TryGetDecimal(out var qv))
+                        qty = qv;
+                    else if (entry.TryGetProperty("actualQuantity", out var qEl2) && qEl2.TryGetDecimal(out var qv2))
+                        qty = qv2;
+
+                    if (qty < 0m) continue;
+                    CatalogItem? catItem = catId.HasValue && catalogLookup.TryGetValue(catId.Value, out var found) ? found : null;
+                    var name = entry.TryGetProperty("name", out var nmEl) && nmEl.ValueKind == JsonValueKind.String
+                        ? nmEl.GetString()
+                        : catItem?.Name;
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    var unitCost = catItem?.DefaultCostPrice ?? 0m;
+                    var unitSell = catItem?.DefaultSellPrice ?? 0m;
+                    auditLines.Add(new InventoryAuditLine
+                    {
+                        CatalogItemId = catItem?.Id,
+                        ItemName = name.Trim(),
+                        ExpectedQty = 0m,
+                        ActualQty = qty,
+                        UnitCostValue = unitCost,
+                        UnitSellValue = unitSell,
+                        VarianceAmount = Math.Round(qty * unitSell, 2)
+                    });
+                }
+
+                if (actualFloor <= 0m && auditLines.Count > 0)
+                    actualFloor = auditLines.Sum(l => l.VarianceAmount);
+            }
+        }
+
         var audit = new InventoryAudit
         {
             CycleId = cycle.Id,
@@ -614,13 +660,15 @@ public class LocalSyncServerService : IDisposable
             Variance = actualFloor - expectedFloor,
             IsDraft = true,
             DraftDetailsJson = json,
-            Notes = string.IsNullOrWhiteSpace(notes) ? $"مسودة جرد ميداني من {countedBy}" : notes.Trim()
+            Notes = string.IsNullOrWhiteSpace(notes) ? $"مسودة جرد ميداني من {countedBy}" : notes.Trim(),
+            Lines = auditLines
         };
         db.InventoryAudits.Add(audit);
 
         var inbox = new MobileInboxItem
         {
             ReceivedAt = DateTime.Now,
+            CycleId = cycle.Id,
             SenderLabel = string.IsNullOrWhiteSpace(countedBy) ? "جوال الكاشير" : countedBy.Trim(),
             SourceTypeHint = InvoiceSourceType.Gameya,
             Note = $"[مسودة جرد ميداني #{cycle.Name}] الفعلي: {actualFloor:N2} ج — {audit.Notes}",
@@ -656,9 +704,17 @@ public class LocalSyncServerService : IDisposable
             await File.WriteAllBytesAsync(savedImagePath, imgBytes);
         }
 
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var activeCycleId = await db.TrainingCycles
+            .Where(c => !c.IsClosed)
+            .OrderByDescending(c => c.Id)
+            .Select(c => (int?)c.Id)
+            .FirstOrDefaultAsync();
+
         var item = new MobileInboxItem
         {
             ReceivedAt = DateTime.Now,
+            CycleId = activeCycleId,
             SenderLabel = string.IsNullOrWhiteSpace(sender) ? "جوال الكاشير" : sender.Trim(),
             SourceTypeHint = Enum.IsDefined(typeof(InvoiceSourceType), srcType) ? (InvoiceSourceType)srcType : InvoiceSourceType.Gameya,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
@@ -666,7 +722,6 @@ public class LocalSyncServerService : IDisposable
             IsProcessed = false
         };
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
         db.MobileInboxItems.Add(item);
         await db.SaveChangesAsync();
         return item;

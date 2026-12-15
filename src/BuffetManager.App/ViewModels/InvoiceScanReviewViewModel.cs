@@ -155,6 +155,7 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         StatementNumber = parsed.StatementNumber ?? string.Empty;
         ReceiptNumber = parsed.ReceiptNumber ?? string.Empty;
         InvoiceDate = parsed.InvoiceDate ?? DateTime.Today;
+        SuggestedSupplierName = parsed.SuggestedSupplierName;
         PrintedTotal = parsed.PrintedTotal;
         HandwrittenGrandTotal = parsed.HandwrittenGrandTotal;
 
@@ -164,9 +165,9 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
             var vm = new ScanReviewLineVm
             {
                 MatchedCatalogItemId = cat?.Id,
-                RawExtractedName = sLine.ItemName,
+                RawExtractedName = !string.IsNullOrWhiteSpace(sLine.RawExtractedName) ? sLine.RawExtractedName : sLine.ItemName,
                 ItemName = cat?.Name ?? sLine.ItemName,
-                CategoryId = cat?.CategoryId,
+                CategoryId = cat?.CategoryId ?? sLine.SuggestedCategoryId,
                 Quantity = sLine.Quantity,
                 UnitCostPrice = sLine.UnitCostPrice,
                 Confidence = sLine.Confidence,
@@ -223,6 +224,7 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
 
     public int? PendingJobId { get; }
     public int? MobileInboxItemId { get; }
+    public string? SuggestedSupplierName { get; }
     public string ImagePath { get; }
     public bool IsCatalogImportMode { get; }
     public bool IsInvoiceReviewMode => !IsCatalogImportMode;
@@ -321,7 +323,23 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
     public void ApplyCatalogLink(CatalogItem selected)
     {
         if (LinkingLine == null) return;
+        var rawAlias = LinkingLine.RawExtractedName;
         LinkingLine.LinkToCatalogItem(selected);
+        if (!string.IsNullOrWhiteSpace(rawAlias))
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await using var db = await _dbFactory.CreateDbContextAsync();
+                    await new AccountingService(db).LearnCatalogAliasAsync(selected.Id, rawAlias, "ManualLink");
+                }
+                catch
+                {
+                    // Non-critical self-learning alias write
+                }
+            });
+        }
         StatusMessage = $"تم ربط السطر بصنف الكتالوج: {selected.Name}";
         IsLinkingPanelOpen = false;
         LinkingLine = null;
@@ -348,6 +366,7 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
             existing = new CatalogItem
             {
                 Name = line.ItemName.Trim(),
+                NormalizedName = normTarget,
                 CategoryId = line.CategoryId ?? defaultCat?.Id,
                 PricingMode = line.PricingMode,
                 UnitsPerPack = Math.Max(1, line.UnitsPerPack),
@@ -359,6 +378,9 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
             await db.SaveChangesAsync();
             CatalogItems.Add(existing);
         }
+
+        if (!string.IsNullOrWhiteSpace(line.RawExtractedName))
+            await new AccountingService(db).LearnCatalogAliasAsync(existing.Id, line.RawExtractedName, "ScanReviewCreate");
 
         line.LinkToCatalogItem(existing);
         StatusMessage = $"تم إنشاء الصنف «{existing.Name}» في الكتالوج وربطه بالسطر.";
@@ -405,6 +427,9 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
                 ?? result.LinkedItems.FirstOrDefault(x => string.Equals(x.Name, line.ItemName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (matched != null)
             {
+                if (!string.IsNullOrWhiteSpace(line.RawExtractedName))
+                    await acct.LearnCatalogAliasAsync(matched.Id, line.RawExtractedName, "ScanReviewBatch");
+
                 var preservedSell = line.UnitSellPrice;
                 var preservedMode = line.PricingMode;
                 var preservedUnits = line.UnitsPerPack;

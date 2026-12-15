@@ -62,6 +62,8 @@ public class ReorderSuggestionDto
     public string CategoryName { get; set; } = string.Empty;
     public decimal AverageDailyConsumption { get; set; }
     public decimal EstimatedCurrentRemainingQty { get; set; }
+    public decimal? DaysOfSupplyRemaining { get; set; }
+    public decimal MinStockQuantity { get; set; }
     public decimal TotalPurchasedInLookback { get; set; }
     public decimal TotalWasteInLookback { get; set; }
     public decimal WastePercent { get; set; }

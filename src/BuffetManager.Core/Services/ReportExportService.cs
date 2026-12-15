@@ -9,10 +9,33 @@ namespace BuffetManager.Core.Services;
 
 public static class ReportExportService
 {
+    private const string PdfArabicFont = "Readex Pro";
+    private static readonly string? BrandSvgMarkup;
+
     static ReportExportService()
     {
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.UseSystemFonts = true;
+
+        var asm = typeof(ReportExportService).Assembly;
+        foreach (var resName in asm.GetManifestResourceNames())
+        {
+            if (resName.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream != null)
+                    FontManager.RegisterFontFromStream(stream);
+            }
+            else if (resName.EndsWith("icon.svg", StringComparison.OrdinalIgnoreCase))
+            {
+                using var svgStream = asm.GetManifestResourceStream(resName);
+                if (svgStream != null)
+                {
+                    using var reader = new StreamReader(svgStream);
+                    BrandSvgMarkup = reader.ReadToEnd();
+                }
+            }
+        }
 
         var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         foreach (var fontFile in new[] { "tahoma.ttf", "tahomabd.ttf", "segoeui.ttf", "segoeuib.ttf" })
@@ -26,6 +49,18 @@ public static class ReportExportService
         }
     }
 
+    private static void RenderTitleRow(ColumnDescriptor col, string buffetTitle, float titleFontSize, string? dateText = null)
+    {
+        col.Item().Row(r =>
+        {
+            if (!string.IsNullOrWhiteSpace(BrandSvgMarkup))
+                r.ConstantItem(26).Height(26).PaddingLeft(8).Svg(BrandSvgMarkup);
+            r.RelativeItem().AlignMiddle().Text(buffetTitle).Bold().FontSize(titleFontSize).FontColor("#0F172A");
+            if (!string.IsNullOrWhiteSpace(dateText))
+                r.ConstantItem(200).AlignMiddle().AlignLeft().Text(dateText).FontSize(8).FontColor(Colors.Grey.Darken1);
+        });
+    }
+
     private static string Fmt(decimal val) => $"{val:N2}";
 
     public static void ExportMonthlyDailyRevenuePdf(MonthlyDailyRevenueReport report, string buffetTitle, string outputPath)
@@ -37,15 +72,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(22);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9).FontColor(Colors.Grey.Darken4));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(9).FontColor(Colors.Grey.Darken4));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Row(r =>
-                    {
-                        r.RelativeItem().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
-                        r.ConstantItem(200).AlignLeft().Text($"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd HH:mm}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                    });
+                    RenderTitleRow(col, buffetTitle, 14, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd HH:mm}");
                     col.Item().PaddingTop(4).Text($"تقرير الإيراد اليومي الشهري — {report.MonthLabel} ({report.CycleName})")
                         .Bold().FontSize(12).FontColor("#2563EB");
                     col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
@@ -71,7 +102,7 @@ public static class ReportExportService
                         });
 
                         static IContainer HeaderCell(IContainer c) =>
-                            c.Background("#1E3A5F").Padding(5).AlignCenter().AlignMiddle();
+                            c.Background("#0F172A").Padding(5).AlignCenter().AlignMiddle();
 
                         static IContainer BodyCell(IContainer c, string bg) =>
                             c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter().AlignMiddle();
@@ -148,15 +179,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4);
                 page.Margin(26);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(10).FontColor(Colors.Grey.Darken4));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(10).FontColor(Colors.Grey.Darken4));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Row(r =>
-                    {
-                        r.RelativeItem().Text(buffetTitle).Bold().FontSize(15).FontColor("#1E3A5F");
-                        r.ConstantItem(180).AlignLeft().Text($"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}").FontSize(8.5f).FontColor(Colors.Grey.Darken1);
-                    });
+                    RenderTitleRow(col, buffetTitle, 15, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}");
                     col.Item().PaddingTop(4).Text($"تقرير الأرباح العام الحقيقي — {report.PeriodLabel} ({report.CycleName})")
                         .Bold().FontSize(12.5f).FontColor("#059669");
                     col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
@@ -176,7 +203,7 @@ public static class ReportExportService
                         });
                         r.RelativeItem().Column(c =>
                         {
-                            c.Item().Text("هامش ربح البضاعة (التربيح)").FontSize(10).FontColor("#1E3A5F");
+                            c.Item().Text("هامش ربح البضاعة (التربيح)").FontSize(10).FontColor("#0F172A");
                             c.Item().Text($"{Fmt(report.GrossInvoicesProfit)} ج.م ({report.ProfitMarginPercent}%)").Bold().FontSize(14).FontColor("#1D4ED8");
                         });
                         r.RelativeItem().Column(c =>
@@ -187,7 +214,7 @@ public static class ReportExportService
                     });
 
                     // Detailed P&L Table
-                    col.Item().Text("أولاً: تحليل التكاليف والتربيح وصافي الربح").Bold().FontSize(11).FontColor("#1E3A5F");
+                    col.Item().Text("أولاً: تحليل التكاليف والتربيح وصافي الربح").Bold().FontSize(11).FontColor("#0F172A");
                     col.Item().Table(t =>
                     {
                         t.ColumnsDefinition(c =>
@@ -198,7 +225,7 @@ public static class ReportExportService
                             c.RelativeColumn();
                         });
 
-                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(6);
+                        static IContainer Hdr(IContainer c) => c.Background("#0F172A").Padding(6);
                         static IContainer Cell(IContainer c, bool alt = false) =>
                             c.Background(alt ? "#F8FAFC" : "#FFFFFF").BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(6);
 
@@ -249,7 +276,7 @@ public static class ReportExportService
                     // Category Breakdown
                     if (report.CategoryBreakdown.Any())
                     {
-                        col.Item().PaddingTop(4).Text("ثانياً: تحليل الأرباح حسب المجموعات (متضمناً ركن الشاي والإندومي)").Bold().FontSize(11).FontColor("#1E3A5F");
+                        col.Item().PaddingTop(4).Text("ثانياً: تحليل الأرباح حسب المجموعات (متضمناً ركن الشاي والإندومي)").Bold().FontSize(11).FontColor("#0F172A");
                         col.Item().Table(t =>
                         {
                             t.ColumnsDefinition(c =>
@@ -290,7 +317,7 @@ public static class ReportExportService
                     // Verification block
                     col.Item().Background("#F1F5F9").Padding(8).Column(vc =>
                     {
-                        vc.Item().Text("ثالثاً: معادلة التحقق المالي الشاملة (أرصدة الأرضية والكاش والديون)").Bold().FontSize(10).FontColor("#1E3A5F");
+                        vc.Item().Text("ثالثاً: معادلة التحقق المالي الشاملة (أرصدة الأرضية والكاش والديون)").Bold().FontSize(10).FontColor("#0F172A");
                         vc.Item().Text($"أرضية أول المدة: {Fmt(report.PeriodStartFloor)} ج  |  أرضية آخر المدة: {Fmt(report.PeriodEndFloor)} ج  |  إجمالي مبيعات مخصومة: {Fmt(report.TotalDailySalesDeducted)} ج").FontSize(9);
                         vc.Item().Text($"صافي الكاش المحصل: {Fmt(report.TotalNetCashCollected)} ج  |  مدفوعات سداد الجمعية: {Fmt(report.TotalGameyaPaid)} ج  |  ربح معادلة التحقق: {Fmt(report.BalanceVerificationProfit)} ج").Bold().FontSize(9).FontColor("#0F766E");
                     });
@@ -298,7 +325,7 @@ public static class ReportExportService
                     // Cycle-over-cycle comparison section (#9)
                     if (comparison != null && comparison.Cycles.Count >= 2)
                     {
-                        col.Item().PaddingTop(6).Text("رابعاً: مقارنة مع الدورة السابقة").Bold().FontSize(11).FontColor("#1E3A5F");
+                        col.Item().PaddingTop(6).Text("رابعاً: مقارنة مع الدورة السابقة").Bold().FontSize(11).FontColor("#0F172A");
                         col.Item().Table(t =>
                         {
                             t.ColumnsDefinition(c =>
@@ -311,7 +338,7 @@ public static class ReportExportService
                                 c.RelativeColumn();
                             });
 
-                            static IContainer HdrC(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                            static IContainer HdrC(IContainer c) => c.Background("#0F172A").Padding(5).AlignCenter();
                             static IContainer CellC(IContainer c, bool alt = false) =>
                                 c.Background(alt ? "#F8FAFC" : "#FFFFFF").BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(5).AlignCenter();
 
@@ -356,11 +383,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4);
                 page.Margin(24);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9.5f).FontColor(Colors.Grey.Darken4));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(9.5f).FontColor(Colors.Grey.Darken4));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
+                    RenderTitleRow(col, buffetTitle, 14, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}");
                     col.Item().Text($"كشف حساب دين الجمعية — {report.CycleName}").Bold().FontSize(12).FontColor("#D97706");
                     col.Item().PaddingTop(4).Text(
                         $"الرصيد الافتتاحي: {Fmt(report.OpeningDebt)} ج  |  المسحوب: {Fmt(report.TotalInvoicesDebit)} ج  |  المسدد: {Fmt(report.TotalPaymentsCredit)} ج  |  المرتجع: {Fmt(report.TotalReturnsCredit)} ج  |  الرصيد المتبقي: {Fmt(report.ClosingDebt)} ج")
@@ -381,7 +408,7 @@ public static class ReportExportService
                         c.RelativeColumn();
                     });
 
-                    static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                    static IContainer Hdr(IContainer c) => c.Background("#0F172A").Padding(5).AlignCenter();
                     static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
 
                     table.Header(h =>
@@ -424,11 +451,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4);
                 page.Margin(24);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9.5f));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(9.5f));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
+                    RenderTitleRow(col, buffetTitle, 14, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}");
                     var typeStr = invoice.SourceType switch
                     {
                         InvoiceSourceType.Gameya => "فاتورة جمعية (آجل)",
@@ -455,7 +482,7 @@ public static class ReportExportService
                             c.RelativeColumn();
                         });
 
-                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                        static IContainer Hdr(IContainer c) => c.Background("#0F172A").Padding(5).AlignCenter();
                         static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
 
                         t.Header(h =>
@@ -517,7 +544,7 @@ public static class ReportExportService
             var cell = ws.Cell(3, i + 1);
             cell.Value = headers[i];
             cell.Style.Font.Bold = true;
-            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             cell.Style.Font.FontColor = XLColor.White;
         }
 
@@ -591,7 +618,7 @@ public static class ReportExportService
             var c = ws.Cell(3, i + 1);
             c.Value = headers[i];
             c.Style.Font.Bold = true;
-            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             c.Style.Font.FontColor = XLColor.White;
         }
 
@@ -626,15 +653,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(22);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9).FontColor(Colors.Grey.Darken4));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(9).FontColor(Colors.Grey.Darken4));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Row(r =>
-                    {
-                        r.RelativeItem().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
-                        r.ConstantItem(200).AlignLeft().Text($"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                    });
+                    RenderTitleRow(col, buffetTitle, 14, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}");
                     col.Item().PaddingTop(4).Text($"تقرير مقارنة الدورات — المرجع: {report.ReferenceCycleName}").Bold().FontSize(12).FontColor("#2563EB");
                     col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
                 });
@@ -643,7 +666,7 @@ public static class ReportExportService
                 {
                     col.Spacing(10);
 
-                    col.Item().Text("أولاً: مقارنة الأداء المالي والمتوسطات اليومية بين الدورات").Bold().FontSize(11).FontColor("#1E3A5F");
+                    col.Item().Text("أولاً: مقارنة الأداء المالي والمتوسطات اليومية بين الدورات").Bold().FontSize(11).FontColor("#0F172A");
                     col.Item().Table(t =>
                     {
                         t.ColumnsDefinition(c =>
@@ -658,7 +681,7 @@ public static class ReportExportService
                             c.RelativeColumn();
                         });
 
-                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                        static IContainer Hdr(IContainer c) => c.Background("#0F172A").Padding(5).AlignCenter();
                         static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
 
                         t.Header(h =>
@@ -684,7 +707,7 @@ public static class ReportExportService
 
                     if (report.CategoryRows.Any())
                     {
-                        col.Item().Text("ثانياً: مقارنة التصنيفات والمجموعات").Bold().FontSize(11).FontColor("#1E3A5F");
+                        col.Item().Text("ثانياً: مقارنة التصنيفات والمجموعات").Bold().FontSize(11).FontColor("#0F172A");
                         col.Item().Table(t =>
                         {
                             t.ColumnsDefinition(c =>
@@ -783,7 +806,7 @@ public static class ReportExportService
             var c = ws.Cell(3, i + 1);
             c.Value = headers[i];
             c.Style.Font.Bold = true;
-            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             c.Style.Font.FontColor = XLColor.White;
         }
 
@@ -821,11 +844,11 @@ public static class ReportExportService
                 page.Size(PageSizes.A4);
                 page.Margin(24);
                 page.ContentFromRightToLeft();
-                page.DefaultTextStyle(x => x.FontFamily("Tahoma").FontSize(9.5f).FontColor(Colors.Grey.Darken4));
+                page.DefaultTextStyle(x => x.FontFamily(PdfArabicFont).FontSize(9.5f).FontColor(Colors.Grey.Darken4));
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text(buffetTitle).Bold().FontSize(14).FontColor("#1E3A5F");
+                    RenderTitleRow(col, buffetTitle, 14, $"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd}");
                     col.Item().Text($"مقترح طلبية الجمعية الذكية (تغطية {targetDays} يوماً)").Bold().FontSize(12).FontColor("#059669");
                     col.Item().PaddingVertical(6).LineHorizontal(1).LineColor("#CBD5E1");
                 });
@@ -845,7 +868,7 @@ public static class ReportExportService
                             c.RelativeColumn();
                         });
 
-                        static IContainer Hdr(IContainer c) => c.Background("#1E3A5F").Padding(5).AlignCenter();
+                        static IContainer Hdr(IContainer c) => c.Background("#0F172A").Padding(5).AlignCenter();
                         static IContainer Cell(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
 
                         t.Header(h =>
@@ -892,7 +915,7 @@ public static class ReportExportService
             var c = ws.Cell(3, i + 1);
             c.Value = headers[i];
             c.Style.Font.Bold = true;
-            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             c.Style.Font.FontColor = XLColor.White;
         }
 
@@ -929,7 +952,7 @@ public static class ReportExportService
             var c = ws.Cell(3, i + 1);
             c.Value = headers[i];
             c.Style.Font.Bold = true;
-            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#1E3A5F");
+            c.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             c.Style.Font.FontColor = XLColor.White;
         }
 

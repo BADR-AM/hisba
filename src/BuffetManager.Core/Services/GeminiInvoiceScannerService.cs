@@ -3,11 +3,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BuffetManager.Core.Models;
+using SkiaSharp;
 
 namespace BuffetManager.Core.Services;
 
 public class ScannedInvoiceLine
 {
+    public string RawExtractedName { get; set; } = string.Empty;
     public string ItemName { get; set; } = string.Empty;
     public decimal Quantity { get; set; } = 1m;
     public decimal UnitCostPrice { get; set; }
@@ -15,6 +17,8 @@ public class ScannedInvoiceLine
     public decimal? HandwrittenTotalSellValue { get; set; }
     public int DetectedUnitsPerPack { get; set; } = 1;
     public bool IsLikelyConsumable { get; set; }
+    public string? SuggestedCategoryName { get; set; }
+    public int? SuggestedCategoryId { get; set; }
 
     // Matched against local catalog
     public int? MatchedCatalogItemId { get; set; }
@@ -27,6 +31,7 @@ public class ScannedInvoiceResult
     public string? StatementNumber { get; set; }
     public string? ReceiptNumber { get; set; }
     public DateTime? InvoiceDate { get; set; }
+    public string? SuggestedSupplierName { get; set; }
     public decimal? PrintedTotal { get; set; }
     public decimal? HandwrittenGrandTotal { get; set; }
     public List<ScannedInvoiceLine> Lines { get; set; } = new();
@@ -431,14 +436,74 @@ public class GeminiInvoiceScannerService
             discovered.Count > 0 ? discovered : RecommendedModels);
     }
 
+    public static (string Base64, string MimeType, bool WasCompressed) PrepareImageForAi(byte[] rawBytes, string rawMime)
+    {
+        if (rawBytes.Length == 0 ||
+            rawMime.Equals("application/pdf", StringComparison.OrdinalIgnoreCase) ||
+            !rawMime.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return (Convert.ToBase64String(rawBytes), rawMime, false);
+        }
+
+        const int maxDim = 1600;
+        const int maxDirectBytes = 900 * 1024;
+        try
+        {
+            using var bitmap = SKBitmap.Decode(rawBytes);
+            if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0)
+                return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+            bool needsResize = bitmap.Width > maxDim || bitmap.Height > maxDim;
+            if (!needsResize && rawBytes.Length <= maxDirectBytes)
+                return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+            SKBitmap targetBitmap = bitmap;
+            SKBitmap? resized = null;
+            try
+            {
+                if (needsResize)
+                {
+                    var scale = Math.Min((double)maxDim / bitmap.Width, (double)maxDim / bitmap.Height);
+                    var newW = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
+                    var newH = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
+                    resized = bitmap.Resize(new SKImageInfo(newW, newH), SKFilterQuality.Medium);
+                    if (resized != null)
+                        targetBitmap = resized;
+                }
+
+                using var image = SKImage.FromBitmap(targetBitmap);
+                using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 82);
+                if (encoded == null)
+                    return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+                var outBytes = encoded.ToArray();
+                if (!needsResize && outBytes.Length >= rawBytes.Length)
+                    return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+                return (Convert.ToBase64String(outBytes), "image/jpeg", true);
+            }
+            finally
+            {
+                resized?.Dispose();
+            }
+        }
+        catch
+        {
+            return (Convert.ToBase64String(rawBytes), rawMime, false);
+        }
+    }
+
     public async Task<ScannedInvoiceResult> ScanInvoiceImageAsync(
         string imagePath,
         string apiKey,
         IReadOnlyList<CatalogItem> catalogItems,
-        string model = DefaultModel)
+        string model = DefaultModel,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        IReadOnlyList<ItemCategory>? categories = null,
+        CancellationToken cancellationToken = default)
     {
-        var textPayload = await ScanInvoiceToRawJsonAsync(imagePath, apiKey, catalogItems, model);
-        return ParseAndMatchResponse(textPayload, catalogItems);
+        var textPayload = await ScanInvoiceToRawJsonAsync(imagePath, apiKey, catalogItems, model, cancellationToken, aliases, categories);
+        return ParseAndMatchResponse(textPayload, catalogItems, aliases, categories);
     }
 
     public async Task<string> ScanInvoiceToRawJsonAsync(
@@ -446,20 +511,25 @@ public class GeminiInvoiceScannerService
         string apiKey,
         IReadOnlyList<CatalogItem> catalogItems,
         string model = DefaultModel,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        IReadOnlyList<ItemCategory>? categories = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("لم يتم إعداد مفتاح Gemini API. أضفه من شاشة الإعدادات أولاً.");
         if (!File.Exists(imagePath))
             throw new FileNotFoundException("ملف صورة الفاتورة غير موجود.", imagePath);
 
-        var bytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
-        var base64 = Convert.ToBase64String(bytes);
-        var mime = GetMimeType(imagePath);
+        var rawBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
+        var rawMime = GetMimeType(imagePath);
+        var (base64, mime, _) = PrepareImageForAi(rawBytes, rawMime);
 
         var catalogHints = catalogItems.Count > 0
             ? string.Join(" | ", catalogItems.Take(60).Select(c => c.Name))
             : "";
+        var categoryHints = categories != null && categories.Count > 0
+            ? string.Join("، ", categories.Select(c => c.Name))
+            : "مشروبات، مأكولات، حلويات، خامات ومستلزمات";
 
         var prompt =
             "اقرأ فاتورة المبيعات/المشتريات المرفقة بدقة تامة (بما في ذلك الأرقام المطبوعة والأرقام العربية/الهندية المكتوبة بخط اليد بالقلم الأزرق أو الجاف).\n" +
@@ -472,6 +542,8 @@ public class GeminiInvoiceScannerService
             "- `isLikelyConsumable`: true إذا كان الصنف خامة/مستلزم تشغيل بدون سعر بيع مستقل (مثل كوب شاي، سكر أبيض، كوب للإندومي، ملعقة/شوكة للإندومي) ولم يُكتب أمامه رقم بيع يدوي.\n" +
             "- `detectedUnitsPerPack`: عدد الوحدات داخل الكرتونة/البالتة إن ذُكر في الاسم (مثل 24 في -24ك، أو 100 في 100فتلة، أو 44 في 44 كيس)، وإلا 1.\n" +
             "- `invoiceDate`: بصيغة yyyy-MM-dd إن وُجد.\n" +
+            "- `suggestedSupplierName`: اسم المورد أو الجهة المصدّرة للفاتورة إن ظهر، وإلا null.\n" +
+            $"- `suggestedCategoryName`: اقترح أنسب تصنيف لكل صنف من التصنيفات: {categoryHints}.\n" +
             (string.IsNullOrEmpty(catalogHints) ? "" : $"أسماء الأصناف المعتادة في البوفيه للاستئناس: {catalogHints}");
 
         var requestBody = new
@@ -506,6 +578,7 @@ public class GeminiInvoiceScannerService
                         statementNumber = new { type = "STRING", nullable = true },
                         receiptNumber = new { type = "STRING", nullable = true },
                         invoiceDate = new { type = "STRING", nullable = true },
+                        suggestedSupplierName = new { type = "STRING", nullable = true },
                         printedTotal = new { type = "NUMBER", nullable = true },
                         handwrittenGrandTotal = new { type = "NUMBER", nullable = true },
                         lines = new
@@ -522,7 +595,8 @@ public class GeminiInvoiceScannerService
                                     totalCost = new { type = "NUMBER" },
                                     handwrittenTotalSellValue = new { type = "NUMBER", nullable = true },
                                     detectedUnitsPerPack = new { type = "INTEGER" },
-                                    isLikelyConsumable = new { type = "BOOLEAN" }
+                                    isLikelyConsumable = new { type = "BOOLEAN" },
+                                    suggestedCategoryName = new { type = "STRING", nullable = true }
                                 },
                                 required = new[] { "itemName", "quantity", "unitCostPrice", "totalCost" }
                             }
@@ -610,7 +684,11 @@ public class GeminiInvoiceScannerService
         throw new InvalidOperationException("لم يُرجع نموذج الذكاء الاصطناعي بيانات مفهومة للفاتورة.");
     }
 
-    public static ScannedInvoiceResult ParseAndMatchResponse(string jsonPayload, IReadOnlyList<CatalogItem> catalogItems)
+    public static ScannedInvoiceResult ParseAndMatchResponse(
+        string jsonPayload,
+        IReadOnlyList<CatalogItem> catalogItems,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        IReadOnlyList<ItemCategory>? categories = null)
     {
         var clean = StripMarkdownCodeFences(jsonPayload);
         var dto = JsonSerializer.Deserialize<GeminiInvoiceJsonDto>(clean, new JsonSerializerOptions
@@ -622,6 +700,7 @@ public class GeminiInvoiceScannerService
         {
             StatementNumber = dto.StatementNumber,
             ReceiptNumber = dto.ReceiptNumber,
+            SuggestedSupplierName = string.IsNullOrWhiteSpace(dto.SuggestedSupplierName) ? null : dto.SuggestedSupplierName.Trim(),
             PrintedTotal = dto.PrintedTotal,
             HandwrittenGrandTotal = dto.HandwrittenGrandTotal
         };
@@ -631,20 +710,26 @@ public class GeminiInvoiceScannerService
 
         foreach (var l in dto.Lines ?? new List<GeminiLineJsonDto>())
         {
+            var rawName = l.ItemName.Trim();
             var qty = l.Quantity > 0 ? l.Quantity : 1m;
             var unitCost = l.UnitCostPrice > 0 ? l.UnitCostPrice : (qty > 0 ? Math.Round(l.TotalCost / qty, 2) : 0m);
             var totalCost = l.TotalCost > 0 ? l.TotalCost : Math.Round(qty * unitCost, 2);
 
-            var (matched, confidence) = FindBestCatalogMatchWithConfidence(l.ItemName, catalogItems);
+            var (matched, confidence) = FindBestCatalogMatchWithConfidence(rawName, catalogItems, aliases);
+            var suggestedCategoryId = matched?.CategoryId ?? ResolveCategoryId(l.SuggestedCategoryName, categories);
+
             result.Lines.Add(new ScannedInvoiceLine
             {
-                ItemName = matched?.Name ?? l.ItemName.Trim(),
+                RawExtractedName = rawName,
+                ItemName = matched?.Name ?? rawName,
                 Quantity = qty,
                 UnitCostPrice = unitCost,
                 TotalCost = totalCost,
                 HandwrittenTotalSellValue = l.HandwrittenTotalSellValue,
                 DetectedUnitsPerPack = Math.Max(1, l.DetectedUnitsPerPack > 0 ? l.DetectedUnitsPerPack : (matched?.UnitsPerPack ?? 1)),
                 IsLikelyConsumable = l.IsLikelyConsumable || (matched?.PricingMode == PricingMode.ConsumableZero && l.HandwrittenTotalSellValue is null or <= 0),
+                SuggestedCategoryName = string.IsNullOrWhiteSpace(l.SuggestedCategoryName) ? null : l.SuggestedCategoryName.Trim(),
+                SuggestedCategoryId = suggestedCategoryId,
                 MatchedCatalogItemId = matched?.Id,
                 MatchedCatalogItem = matched,
                 Confidence = confidence
@@ -654,12 +739,34 @@ public class GeminiInvoiceScannerService
         return result;
     }
 
-    public static CatalogItem? FindBestCatalogMatch(string rawName, IReadOnlyList<CatalogItem> catalogItems) =>
-        FindBestCatalogMatchWithConfidence(rawName, catalogItems).Item;
+    private static int? ResolveCategoryId(string? suggestedCategoryName, IReadOnlyList<ItemCategory>? categories)
+    {
+        if (string.IsNullOrWhiteSpace(suggestedCategoryName) || categories == null || categories.Count == 0)
+            return null;
+
+        var normTarget = NormalizeArabic(suggestedCategoryName);
+        if (string.IsNullOrEmpty(normTarget))
+            return null;
+
+        foreach (var c in categories)
+        {
+            var normCat = NormalizeArabic(c.Name);
+            if (normCat == normTarget || normCat.Contains(normTarget, StringComparison.Ordinal) || normTarget.Contains(normCat, StringComparison.Ordinal))
+                return c.Id;
+        }
+        return null;
+    }
+
+    public static CatalogItem? FindBestCatalogMatch(
+        string rawName,
+        IReadOnlyList<CatalogItem> catalogItems,
+        IReadOnlyList<CatalogItemAlias>? aliases = null) =>
+        FindBestCatalogMatchWithConfidence(rawName, catalogItems, aliases).Item;
 
     public static (CatalogItem? Item, MatchConfidence Confidence) FindBestCatalogMatchWithConfidence(
         string rawName,
-        IReadOnlyList<CatalogItem> catalogItems)
+        IReadOnlyList<CatalogItem> catalogItems,
+        IReadOnlyList<CatalogItemAlias>? aliases = null)
     {
         if (string.IsNullOrWhiteSpace(rawName) || catalogItems.Count == 0)
             return (null, MatchConfidence.Unmatched);
@@ -671,11 +778,26 @@ public class GeminiInvoiceScannerService
         // 1. Exact normalized match
         foreach (var item in catalogItems)
         {
-            if (NormalizeArabic(item.Name) == normInput)
+            var normItem = string.IsNullOrWhiteSpace(item.NormalizedName) ? NormalizeArabic(item.Name) : item.NormalizedName;
+            if (normItem == normInput)
                 return (item, MatchConfidence.High);
         }
 
-        // 2. Containment or token overlap score
+        // 2. Self-learned alias exact match
+        if (aliases != null && aliases.Count > 0)
+        {
+            var byId = catalogItems.ToDictionary(c => c.Id);
+            foreach (var alias in aliases)
+            {
+                var normAlias = string.IsNullOrWhiteSpace(alias.NormalizedAlias)
+                    ? NormalizeArabic(alias.AliasName)
+                    : alias.NormalizedAlias;
+                if (normAlias == normInput && byId.TryGetValue(alias.CatalogItemId, out var aliasTarget))
+                    return (aliasTarget, MatchConfidence.High);
+            }
+        }
+
+        // 3. Containment or token overlap score
         var inputTokens = normInput.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         CatalogItem? best = null;
         double bestScore = 0;
@@ -718,6 +840,18 @@ public class GeminiInvoiceScannerService
             // Remove Arabic diacritics
             if (ch is >= '\u064B' and <= '\u065F' or '\u0670') continue;
 
+            // Normalize Arabic-Indic digits (٠-٩, ۰-۹) to Western ASCII digits (0-9)
+            if (ch is >= '\u0660' and <= '\u0669')
+            {
+                sb.Append((char)('0' + (ch - '\u0660')));
+                continue;
+            }
+            if (ch is >= '\u06F0' and <= '\u06F9')
+            {
+                sb.Append((char)('0' + (ch - '\u06F0')));
+                continue;
+            }
+
             char c = ch switch
             {
                 'أ' or 'إ' or 'آ' => 'ا',
@@ -750,6 +884,7 @@ public class GeminiInvoiceScannerService
         public string? StatementNumber { get; set; }
         public string? ReceiptNumber { get; set; }
         public string? InvoiceDate { get; set; }
+        public string? SuggestedSupplierName { get; set; }
         public decimal? PrintedTotal { get; set; }
         public decimal? HandwrittenGrandTotal { get; set; }
         public List<GeminiLineJsonDto>? Lines { get; set; }
@@ -764,5 +899,6 @@ public class GeminiInvoiceScannerService
         public decimal? HandwrittenTotalSellValue { get; set; }
         public int DetectedUnitsPerPack { get; set; }
         public bool IsLikelyConsumable { get; set; }
+        public string? SuggestedCategoryName { get; set; }
     }
 }

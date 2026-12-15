@@ -16,10 +16,10 @@ public class CurrencyConverter : IValueConverter
             double db => (decimal)db,
             _ => 0m
         };
-        // وضع إشارة السالب قبل الرقم في سياق LTR داخل النص العربي لمنع انقلاب الإشارة
+        // وضع إشارة السالب قبل الرقم في سياق LTR داخل النص العربي مع ضمان الأرقام الإنجليزية 0-9
         return d < 0
-            ? $"\u200E-{Math.Abs(d):N2} ج.م"
-            : $"\u200E{d:N2} ج.م";
+            ? $"\u200E-{Math.Abs(d).ToString("N2", CultureInfo.InvariantCulture)} ج.م"
+            : $"\u200E{d.ToString("N2", CultureInfo.InvariantCulture)} ج.م";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
@@ -31,7 +31,7 @@ public class PlainDecimalConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is decimal d)
-            return d.ToString("N2");
+            return d.ToString("N2", CultureInfo.InvariantCulture);
         return "0.00";
     }
 

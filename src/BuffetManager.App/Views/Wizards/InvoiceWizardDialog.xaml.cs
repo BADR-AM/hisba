@@ -152,10 +152,36 @@ public partial class InvoiceWizardDialog : FluentWindow
         }
     }
 
+    private async Task<bool> ConfirmIfPotentialDuplicateAsync()
+    {
+        var dup = await _vm.FindDuplicateForCurrentFormAsync();
+        if (dup == null) return true;
+
+        var msg = $"توجد فاتورة مشابهة مسجلة مسبقاً في هذه الدورة (#{dup.Id}):\n" +
+                  $"• التاريخ: {dup.InvoiceDate:yyyy-MM-dd}\n" +
+                  $"• الإجمالي: {dup.TotalCost:N2} ج.م\n" +
+                  (!string.IsNullOrWhiteSpace(dup.StatementNumber) ? $"• رقم البيان: {dup.StatementNumber}\n" : "") +
+                  (!string.IsNullOrWhiteSpace(dup.ReceiptNumber) ? $"• رقم الإيصال: {dup.ReceiptNumber}\n" : "") +
+                  "\nهل أنت متأكد من أن هذه فاتورة جديدة وتريد حفظها رغم التشابه؟";
+
+        var ans = System.Windows.MessageBox.Show(
+            msg,
+            "تنبيه: احتمال تكرار فاتورة",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No,
+            System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+
+        return ans == System.Windows.MessageBoxResult.Yes;
+    }
+
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         try
         {
+            if (!await ConfirmIfPotentialDuplicateAsync())
+                return;
+
             var saved = await _vm.SaveInvoiceCoreAsync();
             if (saved == null)
             {
@@ -175,6 +201,9 @@ public partial class InvoiceWizardDialog : FluentWindow
     {
         try
         {
+            if (!await ConfirmIfPotentialDuplicateAsync())
+                return;
+
             var saved = await _vm.SaveInvoiceCoreAsync();
             if (saved == null)
             {

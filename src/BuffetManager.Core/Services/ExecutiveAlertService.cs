@@ -143,6 +143,60 @@ public class ExecutiveAlertService
             }
         }
 
+        // Price spike / margin erosion alert from CatalogPriceHistories
+        var priceHistoryRows = await _db.CatalogPriceHistories
+            .AsNoTracking()
+            .Include(p => p.CatalogItem)
+            .OrderByDescending(p => p.RecordedAt)
+            .ThenByDescending(p => p.Id)
+            .ToListAsync();
+
+        var spikedItems = priceHistoryRows
+            .Where(p => p.CatalogItem != null && p.CatalogItem.IsActive && p.CatalogItem.PricingMode != PricingMode.ConsumableZero)
+            .GroupBy(p => p.CatalogItemId)
+            .Select(g =>
+            {
+                var list = g.ToList();
+                if (list.Count < 2) return null;
+                var latest = list[0];
+                var prior = list.Skip(1).ToList();
+                var priorAvgCost = prior.Average(x => x.CostPrice);
+                if (priorAvgCost <= 0m) return null;
+                var jumpRatio = (latest.CostPrice - priorAvgCost) / priorAvgCost;
+                if (jumpRatio < 0.10m) return null;
+
+                var priorAvgSell = prior.Average(x => x.PackSellPrice);
+                var sellGrowth = priorAvgSell > 0m ? (latest.PackSellPrice - priorAvgSell) / priorAvgSell : 0m;
+                if (sellGrowth >= jumpRatio * 0.80m) return null;
+
+                return new
+                {
+                    Name = latest.CatalogItem!.Name,
+                    JumpPercent = Math.Round(jumpRatio * 100m, 1),
+                    LatestCost = latest.CostPrice,
+                    PriorCost = Math.Round(priorAvgCost, 2)
+                };
+            })
+            .Where(x => x != null)
+            .Take(5)
+            .ToList();
+
+        if (spikedItems.Count > 0)
+        {
+            var top = spikedItems[0]!;
+            alerts.Add(new DashboardAlert
+            {
+                Severity = top.JumpPercent >= 20m ? AlertSeverity.Critical : AlertSeverity.Warning,
+                Title = spikedItems.Count == 1
+                    ? $"ارتفاع تكلفة «{top.Name}» (+{top.JumpPercent:N1}%)"
+                    : $"تآكل هامش الربح لـ {spikedItems.Count} أصناف (أبرزها: {top.Name} +{top.JumpPercent:N1}%)",
+                Description = $"ارتفع سعر شراء «{top.Name}» من {top.PriorCost:N2} إلى {top.LatestCost:N2} ج.م دون تعديل مكافئ لسعر البيع. راجع التسعير في الكتالوج.",
+                ActionLabel = "مراجعة الكتالوج",
+                TargetViewKey = "Catalog",
+                NavigationParameter = "PriceSpike"
+            });
+        }
+
         return alerts;
     }
 }

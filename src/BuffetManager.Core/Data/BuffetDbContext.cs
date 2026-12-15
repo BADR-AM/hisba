@@ -82,6 +82,8 @@ public class BuffetDbContext : DbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
+    public DbSet<CatalogItemAlias> CatalogItemAliases => Set<CatalogItemAlias>();
+    public DbSet<CatalogPriceHistory> CatalogPriceHistories => Set<CatalogPriceHistory>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<DailySettlement> DailySettlements => Set<DailySettlement>();
@@ -89,6 +91,7 @@ public class BuffetDbContext : DbContext
     public DbSet<ReturnRecord> Returns => Set<ReturnRecord>();
     public DbSet<ReturnLine> ReturnLines => Set<ReturnLine>();
     public DbSet<InventoryAudit> InventoryAudits => Set<InventoryAudit>();
+    public DbSet<InventoryAuditLine> InventoryAuditLines => Set<InventoryAuditLine>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
     public DbSet<MobileInboxItem> MobileInboxItems => Set<MobileInboxItem>();
     public DbSet<PendingScanJob> PendingScanJobs => Set<PendingScanJob>();
@@ -133,15 +136,49 @@ public class BuffetDbContext : DbContext
         modelBuilder.Entity<CatalogItem>(e =>
         {
             e.HasIndex(x => x.Name);
+            e.HasIndex(x => x.NormalizedName);
             e.HasOne(x => x.Category)
              .WithMany(c => c.Items)
              .HasForeignKey(x => x.CategoryId)
+             .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.PreferredSupplier)
+             .WithMany()
+             .HasForeignKey(x => x.SupplierId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CatalogItemAlias>(e =>
+        {
+            e.HasIndex(x => x.NormalizedAlias);
+            e.HasIndex(x => new { x.CatalogItemId, x.NormalizedAlias }).IsUnique();
+            e.HasOne(x => x.CatalogItem)
+             .WithMany()
+             .HasForeignKey(x => x.CatalogItemId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CatalogPriceHistory>(e =>
+        {
+            e.HasIndex(x => new { x.CatalogItemId, x.RecordedAt });
+            e.HasOne(x => x.CatalogItem)
+             .WithMany()
+             .HasForeignKey(x => x.CatalogItemId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Invoice)
+             .WithMany()
+             .HasForeignKey(x => x.InvoiceId)
+             .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Supplier)
+             .WithMany()
+             .HasForeignKey(x => x.SupplierId)
              .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Invoice>(e =>
         {
             e.HasIndex(x => new { x.CycleId, x.InvoiceDate });
+            e.HasIndex(x => x.StatementNumber);
+            e.HasIndex(x => x.ReceiptNumber);
             e.HasOne(x => x.Cycle)
              .WithMany(c => c.Invoices)
              .HasForeignKey(x => x.CycleId)
@@ -189,6 +226,7 @@ public class BuffetDbContext : DbContext
         modelBuilder.Entity<ReturnRecord>(e =>
         {
             e.HasIndex(x => new { x.CycleId, x.ReturnDate });
+            e.HasIndex(x => x.OriginalInvoiceId);
             e.HasOne(x => x.Cycle)
              .WithMany(c => c.Returns)
              .HasForeignKey(x => x.CycleId)
@@ -197,14 +235,23 @@ public class BuffetDbContext : DbContext
              .WithMany()
              .HasForeignKey(x => x.SupplierId)
              .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.OriginalInvoice)
+             .WithMany()
+             .HasForeignKey(x => x.OriginalInvoiceId)
+             .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<ReturnLine>(e =>
         {
+            e.HasIndex(x => x.CatalogItemId);
             e.HasOne(x => x.ReturnRecord)
              .WithMany(r => r.Lines)
              .HasForeignKey(x => x.ReturnRecordId)
              .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CatalogItem)
+             .WithMany()
+             .HasForeignKey(x => x.CatalogItemId)
+             .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<InventoryAudit>(e =>
@@ -215,16 +262,51 @@ public class BuffetDbContext : DbContext
              .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<InventoryAuditLine>(e =>
+        {
+            e.HasIndex(x => x.CatalogItemId);
+            e.HasOne(x => x.InventoryAudit)
+             .WithMany(a => a.Lines)
+             .HasForeignKey(x => x.InventoryAuditId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CatalogItem)
+             .WithMany()
+             .HasForeignKey(x => x.CatalogItemId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MobileInboxItem>(e =>
+        {
+            e.HasIndex(x => x.IsProcessed);
+            e.HasOne(x => x.Cycle)
+             .WithMany()
+             .HasForeignKey(x => x.CycleId)
+             .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ProcessedInvoice)
+             .WithMany()
+             .HasForeignKey(x => x.ProcessedInvoiceId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<PendingScanJob>(e =>
         {
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.CreatedAtUtc);
+            e.HasOne(x => x.MobileInboxItem)
+             .WithMany()
+             .HasForeignKey(x => x.MobileInboxItemId)
+             .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ResultingInvoice)
+             .WithMany()
+             .HasForeignKey(x => x.ResultingInvoiceId)
+             .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<AuditLog>(e =>
         {
             e.HasIndex(x => x.TimestampUtc);
             e.HasIndex(x => x.EntityType);
+            e.HasIndex(x => new { x.EntityType, x.EntityId });
             e.HasIndex(x => x.CycleId);
         });
     }

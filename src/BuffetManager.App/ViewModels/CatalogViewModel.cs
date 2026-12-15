@@ -301,8 +301,9 @@ public partial class CatalogViewModel : ObservableObject
         try
         {
             var catalogList = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+            var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
             var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
-            var scanned = await _scanner.ScanInvoiceImageAsync(sourceFilePath, apiKey, catalogList, model);
+            var scanned = await _scanner.ScanInvoiceImageAsync(sourceFilePath, apiKey, catalogList, model, aliases, categories);
 
             if (scanned.Lines.Count == 0)
                 return (false, false, null, "لم يتم العثور على أي أصناف واضحة في صورة الفاتورة.");

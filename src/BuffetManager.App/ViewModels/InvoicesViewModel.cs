@@ -133,6 +133,8 @@ public partial class InvoicesViewModel : ObservableObject
     private readonly AppStateService _appState;
     private readonly GeminiInvoiceScannerService _scanner;
     private readonly OfflineScanQueueService _scanQueue;
+    private int? _pendingSourceJobId;
+    private int? _pendingSourceInboxId;
 
     public InvoicesViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -392,13 +394,15 @@ public partial class InvoicesViewModel : ObservableObject
         StatusMessage = "تم أرشفة إرسال الموبايل.";
     }
 
-    public async Task MarkMobileInboxProcessedAsync(int inboxId)
+    public async Task MarkMobileInboxProcessedAsync(int inboxId, int? processedInvoiceId = null)
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
         var entity = await db.MobileInboxItems.FindAsync(inboxId);
         if (entity != null)
         {
             entity.IsProcessed = true;
+            if (processedInvoiceId.HasValue && processedInvoiceId.Value > 0)
+                entity.ProcessedInvoiceId = processedInvoiceId.Value;
             await db.SaveChangesAsync();
         }
         await LoadHistoryAsync();
@@ -614,6 +618,11 @@ public partial class InvoicesViewModel : ObservableObject
         };
 
         var saved = await acct.SaveInvoiceAsync(invoice, UpdateCatalogOnSave);
+        if (_pendingSourceJobId.HasValue)
+            await _scanQueue.MarkJobCompletedAsync(_pendingSourceJobId.Value, saved.Id);
+        if (_pendingSourceInboxId.HasValue)
+            await MarkMobileInboxProcessedAsync(_pendingSourceInboxId.Value, saved.Id);
+
         await _appState.RefreshStateAsync();
         await LoadAsync();
 
@@ -623,6 +632,20 @@ public partial class InvoicesViewModel : ObservableObject
         StatusMessage = $"تم حفظ الفاتورة بنجاح! (التكلفة: {savedCost:N2} ج | المتربح المضاف للأرضية: {savedSell:N2} ج)";
         _appState.ShowToast($"تم حفظ الفاتورة بنجاح (التكلفة: {savedCost:N2} ج.م)");
         return saved;
+    }
+
+    public async Task<Invoice?> FindDuplicateForCurrentFormAsync()
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        return await acct.FindPotentialDuplicateInvoiceAsync(
+            cycle.Id,
+            InvoiceDate.Date,
+            TotalCost,
+            StatementNumber,
+            ReceiptNumber,
+            EditingInvoiceId);
     }
 
     [RelayCommand]
@@ -686,6 +709,8 @@ public partial class InvoicesViewModel : ObservableObject
     public void ClearForm()
     {
         EditingInvoiceId = 0;
+        _pendingSourceJobId = null;
+        _pendingSourceInboxId = null;
         EditingLine = null;
         InvoiceDate = DateTime.Today;
         StatementNumber = string.Empty;
@@ -793,13 +818,50 @@ public partial class InvoicesViewModel : ObservableObject
         StatusMessage = "تم حذف المهمة من طابور المسح.";
     }
 
+    public async Task<(int QueuedCount, bool MissingKey, PendingScanJob? ReadyJob, string Message)> EnqueueAndScanBatchAsync(
+        IReadOnlyList<string> sourceFilePaths)
+    {
+        if (sourceFilePaths.Count == 0)
+            return (0, false, null, "لم يتم اختيار أي ملفات.");
+
+        if (sourceFilePaths.Count == 1)
+        {
+            var single = await EnqueueAndScanImageAsync(sourceFilePaths[0]);
+            return (1, single.MissingKey, single.ReadyForReview ? single.Job : null, single.Message);
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+
+        foreach (var path in sourceFilePaths)
+        {
+            await _scanQueue.EnqueueAsync(path, SourceType, Notes);
+        }
+
+        await LoadHistoryAsync();
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            var msgMissing = $"تم حفظ {sourceFilePaths.Count} فواتير في الطابور محلياً — أضف مفتاح Gemini من الإعدادات لمعالجتها.";
+            StatusMessage = msgMissing;
+            return (sourceFilePaths.Count, true, null, msgMissing);
+        }
+
+        await ProcessPendingQueueNowAsync();
+        var firstReady = PendingScanJobs.FirstOrDefault(j => j.Status == PendingScanStatus.NeedsReview);
+        return (sourceFilePaths.Count, false, firstReady, StatusMessage);
+    }
+
     public async Task<InvoiceScanReviewViewModel?> CreateReviewViewModelAsync(PendingScanJob job)
     {
         if (string.IsNullOrWhiteSpace(job.RawJsonResult)) return null;
         await using var db = await _dbFactory.CreateDbContextAsync();
         var catalogList = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
+        var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
         CatalogItems = new ObservableCollection<CatalogItem>(catalogList);
-        var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(job.RawJsonResult, catalogList);
+        var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(job.RawJsonResult, catalogList, aliases, categories);
         return new InvoiceScanReviewViewModel(
             _dbFactory,
             job.ImageFilePath,
@@ -807,7 +869,9 @@ public partial class InvoicesViewModel : ObservableObject
             catalogList,
             IsExpenseOnly,
             job.Id,
-            job.MobileInboxItemId);
+            job.MobileInboxItemId,
+            isCatalogImportMode: false,
+            categories: categories);
     }
 
     public async Task ApplyReviewedScanAsync(InvoiceScanReviewViewModel reviewVm)
@@ -815,11 +879,25 @@ public partial class InvoicesViewModel : ObservableObject
         if (reviewVm.AutoAddNewItemsToCatalog)
             await reviewVm.EnsureUnmatchedLinesInCatalogAsync();
 
+        _pendingSourceJobId = reviewVm.PendingJobId;
+        _pendingSourceInboxId = reviewVm.MobileInboxItemId;
         StatementNumber = reviewVm.StatementNumber;
         ReceiptNumber = reviewVm.ReceiptNumber;
         InvoiceDate = reviewVm.InvoiceDate;
         if (!string.IsNullOrWhiteSpace(reviewVm.ImagePath) && File.Exists(reviewVm.ImagePath))
             ImagePath = BackupService.SaveAttachmentCopy(reviewVm.ImagePath);
+
+        if (EditingInvoiceId == 0 && !string.IsNullOrWhiteSpace(reviewVm.SuggestedSupplierName))
+        {
+            var normSup = GeminiInvoiceScannerService.NormalizeArabic(reviewVm.SuggestedSupplierName);
+            var matchedSup = Suppliers.FirstOrDefault(s =>
+            {
+                var sn = GeminiInvoiceScannerService.NormalizeArabic(s.Name);
+                return sn == normSup || (!string.IsNullOrEmpty(normSup) && (sn.Contains(normSup, StringComparison.Ordinal) || normSup.Contains(sn, StringComparison.Ordinal)));
+            });
+            if (matchedSup != null)
+                SelectedSupplier = matchedSup;
+        }
 
         // Refresh catalog items in case user added new items during Split-View review
         await using (var db = await _dbFactory.CreateDbContextAsync())
@@ -878,7 +956,9 @@ public partial class InvoicesViewModel : ObservableObject
         {
             var archivedPath = BackupService.SaveAttachmentCopy(sourceFilePath);
             var catalogList = await db.CatalogItems.ToListAsync();
-            var scanned = await _scanner.ScanInvoiceImageAsync(archivedPath, apiKey, catalogList, model);
+            var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
+            var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+            var scanned = await _scanner.ScanInvoiceImageAsync(archivedPath, apiKey, catalogList, model, aliases, categories);
 
             ImagePath = archivedPath;
             if (!string.IsNullOrWhiteSpace(scanned.StatementNumber))
@@ -896,7 +976,7 @@ public partial class InvoicesViewModel : ObservableObject
                 {
                     CatalogItemId = cat?.Id,
                     ItemName = sLine.ItemName,
-                    CategoryId = cat?.CategoryId,
+                    CategoryId = cat?.CategoryId ?? sLine.SuggestedCategoryId,
                     Quantity = sLine.Quantity,
                     UnitCostPrice = sLine.UnitCostPrice,
                     TotalsChanged = RecalculateInvoiceSummary

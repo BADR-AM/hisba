@@ -44,14 +44,14 @@ public class DemandForecastTests : IDisposable
         var c1 = await _acct.GetOrCreateActiveCycleAsync();
         c1.StartDate = new DateTime(2026, 10, 1);
         c1.EndDate = new DateTime(2026, 10, 10);
-        c1.IsClosed = true;
+        c1.IsClosed = false;
 
         var c2 = new TrainingCycle
         {
             Name = "دورة مغلقة 2",
             StartDate = new DateTime(2026, 10, 11),
             EndDate = new DateTime(2026, 10, 20),
-            IsClosed = true
+            IsClosed = false
         };
         var active = new TrainingCycle
         {
@@ -95,6 +95,10 @@ public class DemandForecastTests : IDisposable
                 new() { CatalogItemId = juice.Id, ItemName = juice.Name, Quantity = 10m, UnitCostPrice = 180m, TotalCost = 1800m, UnitSellPrice = 270m, TotalSellValue = 2700m }
             }
         });
+
+        c1.IsClosed = true;
+        c2.IsClosed = true;
+        await _db.SaveChangesAsync();
 
         var list = await _forecast.GenerateReorderSuggestionsAsync(targetCycleDays: 10, lookbackClosedCycles: 3);
 

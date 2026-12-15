@@ -127,18 +127,26 @@ public class AppStateService
             res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
             res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x20));
+            res["SidebarFloorBrush"] = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
+            res["AccentBlueBrush"] = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
+            res["ShortcutBadgeBgBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+            res["ShortcutBadgeTextBrush"] = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));
         }
         else
         {
-            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
+            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
             res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
-            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0xEB, 0xF2, 0xFF));
+            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
+            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0xEC, 0xFD, 0xF5));
             res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
             res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
             res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
             res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            res["SidebarFloorBrush"] = new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69));
+            res["AccentBlueBrush"] = new SolidColorBrush(Color.FromRgb(0x02, 0x84, 0xC7));
+            res["ShortcutBadgeBgBrush"] = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
+            res["ShortcutBadgeTextBrush"] = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
         }
     }
 }

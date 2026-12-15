@@ -57,7 +57,68 @@ public class CatalogItem
     public int? CategoryId { get; set; }
     public ItemCategory? Category { get; set; }
 
+    public int? SupplierId { get; set; }
+    public Supplier? PreferredSupplier { get; set; }
+
+    [MaxLength(200)]
+    public string NormalizedName { get; set; } = string.Empty;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal MinStockQuantity { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>
+/// مرادفات أسماء الأصناف المتعلّمة من الفواتير والربط اليدوي لتحسين دقة المطابقة
+/// </summary>
+public class CatalogItemAlias
+{
+    public int Id { get; set; }
+
+    public int CatalogItemId { get; set; }
+    public CatalogItem? CatalogItem { get; set; }
+
+    [Required, MaxLength(200)]
+    public string AliasName { get; set; } = string.Empty;
+
+    [Required, MaxLength(200)]
+    public string NormalizedAlias { get; set; } = string.Empty;
+
+    [MaxLength(40)]
+    public string Source { get; set; } = "ManualLink";
+
+    public int UsageCount { get; set; } = 1;
+
+    public DateTime LastUsedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// سجل تطور أسعار الشراء والبيع لكل صنف لاكتشاف تضخم التكلفة وتآكل الهامش
+/// </summary>
+public class CatalogPriceHistory
+{
+    public int Id { get; set; }
+
+    public int CatalogItemId { get; set; }
+    public CatalogItem? CatalogItem { get; set; }
+
+    public int? InvoiceId { get; set; }
+    public Invoice? Invoice { get; set; }
+
+    public int? SupplierId { get; set; }
+    public Supplier? Supplier { get; set; }
+
+    public DateTime RecordedAt { get; set; } = DateTime.Now;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal CostPrice { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal UnitSellPrice { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PackSellPrice { get; set; }
 }

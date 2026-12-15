@@ -67,6 +67,12 @@ public class MobileInboxItem
     public string? ImagePath { get; set; }
 
     public bool IsProcessed { get; set; }
+
+    public int? CycleId { get; set; }
+    public TrainingCycle? Cycle { get; set; }
+
+    public int? ProcessedInvoiceId { get; set; }
+    public Invoice? ProcessedInvoice { get; set; }
 }
 
 public class PendingScanJob
@@ -93,6 +99,10 @@ public class PendingScanJob
     public string? Notes { get; set; }
 
     public int? MobileInboxItemId { get; set; }
+    public MobileInboxItem? MobileInboxItem { get; set; }
+
+    public int? ResultingInvoiceId { get; set; }
+    public Invoice? ResultingInvoice { get; set; }
 
     public DateTime? CompletedAtUtc { get; set; }
 }

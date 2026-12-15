@@ -309,7 +309,7 @@ public class AccountingServiceTests : IDisposable
             StartDate = new DateTime(2026, 10, 2),
             EndDate = new DateTime(2026, 10, 11), // 10 days
             OpeningFloor = 20_000m,
-            IsClosed = true
+            IsClosed = false
         };
         var cycleB = new TrainingCycle
         {
@@ -333,6 +333,9 @@ public class AccountingServiceTests : IDisposable
             Lines = new List<InvoiceLine> { new() { ItemName = "شيبسي", Quantity = 10, UnitCostPrice = 400m, PricingMode = PricingMode.DirectPrice, UnitSellPrice = 500m } }
         }, false);
         await _service.RecordDailySettlementAsync(cycleA.Id, new DateTime(2026, 10, 5), 4_000m);
+
+        cycleA.IsClosed = true;
+        await _db.SaveChangesAsync();
 
         await _service.SaveInvoiceAsync(new Invoice
         {

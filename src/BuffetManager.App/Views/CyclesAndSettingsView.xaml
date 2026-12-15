@@ -364,8 +364,10 @@
                                         <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="36" Margin="0,0,8,0"
                                                    Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
                                                    Command="{Binding ApplyPendingUpdateCommand}" />
-                                        <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="36"
+                                        <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="36" Margin="0,0,8,0"
                                                    Command="{Binding OpenReleasesPageCommand}" />
+                                        <ui:Button Content="تصدير حزمة تشخيص (ZIP)" Appearance="Secondary" Height="36"
+                                                   Click="ExportDiagnostics_Click" />
                                     </StackPanel>
 
                                     <TextBlock Text="{Binding UpdateStatusText}"

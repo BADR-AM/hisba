@@ -138,4 +138,38 @@ public class InventoryAudit
 
     [MaxLength(500)]
     public string? Notes { get; set; }
+
+    public ICollection<InventoryAuditLine> Lines { get; set; } = new List<InventoryAuditLine>();
+}
+
+/// <summary>
+/// تفاصيل الجرد الفعلي على مستوى الصنف للربط مع الكتالوج وحساب المخزون الدفتري الدقيق
+/// </summary>
+public class InventoryAuditLine
+{
+    public int Id { get; set; }
+
+    public int InventoryAuditId { get; set; }
+    public InventoryAudit? InventoryAudit { get; set; }
+
+    public int? CatalogItemId { get; set; }
+    public CatalogItem? CatalogItem { get; set; }
+
+    [Required, MaxLength(200)]
+    public string ItemName { get; set; } = string.Empty;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal ExpectedQty { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal ActualQty { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal UnitCostValue { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal UnitSellValue { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal VarianceAmount { get; set; }
 }

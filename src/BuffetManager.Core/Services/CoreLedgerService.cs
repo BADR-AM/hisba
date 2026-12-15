@@ -154,47 +154,180 @@ public class CoreLedgerService
         return cycle.OpeningFloor + totalSellAdded - totalSalesDeducted - totalReturnsDeducted + totalAuditVariance;
     }
 
+    private async Task EnsureCycleNotClosedAsync(int cycleId)
+    {
+        var isClosed = await _db.TrainingCycles
+            .Where(c => c.Id == cycleId)
+            .Select(c => (bool?)c.IsClosed)
+            .FirstOrDefaultAsync();
+
+        if (isClosed == true)
+            throw new InvalidOperationException("لا يمكن إضافة أو تعديل أو حذف بيانات داخل دورة مغلقة.");
+    }
+
+    public async Task<Invoice?> FindPotentialDuplicateInvoiceAsync(
+        int cycleId,
+        DateTime invoiceDate,
+        decimal totalCost,
+        string? statementNumber,
+        string? receiptNumber,
+        int excludeInvoiceId = 0)
+    {
+        var day = invoiceDate.Date;
+        var stmt = string.IsNullOrWhiteSpace(statementNumber) ? null : statementNumber.Trim();
+        var rcpt = string.IsNullOrWhiteSpace(receiptNumber) ? null : receiptNumber.Trim();
+
+        var candidates = await _db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Supplier)
+            .Where(i => i.CycleId == cycleId && i.Id != excludeInvoiceId)
+            .OrderByDescending(i => i.Id)
+            .ToListAsync();
+
+        if (rcpt != null)
+        {
+            var byReceipt = candidates.FirstOrDefault(i =>
+                string.Equals(i.ReceiptNumber?.Trim(), rcpt, StringComparison.OrdinalIgnoreCase));
+            if (byReceipt != null) return byReceipt;
+        }
+
+        if (stmt != null)
+        {
+            var byStmt = candidates.FirstOrDefault(i =>
+                i.InvoiceDate.Date == day &&
+                string.Equals(i.StatementNumber?.Trim(), stmt, StringComparison.OrdinalIgnoreCase));
+            if (byStmt != null) return byStmt;
+        }
+
+        if (totalCost > 0m)
+        {
+            var byDayAndCost = candidates.FirstOrDefault(i =>
+                i.InvoiceDate.Date == day &&
+                Math.Abs(i.TotalCost - totalCost) < 0.01m);
+            if (byDayAndCost != null) return byDayAndCost;
+        }
+
+        return null;
+    }
+
+    public async Task LearnCatalogAliasAsync(int catalogItemId, string rawAliasName, string source = "ManualLink")
+    {
+        var trimmed = rawAliasName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+
+        var normAlias = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
+        if (string.IsNullOrWhiteSpace(normAlias)) return;
+
+        var item = await _db.CatalogItems.AsNoTracking().FirstOrDefaultAsync(c => c.Id == catalogItemId);
+        if (item == null) return;
+
+        var itemNorm = string.IsNullOrWhiteSpace(item.NormalizedName)
+            ? GeminiInvoiceScannerService.NormalizeArabic(item.Name)
+            : item.NormalizedName;
+
+        if (string.Equals(normAlias, itemNorm, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var existing = await _db.CatalogItemAliases
+            .FirstOrDefaultAsync(a => a.CatalogItemId == catalogItemId && a.NormalizedAlias == normAlias);
+
+        if (existing != null)
+        {
+            existing.UsageCount++;
+            existing.LastUsedAtUtc = DateTime.UtcNow;
+            existing.AliasName = trimmed;
+        }
+        else
+        {
+            _db.CatalogItemAliases.Add(new CatalogItemAlias
+            {
+                CatalogItemId = catalogItemId,
+                AliasName = trimmed,
+                NormalizedAlias = normAlias,
+                Source = source,
+                UsageCount = 1,
+                LastUsedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
     public async Task<Invoice> SaveInvoiceAsync(Invoice invoice, bool updateCatalogDefaults = true)
     {
+        await EnsureCycleNotClosedAsync(invoice.CycleId);
         ComputeInvoiceTotals(invoice);
 
+        var priceHistoryPending = new List<CatalogPriceHistory>();
         if (updateCatalogDefaults && invoice.SourceType != InvoiceSourceType.ExternalExpense)
         {
             foreach (var line in invoice.Lines)
             {
+                CatalogItem? resolvedCatalog = null;
                 if (line.CatalogItemId.HasValue)
                 {
-                    var catItem = await _db.CatalogItems.FindAsync(line.CatalogItemId.Value);
-                    if (catItem != null)
+                    resolvedCatalog = await _db.CatalogItems.FindAsync(line.CatalogItemId.Value);
+                    if (resolvedCatalog != null)
                     {
-                        catItem.PricingMode = line.PricingMode;
-                        catItem.UnitsPerPack = line.UnitsPerPack;
-                        catItem.DefaultCostPrice = line.UnitCostPrice;
-                        catItem.DefaultUnitSellPrice = line.UnitSellPrice;
-                        catItem.DefaultSellPrice = line.SellPricePerPack;
-                        catItem.UpdatedAt = DateTime.Now;
+                        bool priceChanged = resolvedCatalog.DefaultCostPrice != line.UnitCostPrice ||
+                                            resolvedCatalog.DefaultSellPrice != line.SellPricePerPack;
+
+                        resolvedCatalog.PricingMode = line.PricingMode;
+                        resolvedCatalog.UnitsPerPack = line.UnitsPerPack;
+                        resolvedCatalog.DefaultCostPrice = line.UnitCostPrice;
+                        resolvedCatalog.DefaultUnitSellPrice = line.UnitSellPrice;
+                        resolvedCatalog.DefaultSellPrice = line.SellPricePerPack;
+                        if (string.IsNullOrWhiteSpace(resolvedCatalog.NormalizedName))
+                            resolvedCatalog.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(resolvedCatalog.Name);
+                        resolvedCatalog.UpdatedAt = DateTime.Now;
+
+                        if (priceChanged || !await _db.CatalogPriceHistories.AnyAsync(h => h.CatalogItemId == resolvedCatalog.Id))
+                        {
+                            priceHistoryPending.Add(new CatalogPriceHistory
+                            {
+                                CatalogItemId = resolvedCatalog.Id,
+                                SupplierId = invoice.SupplierId,
+                                RecordedAt = invoice.InvoiceDate,
+                                CostPrice = line.UnitCostPrice,
+                                UnitSellPrice = line.UnitSellPrice,
+                                PackSellPrice = line.SellPricePerPack
+                            });
+                        }
                     }
                 }
                 else if (!string.IsNullOrWhiteSpace(line.ItemName))
                 {
-                    var existing = await _db.CatalogItems
-                        .FirstOrDefaultAsync(c => c.Name == line.ItemName.Trim());
+                    var normName = NormalizeCatalogKey(line.ItemName);
+                    var existing = (await _db.CatalogItems.ToListAsync())
+                        .FirstOrDefault(c => NormalizeCatalogKey(c.Name) == normName);
                     if (existing == null)
                     {
                         var created = new CatalogItem
                         {
                             Name = line.ItemName.Trim(),
+                            NormalizedName = normName,
                             PricingMode = line.PricingMode,
                             UnitsPerPack = line.UnitsPerPack,
                             DefaultCostPrice = line.UnitCostPrice,
                             DefaultUnitSellPrice = line.UnitSellPrice,
                             DefaultSellPrice = line.SellPricePerPack,
                             CategoryId = line.CategoryId,
+                            SupplierId = invoice.SupplierId,
+                            IsActive = true,
                             UpdatedAt = DateTime.Now
                         };
                         _db.CatalogItems.Add(created);
                         await _db.SaveChangesAsync();
                         line.CatalogItemId = created.Id;
+                        priceHistoryPending.Add(new CatalogPriceHistory
+                        {
+                            CatalogItemId = created.Id,
+                            SupplierId = invoice.SupplierId,
+                            RecordedAt = invoice.InvoiceDate,
+                            CostPrice = line.UnitCostPrice,
+                            UnitSellPrice = line.UnitSellPrice,
+                            PackSellPrice = line.SellPricePerPack
+                        });
                     }
                     else
                     {
@@ -244,6 +377,12 @@ public class CoreLedgerService
             invoice = existingInv;
         }
 
+        foreach (var ph in priceHistoryPending)
+        {
+            ph.Invoice = invoice;
+            _db.CatalogPriceHistories.Add(ph);
+        }
+
         await _db.SaveChangesAsync();
         await RecalculateDailySettlementsAsync(invoice.CycleId);
         return invoice;
@@ -253,6 +392,7 @@ public class CoreLedgerService
     {
         var inv = await _db.Invoices.FindAsync(invoiceId);
         if (inv == null) return;
+        await EnsureCycleNotClosedAsync(inv.CycleId);
 
         var cycleId = inv.CycleId;
         _db.Invoices.Remove(inv);
@@ -262,6 +402,7 @@ public class CoreLedgerService
 
     public async Task<DailySettlement> RecordDailySettlementAsync(int cycleId, DateTime date, decimal floorSalesDeducted, string? notes = null)
     {
+        await EnsureCycleNotClosedAsync(cycleId);
         var targetDate = date.Date;
 
         var existing = await _db.DailySettlements
@@ -294,6 +435,7 @@ public class CoreLedgerService
     {
         var s = await _db.DailySettlements.FindAsync(settlementId);
         if (s == null) return;
+        await EnsureCycleNotClosedAsync(s.CycleId);
         var cycleId = s.CycleId;
         _db.DailySettlements.Remove(s);
         await _db.SaveChangesAsync();
@@ -374,6 +516,7 @@ public class CoreLedgerService
 
     public async Task<GameyaPayment> RecordGameyaPaymentAsync(GameyaPayment payment)
     {
+        await EnsureCycleNotClosedAsync(payment.CycleId);
         if (payment.Id == 0)
             _db.GameyaPayments.Add(payment);
         else
@@ -388,6 +531,7 @@ public class CoreLedgerService
     {
         var p = await _db.GameyaPayments.FindAsync(paymentId);
         if (p == null) return;
+        await EnsureCycleNotClosedAsync(p.CycleId);
         var cycleId = p.CycleId;
         _db.GameyaPayments.Remove(p);
         await _db.SaveChangesAsync();
@@ -396,6 +540,7 @@ public class CoreLedgerService
 
     public async Task<ReturnRecord> RecordReturnAsync(ReturnRecord record)
     {
+        await EnsureCycleNotClosedAsync(record.CycleId);
         if (record.Lines.Any())
         {
             foreach (var line in record.Lines)
@@ -421,6 +566,7 @@ public class CoreLedgerService
     {
         var r = await _db.Returns.FindAsync(returnId);
         if (r == null) return;
+        await EnsureCycleNotClosedAsync(r.CycleId);
         var cycleId = r.CycleId;
         _db.Returns.Remove(r);
         await _db.SaveChangesAsync();
@@ -567,6 +713,7 @@ public class CoreLedgerService
                 target = new CatalogItem
                 {
                     Name = trimmedName,
+                    NormalizedName = key,
                     PricingMode = rawLine.PricingMode,
                     UnitsPerPack = units,
                     DefaultCostPrice = unitCost,
@@ -582,6 +729,7 @@ public class CoreLedgerService
             }
             else if (updateExistingPrices)
             {
+                target.NormalizedName = key;
                 target.PricingMode = rawLine.PricingMode;
                 target.UnitsPerPack = units;
                 target.DefaultCostPrice = unitCost;
