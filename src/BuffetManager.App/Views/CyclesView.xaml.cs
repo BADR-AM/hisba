@@ -8,17 +8,15 @@ namespace BuffetManager.App.Views;
 
 public partial class CyclesView : UserControl, IAsyncLoadable
 {
-    private readonly CyclesAndSettingsViewModel _vm;
+    private readonly CyclesViewModel _vm;
     private readonly AppStateService _appState;
 
-    public CyclesView(CyclesAndSettingsViewModel vm, AppStateService appState)
+    public CyclesView(CyclesViewModel vm, AppStateService appState)
     {
         _vm = vm;
         _appState = appState;
         DataContext = vm;
         InitializeComponent();
-        Loaded += (_, _) => _vm.Attach();
-        Unloaded += (_, _) => _vm.Detach();
     }
 
     public Task LoadAsync() => _vm.LoadAsync();

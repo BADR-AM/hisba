@@ -1,7 +1,8 @@
-const CACHE_NAME = 'hisba-pwa-v3.2.0';
+const CACHE_NAME = 'hisba-pwa-v3.3.0';
 const SHELL_URLS = [
   '/hisba-sync/manifest.json',
-  '/hisba-sync/icon.svg'
+  '/hisba-sync/icon.svg',
+  '/hisba-sync/html5-qrcode.min.js'
 ];
 
 self.addEventListener('install', event => {

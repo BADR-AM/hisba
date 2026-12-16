@@ -158,3 +158,25 @@ public class EnumToArabicConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         Binding.DoNothing;
 }
+
+public class RelativeTimeArabicConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is DateTime dt)
+        {
+            if (string.Equals(parameter as string, "Utc", StringComparison.OrdinalIgnoreCase) &&
+                dt.Kind == DateTimeKind.Unspecified)
+            {
+                dt = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+            }
+            return BuffetManager.Core.Services.ArabicTimeFormatter.ToRelativeArabic(dt);
+        }
+        if (value is DateTimeOffset dto)
+            return BuffetManager.Core.Services.ArabicTimeFormatter.ToRelativeArabic(dto.LocalDateTime);
+        return string.Empty;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Binding.DoNothing;
+}

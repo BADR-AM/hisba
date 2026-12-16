@@ -98,7 +98,7 @@
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Status, Converter={StaticResource EnumArabic}}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,8,0" />
-                                                    <TextBlock Text="{Binding CreatedAtUtc, StringFormat='yyyy-MM-dd HH:mm'}" FlowDirection="LeftToRight" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    <TextBlock Text="{Binding CreatedAtUtc, Converter={StaticResource RelativeTimeArabic}, ConverterParameter=Utc}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" ToolTip="{Binding CreatedAtUtc, StringFormat='yyyy-MM-dd HH:mm'}" />
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{DynamicResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                            Visibility="{Binding ErrorMessage, Converter={StaticResource NotEmptyToVis}}" />
@@ -141,7 +141,7 @@
                                                 <TextBlock FontWeight="Bold" FontSize="12.5">
                                                     <Run Text="{Binding SenderLabel}" />
                                                     <Run Text=" • " />
-                                                    <Run Text="{Binding ReceivedAt, StringFormat='HH:mm'}" FlowDirection="LeftToRight" />
+                                                    <Run Text="{Binding ReceivedAt, Converter={StaticResource RelativeTimeArabic}}" />
                                                 </TextBlock>
                                                 <TextBlock Text="{Binding Note}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                             </StackPanel>

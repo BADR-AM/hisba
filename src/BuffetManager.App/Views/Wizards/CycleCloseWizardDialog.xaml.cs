@@ -1,18 +1,21 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using BuffetManager.App.ViewModels;
+using BuffetManager.Core.Services;
 using Wpf.Ui.Controls;
 
 namespace BuffetManager.App.Views.Wizards;
 
 public partial class CycleCloseWizardDialog : FluentWindow
 {
-    private readonly CyclesAndSettingsViewModel _vm;
+    private readonly CyclesViewModel _vm;
     private int _step = 1;
     private bool _isSubmitting;
 
-    public CycleCloseWizardDialog(CyclesAndSettingsViewModel vm)
+    public CycleCloseWizardDialog(CyclesViewModel vm)
     {
         _vm = vm;
         DataContext = vm;
@@ -31,6 +34,7 @@ public partial class CycleCloseWizardDialog : FluentWindow
 
         PrevBtn.Visibility = _step > 1 ? Visibility.Visible : Visibility.Collapsed;
         NextBtn.Visibility = _step < 3 ? Visibility.Visible : Visibility.Collapsed;
+        PrintThermalBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
         ConfirmBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
         NextBtn.Content = _step == 1 ? "التالي: الجرد الفعلي" : "التالي: الدورة الجديدة";
 
@@ -90,6 +94,41 @@ public partial class CycleCloseWizardDialog : FluentWindow
         {
             _isSubmitting = false;
             ConfirmBtn.IsEnabled = true;
+        }
+    }
+
+    private async void PrintThermalSummary_Click(object sender, RoutedEventArgs e)
+    {
+        FlushBindings();
+        PrintThermalBtn.IsEnabled = false;
+        try
+        {
+            var receipt = new ThermalReceiptData(
+                Title: "ملخص جرد وتقفيل الدورة",
+                BuffetName: "حِسبة — نظام إدارة البوفيه",
+                Subtitle: $"الدورة الجديدة: {_vm.NewCycleName}",
+                Rows:
+                [
+                    new("الأرضية المتوقعة:", $"{_vm.ExpectedCurrentFloor:N2} ج.م"),
+                    new("الأرضية الفعلية (الجرد):", $"{_vm.ActualClosingFloorInput:N2} ج.م", IsHighlight: true),
+                    new("فرق الجرد:", $"{_vm.PreviewVariance:+#,##0.00;-#,##0.00;0.00} ج.م", IsHighlight: true),
+                    new("دين الجمعية المرحّل:", $"{_vm.ExpectedGameyaDebt:N2} ج.م", IsHighlight: true)
+                ],
+                FooterNote: string.IsNullOrWhiteSpace(_vm.AuditNotes) ? "ملخص تقفيل الدورة" : _vm.AuditNotes);
+
+            var res = await ThermalPrintService.PrintReceiptAsync(receipt);
+            if (!res.SentToPrinter && !string.IsNullOrWhiteSpace(res.PreviewPngPath) && File.Exists(res.PreviewPngPath))
+                Process.Start(new ProcessStartInfo(res.PreviewPngPath) { UseShellExecute = true });
+
+            ErrorText.Text = res.Message;
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"تعذر طباعة الإيصال: {ex.Message}";
+        }
+        finally
+        {
+            PrintThermalBtn.IsEnabled = true;
         }
     }
 

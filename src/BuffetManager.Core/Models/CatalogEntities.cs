@@ -63,6 +63,9 @@ public class CatalogItem
     [MaxLength(200)]
     public string NormalizedName { get; set; } = string.Empty;
 
+    [MaxLength(64)]
+    public string? Barcode { get; set; }
+
     [Column(TypeName = "decimal(18,2)")]
     public decimal MinStockQuantity { get; set; }
 

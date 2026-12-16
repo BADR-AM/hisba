@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:controls="clr-namespace:BuffetManager.App.Controls"
+             xmlns:scott="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
@@ -32,6 +33,15 @@
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
                         <TextBlock Text="إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
+                    </StackPanel>
+                </ui:Button>
+
+                <ui:Button Appearance="Secondary" Height="40" Padding="14,0" Margin="0,0,8,0"
+                           Click="ExportBarcodeLabelsPdf_Click"
+                           ToolTip="تصدير وطباعة ملصقات باركود للأصناف بصيغة PDF">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="QrCode24" Margin="0,0,6,0" />
+                        <TextBlock Text="ملصقات الباركود" FontWeight="SemiBold" />
                     </StackPanel>
                 </ui:Button>
 
@@ -71,6 +81,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -82,13 +93,15 @@
                                        FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
                             <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <CheckBox Content="ارتفاع التكلفة فقط" IsChecked="{Binding ShowOnlyPriceSpike}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <ui:TextBox Width="260" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث سريع باسم الصنف..." Height="38" />
+                                <ui:TextBox Width="260" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث سريع بالاسم أو الباركود..." Height="38" />
                             </WrapPanel>
                         </Grid>
 
-                        <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Items}" IsReadOnly="True">
+                        <DataGrid x:Name="CatalogDataGrid" Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Items}" IsReadOnly="True"
+                                  SelectionMode="Single" SelectionChanged="CatalogDataGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="1.8*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="المجموعة" Binding="{Binding Category.Name}" Width="1.05*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn Header="المورد المفضل" Binding="{Binding PreferredSupplier.Name, TargetNullValue='—'}" Width="*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="125" ElementStyle="{StaticResource RtlCellStyle}" />
@@ -129,6 +142,24 @@
                                 </Style>
                             </controls:EmptyStateControl.Style>
                         </controls:EmptyStateControl>
+
+                        <Border x:Name="PriceChartCard" Grid.Row="2" Style="{StaticResource CompactCardStyle}" Margin="0,10,0,0" Visibility="Collapsed">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="145" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="PriceChartHeader" Grid.Column="0" Text="تطور سعر الصنف المحدد" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="PriceChartSubtext" Grid.Column="1" Text="" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <scott:WpfPlot x:Name="PriceSparklinePlot" Grid.Row="1" FlowDirection="LeftToRight" />
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Border>
             </TabItem>

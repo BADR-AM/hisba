@@ -51,8 +51,18 @@
                                     PlaceholderText="مثلاً: تسليم وردية المساء..." Height="38" Margin="0,0,0,16"
                                     KeyDown="SettlementNotesBox_KeyDown" />
 
-                        <ui:Button Content="حفظ / تحديث تقفيل اليوم" Appearance="Success" Height="44" HorizontalAlignment="Stretch" FontSize="15" FontWeight="Bold"
-                                   Click="SaveSettlementConfirm_Click" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:Button Grid.Column="0" Content="حفظ / تحديث تقفيل اليوم" Appearance="Success" Height="44" HorizontalAlignment="Stretch" FontSize="15" FontWeight="Bold"
+                                       Click="SaveSettlementConfirm_Click" />
+                            <ui:Button Grid.Column="2" Content="إيصال حراري" Appearance="Secondary" Height="44" Padding="14,0" FontWeight="SemiBold"
+                                       Command="{Binding PrintThermalReceiptCommand}"
+                                       ToolTip="طباعة أو معاينة إيصال التقفيل اليومي على طابعة الكاشير" />
+                        </Grid>
 
                         <TextBlock Text="اختصارات: Enter للحقل التالي / اعتماد | Ctrl+S حفظ التسوية | Esc مسح"
                                    FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,8,0,0" HorizontalAlignment="Center" />

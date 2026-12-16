@@ -12,10 +12,10 @@ namespace BuffetManager.App.Views;
 
 public partial class SettingsView : UserControl, IAsyncLoadable
 {
-    private readonly CyclesAndSettingsViewModel _vm;
+    private readonly SettingsViewModel _vm;
     private readonly AppStateService _appState;
 
-    public SettingsView(CyclesAndSettingsViewModel vm, AppStateService appState)
+    public SettingsView(SettingsViewModel vm, AppStateService appState)
     {
         _vm = vm;
         _appState = appState;

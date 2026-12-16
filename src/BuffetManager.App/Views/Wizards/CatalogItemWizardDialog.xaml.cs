@@ -1,9 +1,13 @@
+using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using BuffetManager.App.ViewModels;
 using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
 using Wpf.Ui.Controls;
 
 namespace BuffetManager.App.Views.Wizards;
@@ -27,9 +31,44 @@ public partial class CatalogItemWizardDialog : FluentWindow
         Loaded += (_, _) =>
         {
             SyncPricingCards();
+            UpdateBarcodePreview();
+            _vm.PropertyChanged += OnVmPropertyChanged;
             GoToStep(1);
             ItemNameBox.Focus();
         };
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CatalogViewModel.ItemBarcode))
+            UpdateBarcodePreview();
+    }
+
+    private void UpdateBarcodePreview()
+    {
+        try
+        {
+            var normalized = BarcodeService.NormalizeBarcode(_vm.ItemBarcode);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                BarcodePreviewImg.Source = null;
+                return;
+            }
+            var png = BarcodeService.RenderBarcodePngBytes(normalized, 260, 68, 4);
+            using var ms = new MemoryStream(png);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+            BarcodePreviewImg.Source = bmp;
+        }
+        catch
+        {
+            BarcodePreviewImg.Source = null;
+        }
     }
 
     private void SyncPricingCards()
@@ -132,6 +171,11 @@ public partial class CatalogItemWizardDialog : FluentWindow
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && ItemBarcodeBox.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
             Cancel_Click(sender, e);

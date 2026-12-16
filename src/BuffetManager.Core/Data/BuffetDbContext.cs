@@ -152,6 +152,9 @@ public class BuffetDbContext : DbContext
         {
             e.HasIndex(x => x.Name);
             e.HasIndex(x => x.NormalizedName);
+            e.HasIndex(x => x.Barcode)
+             .IsUnique()
+             .HasFilter("[Barcode] IS NOT NULL AND [Barcode] <> ''");
             e.HasOne(x => x.Category)
              .WithMany(c => c.Items)
              .HasForeignKey(x => x.CategoryId)

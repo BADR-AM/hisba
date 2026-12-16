@@ -11,7 +11,8 @@ public sealed record CatalogImportLineInput(
     decimal UnitCostPrice,
     decimal UnitSellPrice,
     int? CategoryId,
-    int? MatchedCatalogItemId = null);
+    int? MatchedCatalogItemId = null,
+    string? Barcode = null);
 
 public sealed record CatalogImportResult(
     int AddedCount,
@@ -871,12 +872,16 @@ public class CoreLedgerService
         var existingItems = await _db.CatalogItems.ToListAsync();
         var byNormalizedName = new Dictionary<string, CatalogItem>(StringComparer.OrdinalIgnoreCase);
         var byId = new Dictionary<int, CatalogItem>();
+        var byBarcode = new Dictionary<string, CatalogItem>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var item in existingItems)
         {
             byId[item.Id] = item;
             var key = NormalizeCatalogKey(item.Name);
             byNormalizedName.TryAdd(key, item);
+            var normBc = BarcodeService.NormalizeBarcode(item.Barcode);
+            if (!string.IsNullOrEmpty(normBc))
+                byBarcode.TryAdd(normBc, item);
         }
 
         int added = 0;
@@ -891,9 +896,12 @@ public class CoreLedgerService
                 continue;
 
             var key = NormalizeCatalogKey(trimmedName);
+            var normBarcode = BarcodeService.NormalizeBarcode(rawLine.Barcode);
             CatalogItem? target = null;
             if (rawLine.MatchedCatalogItemId.HasValue)
                 byId.TryGetValue(rawLine.MatchedCatalogItemId.Value, out target);
+            if (target == null && !string.IsNullOrEmpty(normBarcode))
+                byBarcode.TryGetValue(normBarcode, out target);
             target ??= byNormalizedName.GetValueOrDefault(key);
 
             var units = Math.Max(1, rawLine.UnitsPerPack);
@@ -912,6 +920,7 @@ public class CoreLedgerService
                 {
                     Name = trimmedName,
                     NormalizedName = key,
+                    Barcode = normBarcode,
                     PricingMode = rawLine.PricingMode,
                     UnitsPerPack = units,
                     DefaultCostPrice = unitCost,
@@ -923,6 +932,8 @@ public class CoreLedgerService
                 };
                 _db.CatalogItems.Add(target);
                 byNormalizedName[key] = target;
+                if (!string.IsNullOrEmpty(normBarcode))
+                    byBarcode[normBarcode] = target;
                 added++;
             }
             else if (updateExistingPrices)
@@ -933,6 +944,11 @@ public class CoreLedgerService
                 target.DefaultCostPrice = unitCost;
                 target.DefaultUnitSellPrice = unitSell;
                 target.DefaultSellPrice = packSell;
+                if (!string.IsNullOrEmpty(normBarcode) && (!byBarcode.TryGetValue(normBarcode, out var conflict) || conflict == target))
+                {
+                    target.Barcode = normBarcode;
+                    byBarcode[normBarcode] = target;
+                }
                 if (rawLine.CategoryId.HasValue)
                     target.CategoryId = rawLine.CategoryId;
                 target.IsActive = true;
@@ -951,6 +967,53 @@ public class CoreLedgerService
             await _db.SaveChangesAsync();
 
         return new CatalogImportResult(added, updated, skipped, resolvedList);
+    }
+
+    public async Task<CatalogItem?> FindCatalogItemByBarcodeAsync(string? rawBarcode)
+    {
+        var code = BarcodeService.NormalizeBarcode(rawBarcode);
+        if (string.IsNullOrEmpty(code))
+            return null;
+
+        return await _db.CatalogItems
+            .AsNoTracking()
+            .Include(c => c.Category)
+            .FirstOrDefaultAsync(c => c.Barcode == code);
+    }
+
+    public async Task<CatalogItem> BindCatalogBarcodeAsync(int catalogItemId, string? rawBarcode)
+    {
+        var item = await _db.CatalogItems.FindAsync(catalogItemId)
+            ?? throw new InvalidOperationException("الصنف غير موجود في الكتالوج.");
+
+        var normalized = BarcodeService.NormalizeBarcode(rawBarcode);
+        if (!string.IsNullOrEmpty(normalized))
+        {
+            var conflict = await _db.CatalogItems
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Barcode == normalized && c.Id != catalogItemId);
+            if (conflict != null)
+                throw new InvalidOperationException($"هذا الباركود مرتبط بالفعل بالصنف «{conflict.Name}».");
+        }
+
+        var oldBarcode = item.Barcode;
+        item.Barcode = normalized;
+        item.UpdatedAt = DateTime.Now;
+        await _db.SaveChangesAsync();
+
+        var auditSvc = new AuditLogService(_db);
+        await auditSvc.RecordAsync(
+            AuditActionType.Update,
+            nameof(CatalogItem),
+            item.Id,
+            null,
+            string.IsNullOrEmpty(normalized)
+                ? $"إزالة باركود الصنف «{item.Name}»"
+                : $"ربط باركود ({normalized}) بالصنف «{item.Name}»",
+            oldValues: new { Barcode = oldBarcode },
+            newValues: new { Barcode = normalized });
+
+        return item;
     }
 
     private static string NormalizeCatalogKey(string name)

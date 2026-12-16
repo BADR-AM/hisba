@@ -90,6 +90,22 @@
                         </StackPanel>
                     </Grid>
 
+                    <TextBlock Text="باركود الصنف (اختياري — يدعم قارئ USB أو توليد كود داخلي)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="140" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox x:Name="ItemBarcodeBox" Grid.Column="0" Text="{Binding ItemBarcode, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" PlaceholderText="امسح الباركود أو اكتب الرقم..." Height="40" />
+                        <ui:Button Grid.Column="2" Content="توليد كود" Appearance="Secondary" Height="40" Command="{Binding GenerateItemBarcodeCommand}" />
+                        <Border Grid.Column="4" Height="40" CornerRadius="6" Background="White" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="4">
+                            <Image x:Name="BarcodePreviewImg" Stretch="Uniform" />
+                        </Border>
+                    </Grid>
+
                     <CheckBox Content="صنف نشط (يظهر في البحث ومقترحات الشراء وتطبيق الموبايل)" IsChecked="{Binding ItemIsActive}" FontSize="13" />
                 </StackPanel>
             </Border>

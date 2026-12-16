@@ -40,7 +40,11 @@
   .msg.err { color: #F87171; }
   .item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 8px; }
   .qty-input { width: 78px !important; text-align: center; padding: 6px !important; font-variant-numeric: tabular-nums; }
+  .barcode-bar { display: flex; gap: 6px; margin-bottom: 10px; align-items: stretch; flex-wrap: wrap; }
+  .btn-sec { background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 13px; }
+  .bind-card { margin-top: 8px; padding: 10px; border-radius: 10px; background: #0f172a; border: 1px solid #f59e0b; display: none; }
 </style>
+<script src="/hisba-sync/html5-qrcode.min.js" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -109,9 +113,28 @@
   <!-- الشاشة 2: جرد سريع -->
   <div id="auditPane" class="pane">
     <div class="card">
-      <div style="font-weight:700;margin-bottom:6px">جرد الأصناف وإرسال مسودة للمراجعة</div>
+      <div style="font-weight:700;margin-bottom:8px">جرد الأصناف ومسح الباركود</div>
+      <div class="barcode-bar">
+        <input id="barcodePhotoInput" type="file" accept="image/*" capture="environment" style="display:none" onchange="onBarcodePhotoPicked(event)" />
+        <button type="button" class="btn-sec" style="flex:1" onclick="document.getElementById('barcodePhotoInput').click()">📷 مسح باركود (تصوير)</button>
+        <button id="liveBarcodeBtn" type="button" class="btn-sec" style="display:none" onclick="toggleLiveBarcodeScanner()">🎥 كاميرا مباشرة</button>
+      </div>
+      <div id="liveQrRegion" style="display:none;margin-bottom:8px;border-radius:10px;overflow:hidden"></div>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <input id="manualBarcodeInput" type="text" placeholder="أدخل الباركود يدوياً أو بماسح..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupManualBarcode();}" />
+        <button type="button" class="btn-sec" onclick="lookupManualBarcode()">بحث</button>
+      </div>
+      <div id="barcodeStatusMsg" class="msg" style="margin-bottom:8px"></div>
+      <div id="bindBarcodeCard" class="bind-card">
+        <div style="font-size:13px;font-weight:700;color:#fbbf24;margin-bottom:6px">باركود غير مسجل: <span id="pendingBindCode" style="direction:ltr;display:inline-block"></span></div>
+        <select id="bindCatalogSelect" style="margin-bottom:8px"></select>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn" style="margin:0;flex:1" onclick="confirmBindBarcode()">ربط وإضافة +1 للجرد</button>
+          <button type="button" class="btn-sec" onclick="closeBindBarcodeCard()">إلغاء</button>
+        </div>
+      </div>
       <label>بحث في الكتالوج</label>
-      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف..." oninput="scheduleCatalogSearch()" />
+      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف أو الباركود..." oninput="scheduleCatalogSearch()" />
       <div id="catalogList" style="max-height:240px;overflow-y:auto;margin-top:8px"></div>
       <label>إجمالي الجرد الفعلي المقدر (ج.م)</label>
       <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700" />
@@ -315,8 +338,9 @@ async function loadCatalog() {
     list.innerHTML = items.map(it => {
       auditPriceMap[it.id] = Number(it.defaultSellPrice || 0);
       const val = auditCounts[it.id] ?? '';
+      const bcTag = it.barcode ? ` • <span style="direction:ltr;display:inline-block">${esc(it.barcode)}</span>` : '';
       return `<div class="item">
-        <div><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--sub)">${esc(it.categoryName)} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}</div></div>
+        <div><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--sub)">${esc(it.categoryName)} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}${bcTag}</div></div>
         <input type="number" step="0.5" min="0" class="qty-input" value="${esc(val)}" placeholder="الكمية" oninput="auditCounts[${Number(it.id)}]=this.value;recomputeAuditEstimate()" data-id="${Number(it.id)}" />
       </div>`;
     }).join('');
@@ -375,6 +399,220 @@ async function submitAuditDraft() {
     msg.classList.add('err');
   } finally {
     btn.disabled = false;
+  }
+}
+
+let liveQrScanner = null;
+let pendingUnboundBarcode = '';
+
+if (window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  const lb = document.getElementById('liveBarcodeBtn');
+  if (lb) lb.style.display = 'inline-block';
+}
+
+function normalizeBarcodeJs(raw) {
+  if (!raw) return '';
+  return String(raw).trim()
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\s+/g, '');
+}
+
+async function onBarcodePhotoPicked(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const st = document.getElementById('barcodeStatusMsg');
+  st.classList.remove('err');
+  st.textContent = 'جاري قراءة الباركود من الصورة...';
+
+  let decoded = '';
+  if (typeof Html5Qrcode !== 'undefined') {
+    try {
+      const qr = new Html5Qrcode('liveQrRegion');
+      decoded = await qr.scanFile(file, false);
+      try { qr.clear(); } catch {}
+    } catch { decoded = ''; }
+  }
+
+  decoded = normalizeBarcodeJs(decoded);
+  if (decoded) {
+    await lookupScannedBarcode(decoded);
+    return;
+  }
+
+  // مسار بديل على الخادم عبر ZXing.Net إذا التقط الهاتف صورة بزاوية أو إضاءة صعبة
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(file);
+    });
+    const res = await fetch('/api/barcode/decode-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': getToken() },
+      body: JSON.stringify({ imageBase64: dataUrl })
+    });
+    if (res.status === 401) { setTokenExpiredUi(st); return; }
+    const data = await res.json();
+    if (!data.barcode) {
+      st.textContent = 'لم يتم التعرف على باركود واضح — جرّب الاقتراب أو الإدخال اليدوي.';
+      st.classList.add('err');
+      return;
+    }
+    if (data.found && data.item) {
+      applyScannedItemMatch(data.item, data.barcode);
+    } else {
+      await openBindBarcodeCard(data.barcode);
+    }
+  } catch {
+    st.textContent = 'تعذر تحليل صورة الباركود على الخادم.';
+    st.classList.add('err');
+  }
+}
+
+async function toggleLiveBarcodeScanner() {
+  const region = document.getElementById('liveQrRegion');
+  const st = document.getElementById('barcodeStatusMsg');
+  if (liveQrScanner) {
+    try { await liveQrScanner.stop(); liveQrScanner.clear(); } catch {}
+    liveQrScanner = null;
+    region.style.display = 'none';
+    return;
+  }
+  if (typeof Html5Qrcode === 'undefined') {
+    st.textContent = 'مكتبة المسح غير محملة بعد.';
+    st.classList.add('err');
+    return;
+  }
+  region.style.display = 'block';
+  liveQrScanner = new Html5Qrcode('liveQrRegion');
+  try {
+    await liveQrScanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 240, height: 140 } },
+      async (decodedText) => {
+        const code = normalizeBarcodeJs(decodedText);
+        if (!code) return;
+        try { await liveQrScanner.stop(); liveQrScanner.clear(); } catch {}
+        liveQrScanner = null;
+        region.style.display = 'none';
+        await lookupScannedBarcode(code);
+      },
+      () => {}
+    );
+  } catch {
+    st.textContent = 'تعذر فتح الكاميرا المباشرة على المتصفح — استخدم زر التصوير.';
+    st.classList.add('err');
+    region.style.display = 'none';
+    liveQrScanner = null;
+  }
+}
+
+async function lookupManualBarcode() {
+  const inp = document.getElementById('manualBarcodeInput');
+  const code = normalizeBarcodeJs(inp ? inp.value : '');
+  if (!code) return;
+  await lookupScannedBarcode(code);
+}
+
+async function lookupScannedBarcode(code) {
+  const st = document.getElementById('barcodeStatusMsg');
+  st.classList.remove('err');
+  st.textContent = 'جاري مطابقة الباركود ' + code + '...';
+  try {
+    const res = await fetch('/api/catalog/by-barcode/' + encodeURIComponent(code), {
+      headers: { 'X-Hisba-Token': getToken() }
+    });
+    if (res.status === 401) { setTokenExpiredUi(st); return; }
+    if (res.status === 404) {
+      await openBindBarcodeCard(code);
+      return;
+    }
+    if (!res.ok) {
+      st.textContent = 'تعذر البحث عن الباركود (' + res.status + ')';
+      st.classList.add('err');
+      return;
+    }
+    const data = await res.json();
+    if (data && data.item) {
+      applyScannedItemMatch(data.item, code);
+    }
+  } catch {
+    st.textContent = 'تعذر الاتصال بالخادم لفحص الباركود.';
+    st.classList.add('err');
+  }
+}
+
+function applyScannedItemMatch(item, code) {
+  closeBindBarcodeCard();
+  const st = document.getElementById('barcodeStatusMsg');
+  st.classList.remove('err');
+  const nextQty = Number(auditCounts[item.id] || 0) + 1;
+  auditCounts[item.id] = nextQty;
+  auditPriceMap[item.id] = Number(item.defaultSellPrice || 0);
+  recomputeAuditEstimate();
+  const man = document.getElementById('manualBarcodeInput');
+  if (man) man.value = '';
+  document.getElementById('catalogSearch').value = item.name;
+  loadCatalog();
+  st.textContent = `✔ تم التعرف على «${item.name}» (${code}) — الكمية بالجرد: ${nextQty}`;
+}
+
+async function openBindBarcodeCard(code) {
+  pendingUnboundBarcode = code;
+  document.getElementById('pendingBindCode').textContent = code;
+  const st = document.getElementById('barcodeStatusMsg');
+  st.textContent = 'باركود جديد: اختر الصنف لربطه به مرة واحدة.';
+  st.classList.remove('err');
+
+  const sel = document.getElementById('bindCatalogSelect');
+  try {
+    const r = await fetch('/api/catalog', { headers: { 'X-Hisba-Token': getToken() } });
+    if (r.ok) {
+      const items = await r.json();
+      sel.innerHTML = items.map(it => `<option value="${Number(it.id)}">${esc(it.name)}</option>`).join('');
+    }
+  } catch {}
+  document.getElementById('bindBarcodeCard').style.display = 'block';
+}
+
+function closeBindBarcodeCard() {
+  pendingUnboundBarcode = '';
+  document.getElementById('bindBarcodeCard').style.display = 'none';
+}
+
+async function confirmBindBarcode() {
+  const sel = document.getElementById('bindCatalogSelect');
+  const st = document.getElementById('barcodeStatusMsg');
+  const catalogItemId = Number(sel && sel.value ? sel.value : 0);
+  if (!catalogItemId || !pendingUnboundBarcode) return;
+  try {
+    const res = await fetch('/api/catalog/bind-barcode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': getToken() },
+      body: JSON.stringify({ catalogItemId, barcode: pendingUnboundBarcode })
+    });
+    if (res.status === 401) { setTokenExpiredUi(st); return; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      st.textContent = data.message || 'تعذر ربط الباركود.';
+      st.classList.add('err');
+      return;
+    }
+    const code = pendingUnboundBarcode;
+    closeBindBarcodeCard();
+    const rItem = await fetch('/api/catalog/by-barcode/' + encodeURIComponent(code), {
+      headers: { 'X-Hisba-Token': getToken() }
+    });
+    if (rItem.ok) {
+      const matched = await rItem.json();
+      if (matched && matched.item) applyScannedItemMatch(matched.item, code);
+    }
+  } catch {
+    st.textContent = 'تعذر إرسال طلب الربط للخادم.';
+    st.classList.add('err');
   }
 }
 

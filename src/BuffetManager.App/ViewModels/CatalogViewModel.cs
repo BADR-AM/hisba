@@ -35,6 +35,7 @@ public partial class CatalogViewModel : ObservableObject
     // Item Editor
     [ObservableProperty] private int _editingItemId;
     [ObservableProperty] private string _itemName = string.Empty;
+    [ObservableProperty] private string _itemBarcode = string.Empty;
     [ObservableProperty] private PricingMode _pricingMode = PricingMode.UnitBased;
     [ObservableProperty] private int _unitsPerPack = 1;
     [ObservableProperty] private decimal _defaultUnitSellPrice;
@@ -174,10 +175,15 @@ public partial class CatalogViewModel : ObservableObject
         IEnumerable<CatalogItem> filtered = all;
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            var norm = GeminiInvoiceScannerService.NormalizeArabic(SearchText);
+            var rawSearch = SearchText.Trim();
+            var normBarcode = BarcodeService.NormalizeBarcode(rawSearch);
+            var norm = GeminiInvoiceScannerService.NormalizeArabic(rawSearch);
             var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             filtered = filtered.Where(c =>
             {
+                if (!string.IsNullOrEmpty(normBarcode) && !string.IsNullOrEmpty(c.Barcode) &&
+                    c.Barcode.Contains(normBarcode, StringComparison.OrdinalIgnoreCase))
+                    return true;
                 var cNorm = string.IsNullOrWhiteSpace(c.NormalizedName)
                     ? GeminiInvoiceScannerService.NormalizeArabic(c.Name)
                     : c.NormalizedName;
@@ -234,16 +240,30 @@ public partial class CatalogViewModel : ObservableObject
         await using var db = await _dbFactory.CreateDbContextAsync();
         var trimmed = ItemName.Trim();
         var normName = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
+        var normBarcode = BarcodeService.NormalizeBarcode(ItemBarcode);
 
-        var duplicate = (await db.CatalogItems.AsNoTracking().ToListAsync())
-            .FirstOrDefault(c => c.Id != EditingItemId &&
-                (string.IsNullOrEmpty(c.NormalizedName) ? GeminiInvoiceScannerService.NormalizeArabic(c.Name) : c.NormalizedName) == normName);
+        var allSnap = await db.CatalogItems.AsNoTracking().ToListAsync();
+        var duplicate = allSnap.FirstOrDefault(c => c.Id != EditingItemId &&
+            (string.IsNullOrEmpty(c.NormalizedName) ? GeminiInvoiceScannerService.NormalizeArabic(c.Name) : c.NormalizedName) == normName);
         if (duplicate != null)
         {
             IsStatusError = true;
             StatusMessage = $"يوجد صنف مسجل مسبقاً بنفس الاسم ({duplicate.Name}).";
             _appState.ShowToast(StatusMessage, isError: true);
             return false;
+        }
+
+        if (!string.IsNullOrEmpty(normBarcode))
+        {
+            var bcConflict = allSnap.FirstOrDefault(c => c.Id != EditingItemId &&
+                string.Equals(c.Barcode, normBarcode, StringComparison.OrdinalIgnoreCase));
+            if (bcConflict != null)
+            {
+                IsStatusError = true;
+                StatusMessage = $"الباركود ({normBarcode}) مرتبط بالفعل بالصنف «{bcConflict.Name}».";
+                _appState.ShowToast(StatusMessage, isError: true);
+                return false;
+            }
         }
 
         bool isEdit = EditingItemId > 0;
@@ -253,6 +273,7 @@ public partial class CatalogViewModel : ObservableObject
             {
                 Name = trimmed,
                 NormalizedName = normName,
+                Barcode = normBarcode,
                 PricingMode = PricingMode,
                 UnitsPerPack = Math.Max(1, UnitsPerPack),
                 DefaultUnitSellPrice = DefaultUnitSellPrice,
@@ -272,6 +293,7 @@ public partial class CatalogViewModel : ObservableObject
             {
                 existing.Name = trimmed;
                 existing.NormalizedName = normName;
+                existing.Barcode = normBarcode;
                 existing.PricingMode = PricingMode;
                 existing.UnitsPerPack = Math.Max(1, UnitsPerPack);
                 existing.DefaultUnitSellPrice = DefaultUnitSellPrice;
@@ -301,6 +323,7 @@ public partial class CatalogViewModel : ObservableObject
         if (item == null) return;
         EditingItemId = item.Id;
         ItemName = item.Name;
+        ItemBarcode = item.Barcode ?? string.Empty;
         PricingMode = item.PricingMode;
         UnitsPerPack = item.UnitsPerPack;
         DefaultUnitSellPrice = item.PricingMode == PricingMode.DirectPrice ? item.DefaultSellPrice : item.DefaultUnitSellPrice;
@@ -311,6 +334,17 @@ public partial class CatalogViewModel : ObservableObject
         MinStockQuantity = item.MinStockQuantity;
         ItemIsActive = item.IsActive;
         _ = LoadEditingItemDetailsAsync(item.Id);
+    }
+
+    public async Task<IReadOnlyList<CatalogPriceHistory>> GetPriceHistoryForItemAsync(int catalogItemId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        return await db.CatalogPriceHistories
+            .AsNoTracking()
+            .Where(h => h.CatalogItemId == catalogItemId)
+            .OrderBy(h => h.RecordedAt)
+            .ThenBy(h => h.Id)
+            .ToListAsync();
     }
 
     public async Task LoadEditingItemDetailsAsync(int catalogItemId)
@@ -395,10 +429,18 @@ public partial class CatalogViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void GenerateItemBarcode()
+    {
+        int seed = EditingItemId > 0 ? EditingItemId : (Items.Count > 0 ? Items.Max(i => i.Id) + 1 : 1);
+        ItemBarcode = BarcodeService.GenerateInternalCode(seed);
+    }
+
+    [RelayCommand]
     public void ClearItemForm()
     {
         EditingItemId = 0;
         ItemName = string.Empty;
+        ItemBarcode = string.Empty;
         PricingMode = PricingMode.UnitBased;
         UnitsPerPack = 1;
         DefaultUnitSellPrice = 0m;

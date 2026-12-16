@@ -71,3 +71,32 @@
 - [x] **#19 فصل الدورات والجرد عن إعدادات النظام:** تخصيص شاشة «الدورات والجرد» (`F7` — `CyclesView`) وتنظيم الإعدادات (`F12` — `SettingsView`) بقائمة رأسية من 5 أقسام (`Settings Rail`).
 - [x] **#20 تفكيك نظام التصميم وحالات الفراغ:** تقسيم `AppTheme.xaml` إلى `Colors.Dark/Light` و`Typography` و`Controls`، وإضافة `EmptyStateControl` موحد.
 - [x] **#21 لوحة الأوامر السريعة (`Ctrl+K`):** شريط أوامر وتنقل وبحث فوري بلوحة المفاتيح عبر `CommandPaletteDialog`.
+
+---
+
+## المرحلة السادسة (`v3.3.0`) — السرعة الميدانية والباركود والطباعة والتحليلات
+
+- [x] **#22 منظومة الباركود المتكاملة (`ZXing.Net` + `HisbaPwa` + USB):** عمود `Barcode` في الكتالوج، قارئ USB وملصقات PDF، ومسح باركود عبر صورة الموبايل في الـ PWA ونقاط `/api/catalog/by-barcode/{code}` و`bind-barcode`.
+- [x] **#23 رسوم تطور الأسعار والمقارنات (`ScottPlot.WPF`):** Sparklines داخل لوحة تفاصيل الصنف بـ `CatalogView` ورسوم مقارنة الدورات التفاعلية وتصدير PNG في `ReportsView`.
+- [x] **#24 الطباعة الحرارية المباشرة (`ESC-POS-.NET`):** خدمة `ThermalPrintService` لمقاسي `58mm`/`80mm` عبر `SkiaSharp` ودعم USB/Serial/Network `9100`.
+- [x] **#25 الصياغة العربية الزمنية (`Humanizer.Core.ar`):** عرض التوقيت النسبي العربي بأرقام `0-9` في سجل التدقيق والتنبيهات وآخر الحركات.
+
+---
+
+## المرحلة السابعة (`v3.4.0`) — «عقل حِسبة» (`CycleIntelligenceEngine`) والبحث الفائق
+
+- [ ] **#26 عقل حِسبة (`CycleIntelligenceEngine` — `MathNet.Numerics` + `Microsoft.ML.TimeSeries`):**
+  - `CycleRhythmProfiler` (منحنى الدورة التاريخي ومعاملات أيام الأسبوع).
+  - `CyclePacingService` + `SafeLandingMode` (توقع نهاية الدورة ووضع التصفية الآمنة في `DemandForecastService`).
+  - `PatternAndAnomalyDetector` + `GameyaCashOptimizer` (الزحف السعري، شذوذ الكاش، بصمة الهالك المتكرر، وأفضل سداد آمن للجمعية).
+  - `DailyDecisionBrief` (أهم 3 قرارات يومية في `DashboardView`) و`WhatIfSimulatorService` (محاكاة الأثر الفوري + `ScottPlot`).
+- [ ] **#27 البحث الفائق والمطابقة الذكية (`SQLite FTS5 + Fuzzy`):** فهرس `CatalogFts` مع المرادفات لتسريع `Ctrl+K` ومطابقة بنود الفواتير.
+
+---
+
+## المرحلة الثامنة (`v4.0.0`) — حزمة الذكاء الاصطناعي الأوفلاين الاختيارية
+
+- [ ] **مدير النماذج الاختيارية (`ModelManagerService`):** تنزيل النماذج الاختيارية في `%LocalAppData%\Hisba\Models\` لإبقاء المثبّت الأساسي خفيفاً.
+- [ ] **#28 محرك OCR أوفلاين احتياطي (`RapidOCR / PaddleOCR`):** بديل طوارئ للفواتير المطبوعة عند انقطاع الإنترنت.
+- [ ] **#29 المساعد المالي المحلي (`OllamaSharp`):** لوحة «اسأل حِسبة» بأدوات قراءة فقط (`Read-Only Tools`) + خيار Vision Fallback.
+- [ ] **#30 الإدخال الصوتي العربي الأوفلاين (`Whisper.net + EchoSharp`):** إملاء الفواتير والجرد كمسودة للمراجعة قبل الحفظ.

@@ -1110,4 +1110,79 @@ public static class ReportExportService
         ws.Columns().AdjustToContents();
         wb.SaveAs(outputPath);
     }
+
+    public static void ExportBarcodeLabelsPdf(
+        IReadOnlyList<CatalogItem> items,
+        string buffetTitle,
+        string outputPath)
+    {
+        var active = items.Where(i => i.IsActive).ToList();
+        if (active.Count == 0)
+            active = items.ToList();
+
+        Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(18);
+                page.PageColor(Colors.White);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(t => t.FontFamily(PdfArabicFont).FontSize(10).FontColor("#0F172A"));
+
+                page.Header().PaddingBottom(10).Row(row =>
+                {
+                    row.RelativeItem().Column(col =>
+                    {
+                        col.Item().Text($"ملصقات باركود الأصناف — {buffetTitle}").Bold().FontSize(14);
+                        col.Item().Text($"تاريخ الطباعة: {DateTime.Now:yyyy-MM-dd HH:mm} | العدد: {active.Count} صنف")
+                            .FontSize(9).FontColor("#64748B");
+                    });
+                    if (!string.IsNullOrEmpty(BrandSvgMarkup))
+                    {
+                        row.ConstantItem(32).Height(32).Svg(BrandSvgMarkup);
+                    }
+                });
+
+                page.Content().Table(table =>
+                {
+                    table.ColumnsDefinition(cols =>
+                    {
+                        cols.RelativeColumn();
+                        cols.RelativeColumn();
+                        cols.RelativeColumn();
+                    });
+
+                    foreach (var item in active)
+                    {
+                        var code = BarcodeService.NormalizeBarcode(item.Barcode)
+                            ?? BarcodeService.GenerateInternalCode(item.Id);
+                        var pngBytes = BarcodeService.RenderBarcodePngBytes(code, 300, 78, 4);
+                        var sellText = item.PricingMode == PricingMode.ConsumableZero
+                            ? "استهلاك داخلي"
+                            : $"{item.DefaultUnitSellPrice:N2} ج.م";
+
+                        table.Cell().Padding(4).Border(1).BorderColor("#CBD5E1").Padding(6).Column(cell =>
+                        {
+                            cell.Spacing(3);
+                            cell.Item().Text(item.Name).Bold().FontSize(10).ClampLines(1);
+                            cell.Item().Text(sellText).FontSize(9).FontColor("#059669").Bold();
+                            cell.Item().Height(42).Image(pngBytes).FitArea();
+                            cell.Item().AlignCenter().Text(code).FontSize(8).FontColor("#475569");
+                        });
+                    }
+
+                    // Fill trailing cells of last row so QuestPDF border grid stays clean
+                    int remainder = active.Count % 3;
+                    if (remainder > 0)
+                    {
+                        for (int k = 0; k < 3 - remainder; k++)
+                        {
+                            table.Cell().Padding(4);
+                        }
+                    }
+                });
+            });
+        }).GeneratePdf(outputPath);
+    }
 }

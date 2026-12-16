@@ -1,5 +1,20 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v3.3.0] - 2026-12-16
+- **التنظيف التنظيمي قبل المرحلة السادسة (`Pre-v3.3`):**
+  - فصل `CyclesAndSettingsViewModel.cs` إلى `CyclesViewModel.cs` (`F7`) و`SettingsViewModel.cs` (`F12`) مع تحديث التسجيل بالحقن و`ROADMAP.md` للمراحل السادسة والسابعة والثامنة.
+- **#22 منظومة الباركود المتكاملة (`AddV330BarcodeSupport`):**
+  - إضافة عمود `CatalogItems.Barcode` مع فهرس فريد جزئي (`NULL` مسموح لتجنب التكرار)، وتطبيع الأرقام العربية/الفارسية داخل `BarcodeService` (`ZXing.Net` + `SkiaSharp`) لتوليد وقراءة EAN-13 وEAN-8 وUPC وCode128.
+  - دعم قارئ USB Keyboard Wedge في `CatalogItemWizardDialog` و`InvoiceWizardDialog` و`CommandPaletteDialog` (`Ctrl+K`)، مع توليد ملصقات باركود PDF (`ExportBarcodeLabelsPdf`) من شاشة الكتالوج.
+  - تطوير `HisbaPwa` و`LocalSyncServerService` بتضمين `html5-qrcode.min.js` محلياً أوفلاين، ونقاط `/api/catalog/by-barcode/{code}` و`/api/catalog/bind-barcode` و`/api/barcode/decode-image` للمسح والربط الفوري عبر الجوال.
+- **#24 الطباعة الحرارية المباشرة (`ThermalPrintService` + `ESCPOS_NET`):**
+  - تصيير الإيصالات العربية بخط `Readex Pro` إلى صور عالية الدقة لمقاسي `58mm` (`384px`) و`80mm` (`576px`) عبر QuestPDF وتغليفها بأوامر ESC/POS القياسية عبر الشبكة `9100` أو COM أو طابعة ويندوز المشتركة أو معاينة PNG.
+  - إضافة إعدادات الطابعة الحرارية وزر الاختبار في الإعدادات، وأزرار طباعة البون في التقفيل اليومي ومعالج تقفيل الدورة.
+- **#23 التحليلات البصرية التفاعلية (`ScottPlot.WPF`):**
+  - دمج مخطط تطور سعر الصنف المحدد (التكلفة مقابل البيع) في `CatalogView` ومخطط مقارنة الدورات مع زر التصدير PNG في `ReportsView` مع تزامن تلقائي مع الوضع الليلي والنهاري.
+- **#25 الصياغة العربية الزمنية الطبيعية (`ArabicTimeFormatter` + `Humanizer.Core.ar`):**
+  - عرض التوقيت النسبي العربي بأرقام `0-9` وتاريخ تفصيلي في سجل التدقيق وآخر نسخة احتياطية وصندوق وارد الموبايل وطابور الذكاء الاصطناعي.
+
 ## [v3.2.0] - 2026-12-16
 - **صلابة قاعدة البيانات والمحاسبة (`AddV320RelationalAndIntegrity`):**
   - إضافة الفهرس الجزئي الفريد `[IsClosed] = 0` على `TrainingCycles` لمنع تعدد الدورات النشطة، وتطبيق `AsyncLocal<string?>` لهوية المنفّذ في سجل التدقيق (`BeginAuditActorScope`)، مع ضبط `PRAGMA busy_timeout=5000` قبل تفعيل WAL.

@@ -202,6 +202,7 @@ public static class DatabaseInitializer
             bool hasAuditTriggers = await TriggerExistsAsync(conn, "trg_AuditLogs_PreventUpdate");
             bool hasV300Aliases = await TableExistsAsync(conn, "CatalogItemAliases");
             bool hasV300AuditLines = await TableExistsAsync(conn, "InventoryAuditLines");
+            bool hasCatalogBarcode = await ColumnExistsAsync(conn, "CatalogItems", "Barcode");
 
             foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
             {
@@ -209,7 +210,8 @@ public static class DatabaseInitializer
                     (migId.Contains("V150", StringComparison.OrdinalIgnoreCase) && hasPendingScanJobs && hasWasteThreshold) ||
                     (migId.Contains("V160", StringComparison.OrdinalIgnoreCase) && hasCatalogIsActive && hasAuditIsDraft) ||
                     (migId.Contains("V200", StringComparison.OrdinalIgnoreCase) && hasAuditLogs) ||
-                    (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines);
+                    (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines) ||
+                    (migId.Contains("V330", StringComparison.OrdinalIgnoreCase) && hasCatalogBarcode);
 
                 if (alreadyApplied)
                 {

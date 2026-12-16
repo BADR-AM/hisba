@@ -21,6 +21,7 @@
             <conv:NullOrEmptyToVisibilityConverter x:Key="NotEmptyToVis" />
             <conv:PositiveNegativeBrushConverter x:Key="PosNegBrush" />
             <conv:EnumToArabicConverter x:Key="EnumArabic" />
+            <conv:RelativeTimeArabicConverter x:Key="RelativeTimeArabic" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

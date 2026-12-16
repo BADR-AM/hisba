@@ -503,9 +503,7 @@ public partial class MainWindow : FluentWindow
         try
         {
             await _appState.ToggleThemeAsync();
-            if (PageHost.Content is CyclesView { DataContext: CyclesAndSettingsViewModel cyclesVm })
-                cyclesVm.IsDarkTheme = _appState.IsDarkTheme;
-            else if (PageHost.Content is SettingsView { DataContext: CyclesAndSettingsViewModel settingsVm })
+            if (PageHost.Content is SettingsView { DataContext: SettingsViewModel settingsVm })
                 settingsVm.IsDarkTheme = _appState.IsDarkTheme;
         }
         catch (Exception ex)

@@ -157,6 +157,44 @@ public partial class DailySettlementViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task PrintThermalReceiptAsync()
+    {
+        try
+        {
+            var receipt = new ThermalReceiptData(
+                Title: "إيصال التقفيل اليومي",
+                BuffetName: _appState.BuffetTitle,
+                Subtitle: $"تاريخ التسوية: {SelectedDate:yyyy-MM-dd}",
+                Rows:
+                [
+                    new("الأرضية قبل مبيعات اليوم:", $"{CurrentFloorBeforeTodaySales:N2} ج.م"),
+                    new("مبيعات اليوم المسحوبة:", $"{FloorSalesDeducted:N2} ج.م", IsHighlight: true),
+                    new("صافي الكاش المتبقي:", $"{PreviewNetCashCollected:N2} ج.م", IsHighlight: true),
+                    new("فواتير الجمعية (آجل):", $"{GameyaSellToday:N2} ج.م"),
+                    new("المصاريف والفواتير الفورية:", $"{(ExternalGoodsCostToday + OperatingExpensesToday):N2} ج.م"),
+                    new("الأرضية المتبقية بعد الإغلاق:", $"{PreviewFloorAfter:N2} ج.م", IsHighlight: true)
+                ],
+                FooterNote: string.IsNullOrWhiteSpace(Notes) ? "تمت التسوية بواسطة نظام حِسبة" : Notes);
+
+            var res = await ThermalPrintService.PrintReceiptAsync(receipt);
+            if (!res.SentToPrinter && !string.IsNullOrWhiteSpace(res.PreviewPngPath) && System.IO.File.Exists(res.PreviewPngPath))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(res.PreviewPngPath) { UseShellExecute = true });
+            }
+
+            IsStatusError = false;
+            StatusMessage = res.Message;
+            _appState.ShowToast(res.Message);
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر طباعة الإيصال الحراري: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    [RelayCommand]
     private async Task DeleteSettlementAsync(DailySettlement? settlement)
     {
         if (settlement == null) return;

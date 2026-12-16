@@ -21,7 +21,7 @@ public sealed record AuditLogRowVm(
     string Actor,
     string Summary);
 
-public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
+public partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
@@ -30,15 +30,13 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     private readonly AppUpdateService _updateService;
     private UpdateInfo? _pendingUpdateInfo;
     private string? _pendingInstallerUrl;
-    private List<InventoryAuditLine> _pendingClosingAuditLines = new();
+    private CancellationTokenSource? _auditSearchCts;
+    private int _activeCycleId;
     private bool _isAttached;
-
-    public ObservableCollection<InventoryAuditLine> PendingClosingAuditLines { get; } = new();
-    public bool HasPendingClosingAuditLines => PendingClosingAuditLines.Count > 0;
 
     public event Action? PasswordBoxesClearRequested;
 
-    public CyclesAndSettingsViewModel(
+    public SettingsViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
         AppStateService appState,
         GeminiInvoiceScannerService scanner,
@@ -70,19 +68,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
 
     public void Dispose() => Detach();
 
-    // Active Cycle & Audit
-    [ObservableProperty] private TrainingCycle _activeCycle = new();
-    [ObservableProperty] private decimal _openingFloorInput;
-    [ObservableProperty] private decimal _openingGameyaDebtInput;
-    [ObservableProperty] private decimal _expectedCurrentFloor;
-    [ObservableProperty] private decimal _expectedGameyaDebt;
-    [ObservableProperty] private decimal _actualClosingFloorInput;
-    [ObservableProperty] private decimal _previewVariance;
-    [ObservableProperty] private string _newCycleName = $"دورة {DateTime.Today.AddMonths(1):yyyy-MM}";
-    [ObservableProperty] private string _auditNotes = string.Empty;
-    [ObservableProperty] private ObservableCollection<TrainingCycle> _allCycles = new();
-
-    // Settings & Security
+    // General & Backup
     [ObservableProperty] private string _buffetTitle = "حِسبة — بوفيه مركز تدريب المجندين";
     [ObservableProperty] private bool _isDarkTheme = true;
     [ObservableProperty] private bool _autoBackupEnabled = true;
@@ -94,15 +80,15 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private decimal _gameyaDebtAlertLimit = 100_000m;
     [ObservableProperty] private decimal _highWasteItemThresholdPercent = 10m;
     [ObservableProperty] private int _completedScanImageRetentionDays = 30;
-    [ObservableProperty] private ObservableCollection<InventoryAudit> _pendingAuditDrafts = new();
-    [ObservableProperty] private bool _hasPendingAuditDrafts;
 
-    // Local Sync Server Token
+    // Local Sync Server
     [ObservableProperty] private string _sessionTokenDisplay = string.Empty;
     [ObservableProperty] private string _syncServerUrlDisplay = string.Empty;
+    [ObservableProperty] private bool _isLocalServerRunning;
+    [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
-    // App Updates (Velopack)
-    [ObservableProperty] private string _appVersionDisplay = "v2.0.0";
+    // App Updates (Velopack / Installer)
+    [ObservableProperty] private string _appVersionDisplay = "v3.2.0";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;
@@ -111,6 +97,21 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private ObservableCollection<AuditLogRowVm> _auditLogs = new();
     [ObservableProperty] private string _auditEntityFilter = "الكل";
     [ObservableProperty] private string _auditSearchText = string.Empty;
+
+    // Thermal Printer (#24)
+    [ObservableProperty] private ThermalPrinterConnectionType _printerConnectionType = ThermalPrinterConnectionType.PreviewOnly;
+    [ObservableProperty] private int _printerPaperWidthMm = 80;
+    [ObservableProperty] private string _printerNetworkHost = "192.168.1.200";
+    [ObservableProperty] private int _printerNetworkPort = 9100;
+    [ObservableProperty] private string _printerSerialPort = "COM3";
+    [ObservableProperty] private int _printerSerialBaudRate = 9600;
+    [ObservableProperty] private string _printerSharedPath = @"\\localhost\POS80";
+    [ObservableProperty] private bool _isPrintingReceipt;
+
+    public IReadOnlyList<ThermalPrinterConnectionType> PrinterConnectionTypes { get; } =
+        Enum.GetValues<ThermalPrinterConnectionType>();
+
+    public IReadOnlyList<int> PrinterPaperWidths { get; } = [80, 58];
 
     public List<string> AvailableAuditEntityTypes { get; } = new()
     {
@@ -127,13 +128,27 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         nameof(LocalSyncServerService)
     };
 
-    // Gemini AI Settings (Optional)
+    // Gemini AI Settings
     [ObservableProperty] private string _geminiApiKey = string.Empty;
     [ObservableProperty] private string _geminiModel = GeminiInvoiceScannerService.DefaultModel;
     [ObservableProperty] private string _geminiTestStatus = string.Empty;
     [ObservableProperty] private bool _isTestingGemini;
 
     public ObservableCollection<string> AvailableGeminiModels { get; } = new(GeminiInvoiceScannerService.RecommendedModels);
+
+    // Change Password
+    [ObservableProperty] private string _currentPassword = string.Empty;
+    [ObservableProperty] private string _newPassword = string.Empty;
+    [ObservableProperty] private string _confirmPassword = string.Empty;
+
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
+
+    private void SetStatus(string msg, bool isError = false)
+    {
+        IsStatusError = isError;
+        StatusMessage = msg;
+    }
 
     private void UpdateAvailableGeminiModels(IEnumerable<string> models, string? preferredModel = null)
     {
@@ -157,42 +172,12 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         GeminiModel = cleanCurrent;
     }
 
-    // Change Password
-    [ObservableProperty] private string _currentPassword = string.Empty;
-    [ObservableProperty] private string _newPassword = string.Empty;
-    [ObservableProperty] private string _confirmPassword = string.Empty;
-
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isStatusError;
-    [ObservableProperty] private InventoryAudit? _selectedDraftForPreview;
-    private CancellationTokenSource? _auditSearchCts;
-
-    private void SetStatus(string msg, bool isError = false)
-    {
-        IsStatusError = isError;
-        StatusMessage = msg;
-    }
-
-    partial void OnActualClosingFloorInputChanged(decimal value)
-    {
-        PreviewVariance = value - ExpectedCurrentFloor;
-    }
-
     public async Task LoadAsync()
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
-
-        ActiveCycle = await acct.GetOrCreateActiveCycleAsync();
-        OpeningFloorInput = ActiveCycle.OpeningFloor;
-        OpeningGameyaDebtInput = ActiveCycle.OpeningGameyaDebt;
-        ExpectedCurrentFloor = await acct.ComputeFloorBalanceAsync(ActiveCycle.Id);
-        ExpectedGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(ActiveCycle.Id);
-        ActualClosingFloorInput = ExpectedCurrentFloor;
-        PreviewVariance = 0m;
-
-        AllCycles = new ObservableCollection<TrainingCycle>(
-            await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync());
+        var active = await acct.GetOrCreateActiveCycleAsync();
+        _activeCycleId = active.Id;
 
         var settings = await db.AppSettings.FirstOrDefaultAsync();
         if (settings != null)
@@ -206,7 +191,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             SecondaryBackupFolderPath = settings.SecondaryBackupFolderPath ?? string.Empty;
             BackupRetentionCount = Math.Clamp(settings.BackupRetentionCount, 3, 90);
             LastBackupText = settings.LastBackupAt.HasValue
-                ? settings.LastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
+                ? ArabicTimeFormatter.ToRelativeWithTimestamp(settings.LastBackupAt.Value)
                 : "لم يتم بعد";
             WasteAlertThresholdPercent = settings.WasteAlertThresholdPercent > 0 ? settings.WasteAlertThresholdPercent : 5m;
             GameyaDebtAlertLimit = settings.GameyaDebtAlertLimit >= 0 ? settings.GameyaDebtAlertLimit : 100_000m;
@@ -217,13 +202,14 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             UpdateAvailableGeminiModels(GeminiInvoiceScannerService.RecommendedModels, activeModel);
         }
 
-        var drafts = await db.InventoryAudits
-            .Include(a => a.Lines)
-            .Where(a => a.IsDraft && a.CycleId == ActiveCycle.Id)
-            .OrderByDescending(a => a.Id)
-            .ToListAsync();
-        PendingAuditDrafts = new ObservableCollection<InventoryAudit>(drafts);
-        HasPendingAuditDrafts = drafts.Count > 0;
+        var printerCfg = ThermalPrintService.LoadConfig();
+        PrinterConnectionType = printerCfg.ConnectionType;
+        PrinterPaperWidthMm = printerCfg.PaperWidthMm;
+        PrinterNetworkHost = printerCfg.NetworkHost;
+        PrinterNetworkPort = printerCfg.NetworkPort;
+        PrinterSerialPort = printerCfg.SerialPortName;
+        PrinterSerialBaudRate = printerCfg.SerialBaudRate;
+        PrinterSharedPath = printerCfg.SharedOrDevicePath;
 
         RefreshSyncSecurityInfo();
         await RefreshAuditLogsAsync();
@@ -268,7 +254,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
 
             AuditLogs = new ObservableCollection<AuditLogRowVm>(items.Select(a => new AuditLogRowVm(
                 a.Id,
-                a.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+                ArabicTimeFormatter.ToRelativeWithTimestamp(a.TimestampUtc, "yyyy-MM-dd HH:mm:ss"),
                 FormatActionType(a.ActionType),
                 FormatEntityType(a.EntityType),
                 a.Actor,
@@ -276,7 +262,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.LogWarning("CyclesAndSettings.RefreshAuditLogs", ex.Message);
+            AppLogger.LogWarning("SettingsViewModel.RefreshAuditLogs", ex.Message);
         }
     }
 
@@ -314,13 +300,12 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     public async Task RecordBackupRestoreAuditAsync(string backupFilePath)
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var auditSvc = new AuditLogService(db);
-        await auditSvc.RecordAsync(
+        await new AuditLogService(db).RecordAsync(
             AuditActionType.BackupAction,
             nameof(BackupService),
             null,
-            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
-            $"استعادة قاعدة البيانات من نسخة احتياطية: {System.IO.Path.GetFileName(backupFilePath)}");
+            _activeCycleId > 0 ? _activeCycleId : null,
+            $"استعادة قاعدة البيانات من نسخة احتياطية: {Path.GetFileName(backupFilePath)}");
         await RefreshAuditLogsAsync();
     }
 
@@ -381,7 +366,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.LogError("CyclesAndSettings.ApplyUpdate", "Failed downloading/applying update", ex);
+            AppLogger.LogError("SettingsViewModel.ApplyUpdate", "Failed downloading/applying update", ex);
             UpdateStatusText = $"فشل تثبيت التحديث: {ex.Message}";
         }
         finally
@@ -392,104 +377,6 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void OpenReleasesPage() => AppUpdateService.OpenReleasesPage();
-
-    [ObservableProperty] private bool _isLocalServerRunning;
-    [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
-
-    [RelayCommand]
-    private async Task ApplyAuditDraftAsync(InventoryAudit? draft)
-    {
-        if (draft == null) return;
-        try
-        {
-            var appliedFloor = draft.ActualFloor;
-            var appliedNotes = string.IsNullOrWhiteSpace(draft.Notes) ? "معتمد من مسودة جرد الموبايل" : draft.Notes.Trim();
-
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var entity = await db.InventoryAudits
-                .Include(a => a.Lines)
-                .FirstOrDefaultAsync(a => a.Id == draft.Id);
-            if (entity != null)
-            {
-                SelectedDraftForPreview = entity;
-                _pendingClosingAuditLines = entity.Lines.Select(l => new InventoryAuditLine
-                {
-                    CatalogItemId = l.CatalogItemId,
-                    ItemName = l.ItemName,
-                    ExpectedQty = l.ExpectedQty,
-                    ActualQty = l.ActualQty,
-                    UnitCostValue = l.UnitCostValue,
-                    UnitSellValue = l.UnitSellValue,
-                    VarianceAmount = l.VarianceAmount
-                }).ToList();
-                SyncPendingAuditLinesCollection();
-
-                // Non-destructive transfer: keep draft InventoryAudit row in DB until CloseCycleWithAuditAsync finalizes closure.
-                await new AuditLogService(db).RecordAsync(
-                    AuditActionType.ApplyAuditDraft,
-                    nameof(InventoryAudit),
-                    draft.Id,
-                    draft.CycleId,
-                    $"تحميل مسودة جرد الموبايل ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنف) للمراجعة والاعتماد",
-                    newValues: new { ActualFloor = appliedFloor, Notes = appliedNotes, LinesCount = _pendingClosingAuditLines.Count });
-            }
-
-            ActualClosingFloorInput = appliedFloor;
-            AuditNotes = appliedNotes;
-            await RefreshAuditLogsAsync();
-            SetStatus($"تم تحميل مسودة الجرد ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنفاً) إلى خانة الأرضية الفعلية — تبقى محفوظة حتى إتمام التقفيل.");
-            _appState.ShowToast(StatusMessage);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.LogError("CyclesAndSettings.ApplyDraft", "Failed transferring mobile audit draft", ex);
-            SetStatus($"تعذر تحميل مسودة الجرد: {ex.Message}", isError: true);
-            _appState.ShowToast(StatusMessage, isError: true);
-        }
-    }
-
-    [RelayCommand]
-    private async Task DismissAuditDraftAsync(InventoryAudit? draft)
-    {
-        if (draft == null) return;
-        try
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var entity = await db.InventoryAudits.FindAsync(draft.Id);
-            if (entity != null)
-            {
-                var staleInbox = await db.MobileInboxItems
-                    .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
-                    .ToListAsync();
-                foreach (var item in staleInbox)
-                    item.IsProcessed = true;
-
-                using (db.BeginAuditSuppressedScope())
-                {
-                    db.InventoryAudits.Remove(entity);
-                    await db.SaveChangesAsync();
-                }
-                await new AuditLogService(db).RecordAsync(
-                    AuditActionType.DismissAuditDraft,
-                    nameof(InventoryAudit),
-                    draft.Id,
-                    draft.CycleId,
-                    $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
-            }
-            if (SelectedDraftForPreview?.Id == draft.Id)
-                SelectedDraftForPreview = null;
-            await _appState.RefreshStateAsync();
-            await LoadAsync();
-            SetStatus("تم تجاهل مسودة الجرد الميداني.");
-            _appState.ShowToast(StatusMessage);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.LogError("CyclesAndSettings.DismissDraft", "Failed dismissing audit draft", ex);
-            SetStatus($"تعذر تجاهل مسودة الجرد: {ex.Message}", isError: true);
-            _appState.ShowToast(StatusMessage, isError: true);
-        }
-    }
 
     private void RefreshSyncSecurityInfo()
     {
@@ -524,10 +411,10 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             AuditActionType.SecurityAction,
             nameof(LocalSyncServerService),
             null,
-            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
+            _activeCycleId > 0 ? _activeCycleId : null,
             "تحديث رمز جلسة المزامنة (Session Token) وإبطال الجلسات السابقة");
         await RefreshAuditLogsAsync();
-        StatusMessage = "تم تحديث رمز الجلسة (Session Token) وإبطال الجلسات القديمة وتحديث كود QR.";
+        SetStatus("تم تحديث رمز الجلسة (Session Token) وإبطال الجلسات القديمة وتحديث كود QR.");
         _appState.ShowToast(StatusMessage);
     }
 
@@ -537,89 +424,13 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
         if (FirewallHelper.TryOpenFirewallWithElevation(port, out var err))
         {
-            StatusMessage = $"تم فتح المنفذ {port} في جدار الحماية بنجاح — يمكنك مسح الـ QR من الموبايل الآن.";
+            SetStatus($"تم فتح المنفذ {port} في جدار الحماية بنجاح — يمكنك مسح الـ QR من الموبايل الآن.");
             _appState.ShowToast(StatusMessage);
         }
         else if (!string.IsNullOrWhiteSpace(err))
         {
-            StatusMessage = err;
+            SetStatus(err, isError: true);
             _appState.ShowToast(err, isError: true);
-        }
-    }
-
-    [RelayCommand]
-    private async Task UpdateOpeningBalancesAsync()
-    {
-        if (string.IsNullOrWhiteSpace(ActiveCycle.Name))
-        {
-            StatusMessage = "اسم الدورة الحالية لا يمكن أن يكون فارغاً.";
-            _appState.ShowToast(StatusMessage, isError: true);
-            return;
-        }
-
-        try
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var cycle = await db.TrainingCycles.FindAsync(ActiveCycle.Id);
-            if (cycle == null) return;
-
-            cycle.Name = ActiveCycle.Name.Trim();
-            cycle.OpeningFloor = OpeningFloorInput;
-            cycle.OpeningGameyaDebt = OpeningGameyaDebtInput;
-            await db.SaveChangesAsync();
-
-            var acct = new AccountingService(db);
-            await acct.RecalculateDailySettlementsAsync(cycle.Id);
-            await _appState.RefreshStateAsync();
-            await LoadAsync();
-            StatusMessage = "تم تحديث الأرصدة الافتتاحية للدورة الحالية بنجاح.";
-            _appState.ShowToast(StatusMessage);
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"تعذر تحديث بيانات الدورة: {ex.Message}";
-            _appState.ShowToast(StatusMessage, isError: true);
-        }
-    }
-
-    [RelayCommand]
-    private async Task CloseCycleAndStartNewAsync() => await CloseCycleAndStartNewCoreAsync();
-
-    public async Task<bool> CloseCycleAndStartNewCoreAsync()
-    {
-        if (string.IsNullOrWhiteSpace(NewCycleName))
-        {
-            SetStatus("يرجى إدخال اسم للدورة الجديدة.", isError: true);
-            _appState.ShowToast(StatusMessage, isError: true);
-            return false;
-        }
-
-        try
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var acct = new AccountingService(db);
-            var (audit, nextCycle) = await acct.CloseCycleWithAuditAsync(
-                ActiveCycle.Id,
-                ActualClosingFloorInput,
-                NewCycleName.Trim(),
-                AuditNotes,
-                _pendingClosingAuditLines);
-            _pendingClosingAuditLines.Clear();
-            SyncPendingAuditLinesCollection();
-            SelectedDraftForPreview = null;
-
-            await _appState.RefreshStateAsync();
-            await LoadAsync();
-            SetStatus($"تم تقفيل الدورة! فرق الجرد: {audit.Variance:N2} ج.م — وبدأت الدورة الجديدة ({nextCycle.Name}).");
-            _appState.ShowToast(StatusMessage);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            AppLogger.LogError("CyclesAndSettings.CloseCycle", "Failed closing cycle", ex);
-            SetStatus($"تعذر تقفيل الدورة: {ex.Message}", isError: true);
-            _appState.ShowToast(StatusMessage, isError: true);
-            return false;
         }
     }
 
@@ -657,7 +468,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.LogError("CyclesAndSettings.SaveSettings", "Failed saving settings", ex);
+            AppLogger.LogError("SettingsViewModel.SaveSettings", "Failed saving settings", ex);
             SetStatus($"تعذر حفظ الإعدادات: {ex.Message}", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
         }
@@ -672,7 +483,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.LogWarning("CyclesAndSettings.OpenAiStudio", ex.Message);
+            AppLogger.LogWarning("SettingsViewModel.OpenAiStudio", ex.Message);
             _appState.ShowToast($"تعذر فتح المتصفح: {ex.Message}", isError: true);
         }
     }
@@ -729,7 +540,6 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             else
                 GeminiModel = result.EffectiveModel;
 
-            // Persist API key only on successful validation or when explicitly clearing an empty field
             if (result.Ok || string.IsNullOrWhiteSpace(GeminiApiKey))
             {
                 await using var db = await _dbFactory.CreateDbContextAsync();
@@ -747,7 +557,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             GeminiTestStatus = result.Message;
             if (result.Ok)
             {
-                StatusMessage = result.Message;
+                SetStatus(result.Message);
                 _appState.ShowToast(result.Message);
             }
             else
@@ -810,7 +620,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppLogger.LogError("CyclesAndSettings.ChangePassword", "Failed updating password", ex);
+            AppLogger.LogError("SettingsViewModel.ChangePassword", "Failed updating password", ex);
             SetStatus($"تعذر تغيير كلمة المرور: {ex.Message}", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
         }
@@ -839,82 +649,25 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
                 AuditActionType.BackupAction,
                 nameof(BackupService),
                 null,
-                ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
-                $"إنشاء نسخة احتياطية يدوية: {System.IO.Path.GetFileName(file)}");
+                _activeCycleId > 0 ? _activeCycleId : null,
+                $"إنشاء نسخة احتياطية يدوية: {Path.GetFileName(file)}");
             await LoadAsync();
             SetStatus($"تم إنشاء نسخة احتياطية بنجاح في: {file}");
-            _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {System.IO.Path.GetFileName(file)}");
+            _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {Path.GetFileName(file)}");
         }
         catch (Exception ex)
         {
-            AppLogger.LogError("CyclesAndSettings.Backup", "Failed creating backup", ex);
+            AppLogger.LogError("SettingsViewModel.Backup", "Failed creating backup", ex);
             SetStatus($"تعذر إنشاء النسخة الاحتياطية: {ex.Message}", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
         }
-    }
-
-    private void SyncPendingAuditLinesCollection()
-    {
-        PendingClosingAuditLines.Clear();
-        foreach (var l in _pendingClosingAuditLines)
-            PendingClosingAuditLines.Add(l);
-        OnPropertyChanged(nameof(HasPendingClosingAuditLines));
-    }
-
-    [RelayCommand]
-    private async Task PopulateDesktopAuditSheetAsync()
-    {
-        try
-        {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var items = await db.CatalogItems.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
-            var existingByCat = _pendingClosingAuditLines
-                .Where(l => l.CatalogItemId.HasValue)
-                .ToDictionary(l => l.CatalogItemId!.Value, l => l.ActualQty);
-
-            _pendingClosingAuditLines = items.Select(c =>
-            {
-                var qty = existingByCat.TryGetValue(c.Id, out var q) ? q : 0m;
-                return new InventoryAuditLine
-                {
-                    CatalogItemId = c.Id,
-                    ItemName = c.Name,
-                    ExpectedQty = 0m,
-                    ActualQty = qty,
-                    UnitCostValue = c.DefaultCostPrice,
-                    UnitSellValue = c.DefaultSellPrice,
-                    VarianceAmount = Math.Round(qty * c.DefaultSellPrice, 2)
-                };
-            }).ToList();
-            SyncPendingAuditLinesCollection();
-            SetStatus($"تم تحميل {PendingClosingAuditLines.Count} صنفاً نشطاً للجرد التفصيلي على سطح المكتب.");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.LogWarning("CyclesAndSettings.PopulateAuditSheet", ex.Message);
-        }
-    }
-
-    [RelayCommand]
-    private void RecalculateFloorFromAuditLines()
-    {
-        decimal total = 0m;
-        foreach (var l in PendingClosingAuditLines)
-        {
-            if (l.ActualQty < 0m) l.ActualQty = 0m;
-            l.VarianceAmount = Math.Round(l.ActualQty * l.UnitSellValue, 2);
-            total += l.VarianceAmount;
-        }
-        _pendingClosingAuditLines = PendingClosingAuditLines.Where(l => l.ActualQty > 0m).ToList();
-        ActualClosingFloorInput = total;
-        SetStatus($"تم احتساب إجمالي البضاعة الفعلية من الجرد التفصيلي ({total:N2} ج.م).");
     }
 
     public async Task<string> ExportDiagnosticsZipAsync(string outputZipPath)
     {
         var dataDir = BackupService.GetDefaultDataDirectory();
         var dbPath = BackupService.GetDatabasePath();
-        var crashLogPath = System.IO.Path.Combine(dataDir, "crash.log");
+        var crashLogPath = Path.Combine(dataDir, "crash.log");
         var appLogPath = AppLogger.GetLogFilePath();
 
         await using var db = await _dbFactory.CreateDbContextAsync();
@@ -981,8 +734,79 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
             }
         }
 
-        StatusMessage = $"تم تصدير حزمة التشخيص بنجاح إلى: {System.IO.Path.GetFileName(outputZipPath)}";
+        SetStatus($"تم تصدير حزمة التشخيص بنجاح إلى: {Path.GetFileName(outputZipPath)}");
         _appState.ShowToast(StatusMessage);
         return outputZipPath;
+    }
+
+    private ThermalPrinterConfig BuildPrinterConfigFromVm() => new()
+    {
+        ConnectionType = PrinterConnectionType,
+        PaperWidthMm = PrinterPaperWidthMm == 58 ? 58 : 80,
+        NetworkHost = PrinterNetworkHost,
+        NetworkPort = PrinterNetworkPort,
+        SerialPortName = PrinterSerialPort,
+        SerialBaudRate = PrinterSerialBaudRate,
+        SharedOrDevicePath = PrinterSharedPath
+    };
+
+    [RelayCommand]
+    private void SavePrinterSettings()
+    {
+        try
+        {
+            ThermalPrintService.SaveConfig(BuildPrinterConfigFromVm());
+            SetStatus("تم حفظ إعدادات الطابعة الحرارية بنجاح.");
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"تعذر حفظ إعدادات الطابعة: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task TestThermalPrintAsync()
+    {
+        if (IsPrintingReceipt) return;
+        IsPrintingReceipt = true;
+        try
+        {
+            var cfg = BuildPrinterConfigFromVm();
+            ThermalPrintService.SaveConfig(cfg);
+
+            var sample = new ThermalReceiptData(
+                Title: "اختبار الطباعة الحرارية",
+                BuffetName: BuffetTitle,
+                Subtitle: $"عرض الورق: {cfg.PaperWidthMm} مم • {DateTime.Now:yyyy-MM-dd HH:mm}",
+                Rows:
+                [
+                    new("كاش اليوم التجريبي:", "2,500.00 ج.م"),
+                    new("فواتير خارجية:", "450.00 ج.م"),
+                    new("صافي النقدية:", "2,050.00 ج.م", IsHighlight: true),
+                    new("حالة الاتصال:", cfg.ConnectionType.ToString())
+                ],
+                FooterNote: "إيصال تجريبي من نظام حِسبة",
+                BarcodeValue: "HSB000001");
+
+            var result = await ThermalPrintService.PrintReceiptAsync(sample, cfg);
+            if (!result.SentToPrinter && !string.IsNullOrWhiteSpace(result.PreviewPngPath) && File.Exists(result.PreviewPngPath))
+            {
+                Process.Start(new ProcessStartInfo(result.PreviewPngPath) { UseShellExecute = true });
+            }
+
+            SetStatus(result.Message);
+            _appState.ShowToast(result.Message);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"فشلت تجربة الطباعة الحرارية: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+        finally
+        {
+            IsPrintingReceipt = false;
+        }
     }
 }

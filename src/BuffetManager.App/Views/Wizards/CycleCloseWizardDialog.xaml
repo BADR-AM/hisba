@@ -221,6 +221,7 @@
                 <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{DynamicResource ErrorTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="14,0" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <ui:Button x:Name="PrintThermalBtn" Content="إيصال حراري" Appearance="Secondary" Height="38" Padding="14,0" Margin="0,0,8,0" Click="PrintThermalSummary_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="NextBtn" Content="التالي" Appearance="Primary" Height="38" Padding="20,0" FontWeight="Bold" Click="Next_Click" />
                     <ui:Button x:Name="ConfirmBtn" Content="اعتماد الجرد وتقفيل الدورة" Appearance="Success" Height="38" Padding="22,0" FontWeight="Bold" Click="Confirm_Click" Visibility="Collapsed" />

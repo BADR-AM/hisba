@@ -377,6 +377,13 @@ public class LocalSyncServerService : IDisposable
                 return;
             }
 
+            if (req.Path.Equals("/hisba-sync/html5-qrcode.min.js", StringComparison.OrdinalIgnoreCase))
+            {
+                var qrBytes = ReadEmbeddedPwaBytes("html5-qrcode.min.js");
+                await WriteHttpResponseAsync(stream, 200, "application/javascript; charset=utf-8", qrBytes);
+                return;
+            }
+
             if (req.Path.Equals("/", StringComparison.OrdinalIgnoreCase) ||
                 req.Path.Equals("/hisba-sync", StringComparison.OrdinalIgnoreCase) ||
                 req.Path.Equals("/hisba-sync/", StringComparison.OrdinalIgnoreCase))
@@ -399,6 +406,85 @@ public class LocalSyncServerService : IDisposable
                 MarkMobileActivity();
                 var html = Encoding.UTF8.GetBytes(GetMobileWebAppHtml(_sessionToken));
                 await WriteHttpResponseAsync(stream, 200, "text/html; charset=utf-8", html);
+                return;
+            }
+
+            if (req.Method == "GET" && req.Path.StartsWith("/api/catalog/by-barcode/", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                var rawCode = Uri.UnescapeDataString(req.Path["/api/catalog/by-barcode/".Length..]);
+                var normalizedCode = BarcodeService.NormalizeBarcode(rawCode);
+                if (string.IsNullOrEmpty(normalizedCode))
+                {
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"الباركود فارغ أو غير صالح\"}"));
+                    return;
+                }
+                var json = await FindCatalogItemByBarcodeJsonAsync(normalizedCode);
+                if (json == null)
+                {
+                    var notFound = JsonSerializer.Serialize(new { found = false, barcode = normalizedCode },
+                        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                    await WriteHttpResponseAsync(stream, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(notFound));
+                    return;
+                }
+                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+                return;
+            }
+
+            if (req.Method == "POST" && req.Path.Equals("/api/catalog/bind-barcode", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                try
+                {
+                    var respJson = await BindCatalogBarcodeFromBodyAsync(req.Body);
+                    await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                    _ = BroadcastStateAsync();
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("مرتبط بالفعل"))
+                {
+                    var errJson = JsonSerializer.Serialize(new { error = "Conflict", message = ex.Message },
+                        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                    await WriteHttpResponseAsync(stream, 409, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+                {
+                    var errJson = JsonSerializer.Serialize(new { error = "BadRequest", message = ex.Message },
+                        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                }
+                return;
+            }
+
+            if (req.Method == "POST" && req.Path.Equals("/api/barcode/decode-image", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsTokenValid(req, allowQueryToken: false))
+                {
+                    await WriteUnauthorizedAsync(stream);
+                    return;
+                }
+                MarkMobileActivity();
+                try
+                {
+                    var respJson = await DecodeBarcodeFromImageBodyAsync(req.Body);
+                    await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+                {
+                    var errJson = JsonSerializer.Serialize(new { error = "BadRequest", message = ex.Message },
+                        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                }
                 return;
             }
 
@@ -740,22 +826,137 @@ public class LocalSyncServerService : IDisposable
 
         if (!string.IsNullOrWhiteSpace(query))
         {
-            var norm = GeminiInvoiceScannerService.NormalizeArabic(query);
+            var trimmedQ = query.Trim();
+            var norm = GeminiInvoiceScannerService.NormalizeArabic(trimmedQ);
+            var normBarcode = BarcodeService.NormalizeBarcode(trimmedQ);
             items = items
-                .Where(c => GeminiInvoiceScannerService.NormalizeArabic(c.Name).Contains(norm, StringComparison.Ordinal))
+                .Where(c =>
+                    (!string.IsNullOrEmpty(normBarcode) && string.Equals(c.Barcode, normBarcode, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(c.Barcode) && c.Barcode.Contains(trimmedQ, StringComparison.OrdinalIgnoreCase)) ||
+                    GeminiInvoiceScannerService.NormalizeArabic(c.Name).Contains(norm, StringComparison.Ordinal))
                 .ToList();
         }
 
-        return JsonSerializer.Serialize(items.Take(80).Select(c => new
+        return JsonSerializer.Serialize(items.Take(100).Select(c => new
         {
             id = c.Id,
             name = c.Name,
+            barcode = c.Barcode,
             categoryName = c.Category?.Name ?? "عام",
             pricingMode = c.PricingMode.ToString(),
             unitsPerPack = c.UnitsPerPack,
             defaultCostPrice = c.DefaultCostPrice,
             defaultSellPrice = c.DefaultSellPrice
         }), new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
+
+    private async Task<string?> FindCatalogItemByBarcodeJsonAsync(string normalizedBarcode)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var item = await db.CatalogItems
+            .AsNoTracking()
+            .Include(c => c.Category)
+            .FirstOrDefaultAsync(c => c.Barcode == normalizedBarcode);
+        if (item == null)
+            return null;
+
+        return JsonSerializer.Serialize(new
+        {
+            found = true,
+            barcode = item.Barcode,
+            item = new
+            {
+                id = item.Id,
+                name = item.Name,
+                barcode = item.Barcode,
+                categoryName = item.Category?.Name ?? "عام",
+                pricingMode = item.PricingMode.ToString(),
+                unitsPerPack = item.UnitsPerPack,
+                defaultCostPrice = item.DefaultCostPrice,
+                defaultSellPrice = item.DefaultSellPrice
+            }
+        }, new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
+
+    private async Task<string> BindCatalogBarcodeFromBodyAsync(byte[] bodyBytes)
+    {
+        var json = Encoding.UTF8.GetString(bodyBytes);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        if (!root.TryGetProperty("catalogItemId", out var idEl) || !idEl.TryGetInt32(out var catalogItemId))
+            throw new InvalidOperationException("معرف الصنف غير موجود.");
+
+        string? rawBarcode = root.TryGetProperty("barcode", out var bcEl) ? bcEl.GetString() : null;
+        if (string.IsNullOrWhiteSpace(BarcodeService.NormalizeBarcode(rawBarcode)))
+            throw new InvalidOperationException("قيمة الباركود مطلوبة.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var ledger = new CoreLedgerService(db);
+        var updated = await ledger.BindCatalogBarcodeAsync(catalogItemId, rawBarcode);
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            id = updated.Id,
+            name = updated.Name,
+            barcode = updated.Barcode
+        }, new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
+
+    private async Task<string> DecodeBarcodeFromImageBodyAsync(byte[] bodyBytes)
+    {
+        var json = Encoding.UTF8.GetString(bodyBytes);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        string? imageBase64 = root.TryGetProperty("imageBase64", out var b64El) ? b64El.GetString() : null;
+        if (string.IsNullOrWhiteSpace(imageBase64))
+            throw new InvalidOperationException("بيانات الصورة مطلوبة.");
+
+        var raw = imageBase64.Contains(',') ? imageBase64.Split(',')[1] : imageBase64;
+        var bytes = Convert.FromBase64String(raw);
+        if (bytes.Length > MaxUploadedImageBytes)
+            throw new InvalidOperationException("حجم الصورة يتجاوز الحد الأقصى (5 MB).");
+
+        var code = BarcodeService.DecodeBarcodeFromImageBytes(bytes);
+        if (string.IsNullOrEmpty(code))
+        {
+            return JsonSerializer.Serialize(new { found = false, barcode = (string?)null },
+                new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var item = await db.CatalogItems
+            .AsNoTracking()
+            .Include(c => c.Category)
+            .FirstOrDefaultAsync(c => c.Barcode == code);
+
+        return JsonSerializer.Serialize(new
+        {
+            found = item != null,
+            barcode = code,
+            item = item == null ? null : new
+            {
+                id = item.Id,
+                name = item.Name,
+                barcode = item.Barcode,
+                categoryName = item.Category?.Name ?? "عام",
+                pricingMode = item.PricingMode.ToString(),
+                unitsPerPack = item.UnitsPerPack,
+                defaultCostPrice = item.DefaultCostPrice,
+                defaultSellPrice = item.DefaultSellPrice
+            }
+        }, new JsonSerializerOptions
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });

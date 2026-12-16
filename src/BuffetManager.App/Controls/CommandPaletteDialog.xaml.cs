@@ -56,14 +56,15 @@ public partial class CommandPaletteDialog : FluentWindow
                         .Where(c => c.IsActive)
                         .OrderBy(c => c.Name)
                         .Take(150)
-                        .Select(c => new { c.Name, c.DefaultCostPrice, c.DefaultSellPrice })
+                        .Select(c => new { c.Name, c.Barcode, c.DefaultCostPrice, c.DefaultSellPrice })
                         .ToListAsync();
 
                     foreach (var it in items)
                     {
+                        var bc = string.IsNullOrWhiteSpace(it.Barcode) ? string.Empty : $" • باركود: {it.Barcode}";
                         _allEntries.Add(new CommandPaletteEntry(
                             $"صنف: {it.Name}",
-                            $"التكلفة {it.DefaultCostPrice:N2} ← البيع {it.DefaultSellPrice:N2} ج.م",
+                            $"التكلفة {it.DefaultCostPrice:N2} ← البيع {it.DefaultSellPrice:N2} ج.م{bc}",
                             "F5",
                             "nav",
                             "catalog"));

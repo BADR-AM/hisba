@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using BuffetManager.App.Helpers;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views.Wizards;
@@ -16,12 +17,103 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
     private readonly CatalogViewModel _vm;
     private readonly AppStateService _appState;
 
+    private CatalogItem? _selectedChartItem;
+
     public CatalogView(CatalogViewModel vm, AppStateService appState)
     {
         _vm = vm;
         _appState = appState;
         DataContext = vm;
         InitializeComponent();
+        Loaded += (_, _) => _appState.StateChanged += OnAppStateChanged;
+        Unloaded += (_, _) => _appState.StateChanged -= OnAppStateChanged;
+    }
+
+    private void OnAppStateChanged()
+    {
+        if (_selectedChartItem != null)
+            _ = Dispatcher.InvokeAsync(() => RenderPriceHistoryChartAsync(_selectedChartItem));
+    }
+
+    private async void CatalogDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CatalogDataGrid.SelectedItem is CatalogItem item)
+        {
+            _selectedChartItem = item;
+            await RenderPriceHistoryChartAsync(item);
+        }
+        else
+        {
+            _selectedChartItem = null;
+            PriceChartCard.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task RenderPriceHistoryChartAsync(CatalogItem item)
+    {
+        try
+        {
+            var history = await _vm.GetPriceHistoryForItemAsync(item.Id);
+            PriceChartHeader.Text = $"تطور سعر: {item.Name}";
+
+            var plt = PriceSparklinePlot.Plot;
+            plt.Clear();
+            ScottPlotThemeHelper.ApplyTheme(PriceSparklinePlot, _appState.IsDarkTheme);
+
+            if (history.Count == 0)
+            {
+                double[] xs = { 0, 1 };
+                double[] cost = { (double)item.DefaultCostPrice, (double)item.DefaultCostPrice };
+                double[] sell = { (double)item.DefaultSellPrice, (double)item.DefaultSellPrice };
+                var s1 = plt.Add.Scatter(xs, cost);
+                s1.Color = ScottPlot.Color.FromHex("#F59E0B");
+                s1.LineWidth = 2.2f;
+                s1.LegendText = "Cost";
+                var s2 = plt.Add.Scatter(xs, sell);
+                s2.Color = ScottPlot.Color.FromHex("#10B981");
+                s2.LineWidth = 2.2f;
+                s2.LegendText = "Sell";
+                PriceChartSubtext.Text = "السعر الافتراضي الحالي (لم تُسجل تغيرات سابقة)";
+            }
+            else
+            {
+                var dates = history.Select(h => h.RecordedAt.ToOADate()).ToArray();
+                if (dates.Length == 1)
+                {
+                    dates = [dates[0] - 0.5, dates[0] + 0.5];
+                }
+                double[] costs = history.Count == 1
+                    ? [(double)history[0].CostPrice, (double)history[0].CostPrice]
+                    : history.Select(h => (double)h.CostPrice).ToArray();
+                double[] sells = history.Count == 1
+                    ? [(double)history[0].PackSellPrice, (double)history[0].PackSellPrice]
+                    : history.Select(h => (double)h.PackSellPrice).ToArray();
+
+                var scCost = plt.Add.Scatter(dates, costs);
+                scCost.Color = ScottPlot.Color.FromHex("#F59E0B");
+                scCost.LineWidth = 2.4f;
+                scCost.MarkerSize = 6;
+                scCost.LegendText = "Cost";
+
+                var scSell = plt.Add.Scatter(dates, sells);
+                scSell.Color = ScottPlot.Color.FromHex("#10B981");
+                scSell.LineWidth = 2.4f;
+                scSell.MarkerSize = 6;
+                scSell.LegendText = "Sell";
+
+                plt.Axes.DateTimeTicksBottom();
+                PriceChartSubtext.Text = $"عدد التغيرات المسجلة: {history.Count}";
+            }
+
+            plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
+            plt.Axes.AutoScale();
+            PriceSparklinePlot.Refresh();
+            PriceChartCard.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CatalogView.RenderPriceChart", ex.Message);
+        }
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
@@ -50,6 +142,34 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
     {
         _vm.ClearItemForm();
         OpenItemWizard();
+    }
+
+    private void ExportBarcodeLabelsPdf_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_vm.Items.Count == 0)
+            {
+                _appState.ShowToast("لا توجد أصناف معروضة لطباعة ملصقات الباركود.", isError: true);
+                return;
+            }
+            var dlg = new SaveFileDialog
+            {
+                Title = "حفظ ملصقات باركود الأصناف PDF",
+                Filter = "PDF Document|*.pdf",
+                FileName = $"Hisba_Barcodes_{DateTime.Today:yyyyMMdd}.pdf"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                ReportExportService.ExportBarcodeLabelsPdf(_vm.Items, _vm.GetBuffetTitle(), dlg.FileName);
+                Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+                _appState.ShowToast("تم إنشاء ملف ملصقات الباركود بصيغة PDF بنجاح.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر إنشاء ملصقات الباركود: {ex.Message}", isError: true);
+        }
     }
 
     private async void ImportFromInvoiceAi_Click(object sender, RoutedEventArgs e)

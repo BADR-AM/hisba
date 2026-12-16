@@ -419,21 +419,39 @@ public partial class InvoicesViewModel : ObservableObject
         HasPendingScanJobs = scanJobs.Count > 0;
     }
 
+    public CatalogItem? FindCatalogItemByBarcode(string? rawBarcode)
+    {
+        var code = BarcodeService.NormalizeBarcode(rawBarcode);
+        if (string.IsNullOrEmpty(code))
+            return null;
+
+        return CatalogItems.FirstOrDefault(c =>
+            string.Equals(BarcodeService.NormalizeBarcode(c.Barcode), code, StringComparison.OrdinalIgnoreCase));
+    }
+
     public List<CatalogItem> FilterCatalogItems(string? query)
     {
         if (string.IsNullOrWhiteSpace(query))
             return CatalogItems.Take(25).ToList();
 
-        var norm = GeminiInvoiceScannerService.NormalizeArabic(query);
-        if (string.IsNullOrEmpty(norm))
+        var trimmed = query.Trim();
+        var normBarcode = BarcodeService.NormalizeBarcode(trimmed);
+        var norm = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
+        if (string.IsNullOrEmpty(norm) && string.IsNullOrEmpty(normBarcode))
             return CatalogItems.Take(25).ToList();
 
-        var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = string.IsNullOrEmpty(norm)
+            ? Array.Empty<string>()
+            : norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
         return CatalogItems
             .Where(c =>
             {
+                if (!string.IsNullOrEmpty(normBarcode) && !string.IsNullOrEmpty(c.Barcode) &&
+                    c.Barcode.Contains(normBarcode, StringComparison.OrdinalIgnoreCase))
+                    return true;
                 var cNorm = GeminiInvoiceScannerService.NormalizeArabic(c.Name);
-                return cNorm.Contains(norm, StringComparison.Ordinal) ||
+                return (!string.IsNullOrEmpty(norm) && cNorm.Contains(norm, StringComparison.Ordinal)) ||
                        (tokens.Length > 0 && tokens.All(t => cNorm.Contains(t, StringComparison.Ordinal)));
             })
             .Take(25)

@@ -106,7 +106,8 @@ public partial class App : Application
             services.AddTransient<ReturnsAndPaymentsViewModel>();
             services.AddTransient<CatalogViewModel>();
             services.AddTransient<ReportsViewModel>();
-            services.AddTransient<CyclesAndSettingsViewModel>();
+            services.AddTransient<CyclesViewModel>();
+            services.AddTransient<SettingsViewModel>();
             services.AddTransient<DashboardView>();
             services.AddTransient<InvoicesView>();
             services.AddTransient<DailySettlementView>();

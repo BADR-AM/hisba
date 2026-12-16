@@ -426,18 +426,7 @@ public partial class InvoiceWizardDialog : FluentWindow
     private void WizItemSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         var query = string.IsNullOrWhiteSpace(args.QueryText) ? sender.Text : args.QueryText;
-        if (!string.IsNullOrWhiteSpace(query))
-        {
-            var exact = _vm.FilterCatalogItems(query).FirstOrDefault();
-            if (exact != null && string.Equals(
-                GeminiInvoiceScannerService.NormalizeArabic(exact.Name),
-                GeminiInvoiceScannerService.NormalizeArabic(query),
-                StringComparison.Ordinal))
-            {
-                _vm.SelectedCatalogItem = exact;
-                SyncPricingCards();
-            }
-        }
+        ApplySuggestOrBarcodeMatch(sender, query);
         Dispatcher.BeginInvoke(() => EnterKeyTraversalBehavior.FocusControl(WizQtyBox));
     }
 
@@ -445,8 +434,34 @@ public partial class InvoiceWizardDialog : FluentWindow
     {
         if (e.Key == Key.Enter && !WizItemSuggestBox.IsSuggestionListOpen)
         {
+            ApplySuggestOrBarcodeMatch(WizItemSuggestBox, WizItemSuggestBox.Text);
             EnterKeyTraversalBehavior.FocusControl(WizQtyBox);
             e.Handled = true;
+        }
+    }
+
+    private void ApplySuggestOrBarcodeMatch(AutoSuggestBox box, string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return;
+
+        var barcodeMatch = _vm.FindCatalogItemByBarcode(query);
+        if (barcodeMatch != null)
+        {
+            _vm.SelectedCatalogItem = barcodeMatch;
+            box.Text = barcodeMatch.Name;
+            SyncPricingCards();
+            return;
+        }
+
+        var exact = _vm.FilterCatalogItems(query).FirstOrDefault();
+        if (exact != null && string.Equals(
+            GeminiInvoiceScannerService.NormalizeArabic(exact.Name),
+            GeminiInvoiceScannerService.NormalizeArabic(query),
+            StringComparison.Ordinal))
+        {
+            _vm.SelectedCatalogItem = exact;
+            SyncPricingCards();
         }
     }
 
