@@ -55,8 +55,12 @@ public class CycleComparisonReport
     public List<HighWasteItemSummaryDto> TopWasteItems { get; set; } = new();
 }
 
-public class ReorderSuggestionDto
+public class ReorderSuggestionDto : System.ComponentModel.INotifyPropertyChanged
 {
+    private int _suggestedOrderQuantity;
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
     public int CatalogItemId { get; set; }
     public string ItemName { get; set; } = string.Empty;
     public string CategoryName { get; set; } = string.Empty;
@@ -71,8 +75,20 @@ public class ReorderSuggestionDto
     public bool HasInsufficientData { get; set; }
     public string StatusNote { get; set; } = string.Empty;
     public decimal UnitCostPrice { get; set; }
-    public int SuggestedOrderQuantity { get; set; }
-    public decimal EstimatedOrderCost => Math.Round(SuggestedOrderQuantity * UnitCostPrice, 2);
+
+    public int SuggestedOrderQuantity
+    {
+        get => _suggestedOrderQuantity;
+        set
+        {
+            if (_suggestedOrderQuantity == value) return;
+            _suggestedOrderQuantity = Math.Max(0, value);
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(SuggestedOrderQuantity)));
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(EstimatedOrderCost)));
+        }
+    }
+
+    public decimal EstimatedOrderCost => Math.Round(_suggestedOrderQuantity * UnitCostPrice, 2);
 }
 
 public class AuditLogFilterDto

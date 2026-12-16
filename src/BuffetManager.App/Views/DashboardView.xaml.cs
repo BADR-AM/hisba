@@ -14,6 +14,8 @@ public partial class DashboardView : UserControl, IAsyncLoadable
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        Loaded += (_, _) => _vm.Attach();
+        Unloaded += (_, _) => _vm.Detach();
     }
 
     public Task LoadAsync() => _vm.LoadAsync();

@@ -13,7 +13,7 @@
                 <GradientStop Color="#0B1221" Offset="1" />
             </LinearGradientBrush>
         </Border.Background>
-        <Viewbox Margin="5">
+        <Viewbox x:Name="LogoViewbox" Margin="5">
             <Canvas Width="128" Height="128">
                 <!-- Lower 'ح' bowl -->
                 <Path Data="M 74,34 C 60,45 33,58 31,79 C 29,98 50,109 76,103 C 86,100 92,94 95,87"

@@ -35,7 +35,10 @@ public static class DatabaseInitializer
                 modified = true;
             }
             if (modified)
-                await db.SaveChangesAsync();
+            {
+                using (db.BeginAuditSuppressedScope())
+                    await db.SaveChangesAsync();
+            }
         }
 
         // Backfill NormalizedName for existing CatalogItems so indexed lookup & alias matching work immediately
@@ -176,7 +179,7 @@ public static class DatabaseInitializer
         // Upgrade legacy v1.0 - v1.4.0 EnsureCreated databases seamlessly into EF Core Migrations
         if (hasAppSettings && !hasMigrationsHistory)
         {
-            var hasV150Columns = await EnsureLegacyColumnsAsync(db, conn);
+            await EnsureLegacyColumnsAsync(db, conn);
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
                     "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
@@ -185,9 +188,23 @@ public static class DatabaseInitializer
             """);
             await db.Database.ExecuteSqlRawAsync(
                 $"INSERT OR IGNORE INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{BaselineMigrationId}', '8.0.11');");
-            if (hasV150Columns)
+
+            bool hasPendingScanJobs = await TableExistsAsync(conn, "PendingScanJobs");
+            bool hasWasteThreshold = await ColumnExistsAsync(conn, "AppSettings", "WasteAlertThresholdPercent");
+            bool hasCatalogIsActive = await ColumnExistsAsync(conn, "CatalogItems", "IsActive");
+            bool hasAuditLogs = await TableExistsAsync(conn, "AuditLogs");
+            bool hasV300Aliases = await TableExistsAsync(conn, "CatalogItemAliases");
+            bool hasV300AuditLines = await TableExistsAsync(conn, "InventoryAuditLines");
+
+            foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
             {
-                foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
+                bool alreadyApplied =
+                    (migId.Contains("V150", StringComparison.OrdinalIgnoreCase) && hasPendingScanJobs && hasWasteThreshold) ||
+                    (migId.Contains("V160", StringComparison.OrdinalIgnoreCase) && hasCatalogIsActive) ||
+                    (migId.Contains("V200", StringComparison.OrdinalIgnoreCase) && hasAuditLogs) ||
+                    (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines);
+
+                if (alreadyApplied)
                 {
                     await db.Database.ExecuteSqlAsync(
                         $"INSERT OR IGNORE INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({migId}, '8.0.11');");
@@ -195,9 +212,54 @@ public static class DatabaseInitializer
             }
         }
 
+        // Clean up any orphaned nullable FK references before EF Core applies strict FK constraints with PRAGMA foreign_keys=ON
+        if (pending.Any(m => m.Contains("V300", StringComparison.OrdinalIgnoreCase) || m.Contains("V310", StringComparison.OrdinalIgnoreCase)))
+        {
+            await CleanupOrphanedForeignKeysAsync(conn);
+        }
+
         await db.Database.MigrateAsync();
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
         return isUpgradingPreV150;
+    }
+
+    private static async Task<bool> ColumnExistsAsync(System.Data.Common.DbConnection conn, string tableName, string columnName)
+    {
+        if (!await TableExistsAsync(conn, tableName)) return false;
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info('{tableName.Replace("'", "''")}');";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static async Task CleanupOrphanedForeignKeysAsync(System.Data.Common.DbConnection conn)
+    {
+        async Task TryExecAsync(string sql)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        if (await ColumnExistsAsync(conn, "ReturnLines", "CatalogItemId") && await TableExistsAsync(conn, "CatalogItems"))
+            await TryExecAsync("UPDATE ReturnLines SET CatalogItemId = NULL WHERE CatalogItemId IS NOT NULL AND CatalogItemId NOT IN (SELECT Id FROM CatalogItems);");
+
+        if (await ColumnExistsAsync(conn, "Returns", "OriginalInvoiceId") && await TableExistsAsync(conn, "Invoices"))
+            await TryExecAsync("UPDATE Returns SET OriginalInvoiceId = NULL WHERE OriginalInvoiceId IS NOT NULL AND OriginalInvoiceId NOT IN (SELECT Id FROM Invoices);");
+
+        if (await ColumnExistsAsync(conn, "PendingScanJobs", "MobileInboxItemId") && await TableExistsAsync(conn, "MobileInboxItems"))
+            await TryExecAsync("UPDATE PendingScanJobs SET MobileInboxItemId = NULL WHERE MobileInboxItemId IS NOT NULL AND MobileInboxItemId NOT IN (SELECT Id FROM MobileInboxItems);");
+
+        if (await ColumnExistsAsync(conn, "PendingScanJobs", "ResultingInvoiceId") && await TableExistsAsync(conn, "Invoices"))
+            await TryExecAsync("UPDATE PendingScanJobs SET ResultingInvoiceId = NULL WHERE ResultingInvoiceId IS NOT NULL AND ResultingInvoiceId NOT IN (SELECT Id FROM Invoices);");
+
+        if (await ColumnExistsAsync(conn, "MobileInboxItems", "ProcessedInvoiceId") && await TableExistsAsync(conn, "Invoices"))
+            await TryExecAsync("UPDATE MobileInboxItems SET ProcessedInvoiceId = NULL WHERE ProcessedInvoiceId IS NOT NULL AND ProcessedInvoiceId NOT IN (SELECT Id FROM Invoices);");
     }
 
     private static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)

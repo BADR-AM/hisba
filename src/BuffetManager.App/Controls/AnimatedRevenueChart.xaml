@@ -97,7 +97,7 @@
             </ItemsControl>
 
             <!-- طبقة الخطوط والنقاط (صافي الكاش #06B6D4 + المضاف للأرضية #2563EB) -->
-            <Canvas x:Name="LinesCanvas" FlowDirection="LeftToRight" IsHitTestVisible="False" Margin="0,10,0,26" />
+            <Canvas x:Name="LinesCanvas" FlowDirection="LeftToRight" IsHitTestVisible="False" ClipToBounds="True" Margin="0,10,0,26" />
         </Grid>
     </Grid>
 </UserControl>

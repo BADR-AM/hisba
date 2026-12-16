@@ -15,20 +15,20 @@
         </Grid.RowDefinitions>
 
         <!-- Header & Primary Actions -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0">
+            <StackPanel Grid.Column="0" Margin="0,0,12,0">
                 <TextBlock Text="الفواتير والمشتريات والتربيح" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                 <TextBlock Text="أضف أو عدّل أي فاتورة عبر المعالج السهل في 3 خطوات — تتحدث الأرضية وحساب الجمعية تلقائياً"
-                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+                           FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="38" Padding="14,0" Margin="0,0,8,4"
                            Click="NewInvoiceWizard_Click">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
@@ -36,7 +36,7 @@
                     </StackPanel>
                 </ui:Button>
 
-                <ui:Button Appearance="Secondary" Height="40" Padding="14,0"
+                <ui:Button Appearance="Secondary" Height="38" Padding="12,0" Margin="0,0,0,4"
                            IsEnabled="{Binding IsScanningImage, Converter={StaticResource InvertBool}}"
                            Click="SmartScanImage_Click">
                     <StackPanel Orientation="Horizontal">
@@ -44,17 +44,17 @@
                         <TextBlock Text="قراءة صورة بالـ AI" FontWeight="SemiBold" />
                     </StackPanel>
                 </ui:Button>
-            </StackPanel>
+            </WrapPanel>
         </Grid>
 
         <!-- AI Progress + Scan Queue + Mobile Inbox (Visible Only When Active) -->
         <StackPanel Grid.Row="1">
-            <Border Background="#2206B6D4" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
+            <Border Background="#2206B6D4" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
                     Visibility="{Binding IsScanningImage, Converter={StaticResource BoolToVis}}">
                 <StackPanel Orientation="Horizontal">
                     <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,10,0" />
                     <TextBlock Text="جاري قراءة الفاتورة بالذكاء الاصطناعي وتحليل الأصناف..."
-                               Foreground="{StaticResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                               Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
 
@@ -62,7 +62,7 @@
                     Style="{StaticResource ModernCardStyle}"
                     Padding="12"
                     Margin="0,0,0,10"
-                    BorderBrush="{StaticResource AccentAmberBrush}"
+                    BorderBrush="{DynamicResource AccentAmberBrush}"
                     BorderThickness="1.3"
                     Visibility="{Binding HasPendingScanJobs, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
@@ -72,10 +72,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="CloudArrowUp24" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,8,0" />
-                            <TextBlock Text="فواتير ممسوحة بالذكاء الاصطناعي بانتظار المراجعة" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                            <ui:SymbolIcon Symbol="CloudArrowUp24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
+                            <TextBlock Text="فواتير ممسوحة بالذكاء الاصطناعي بانتظار المراجعة" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                             <Border Background="#30F59E0B" CornerRadius="10" Padding="8,2" Margin="8,0,0,0">
-                                <TextBlock Text="{Binding PendingScanJobsCount}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                <TextBlock Text="{Binding PendingScanJobsCount}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                             </Border>
                         </StackPanel>
                         <ui:Button Grid.Column="1" Content="معالجة المعلّق الآن" Appearance="Primary" Height="32" Padding="12,0"
@@ -95,10 +95,10 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Status, Converter={StaticResource EnumArabic}}" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,8,0" />
+                                                    <TextBlock Text="{Binding Status, Converter={StaticResource EnumArabic}}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,8,0" />
                                                     <TextBlock Text="{Binding CreatedAtUtc, StringFormat='yyyy-MM-dd HH:mm'}" FlowDirection="LeftToRight" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{StaticResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                <TextBlock Text="{Binding ErrorMessage}" FontSize="11.5" Foreground="{DynamicResource AccentAmberBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                            Visibility="{Binding ErrorMessage, Converter={StaticResource NotEmptyToVis}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -164,14 +164,14 @@
         </StackPanel>
 
         <!-- Search & Filter Bar -->
-        <Border Grid.Row="2" Style="{StaticResource ModernCardStyle}" Padding="12" Margin="0,0,0,12">
+        <Border Grid.Row="2" Style="{StaticResource ModernCardStyle}" Padding="12" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="185" />
-                    <ColumnDefinition Width="10" />
-                    <ColumnDefinition Width="260" />
+                    <ColumnDefinition Width="155" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="220" />
                     <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -188,31 +188,47 @@
             </Grid>
         </Border>
 
+        <!-- Visible Status Banner -->
+        <Border Grid.Row="3"
+                Background="#1E10B981"
+                BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,0,0,10"
+                Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Foreground="{DynamicResource AccentEmeraldBrush}"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+        </Border>
+
         <!-- Full-Height Invoice History List -->
         <Border Grid.Row="4" Style="{StaticResource ModernCardStyle}" Padding="12">
             <Grid>
                 <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding InvoiceHistory}" IsReadOnly="True">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="النوع" Binding="{Binding SourceType, Converter={StaticResource EnumArabic}}" Width="175" ElementStyle="{StaticResource RtlCellStyle}" />
-                        <DataGridTextColumn Header="المورد" Binding="{Binding Supplier.Name}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                        <DataGridTextColumn Header="البيان" Binding="{Binding StatementNumber}" Width="75" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptNumber}" Width="82" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="الربح" Binding="{Binding ProfitMargin, StringFormat=N2}" Width="95" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTemplateColumn Header="إجراءات" Width="265">
+                        <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="النوع" Binding="{Binding SourceType, Converter={StaticResource EnumArabic}}" Width="1.2*" ElementStyle="{StaticResource RtlCellStyle}" />
+                        <DataGridTextColumn Header="المورد" Binding="{Binding Supplier.Name}" Width="1.25*" ElementStyle="{StaticResource RtlCellStyle}" />
+                        <DataGridTextColumn Header="البيان" Binding="{Binding StatementNumber}" Width="0.6*" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptNumber}" Width="0.65*" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="الربح" Binding="{Binding ProfitMargin, StringFormat=N2}" Width="0.8*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTemplateColumn Header="إجراءات" Width="230">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <ui:Button Content="تعديل" Appearance="Secondary" Padding="10,4" Margin="0,0,4,0"
+                                        <ui:Button Content="تعديل" Appearance="Secondary" Padding="7,3" Margin="0,0,4,0"
                                                    Tag="{Binding}" Click="EditInvoiceWizard_Click" />
-                                        <ui:Button Content="PDF" Appearance="Primary" Padding="10,4" Margin="0,0,4,0"
+                                        <ui:Button Content="PDF" Appearance="Primary" Padding="7,3" Margin="0,0,4,0"
                                                    Tag="{Binding}" Click="ExportInvoicePdf_Click" />
-                                        <ui:Button Content="الصورة" Appearance="Secondary" Padding="10,4" Margin="0,0,4,0"
+                                        <ui:Button Content="الصورة" Appearance="Secondary" Padding="7,3" Margin="0,0,4,0"
                                                    Visibility="{Binding ImagePath, Converter={StaticResource NotEmptyToVis}}"
                                                    Tag="{Binding}" Click="ViewImage_Click" />
-                                        <ui:Button Content="حذف" Appearance="Danger" Padding="10,4"
+                                        <ui:Button Content="حذف" Appearance="Danger" Padding="7,3"
                                                    Tag="{Binding}" Click="DeleteInvoiceConfirm_Click" />
                                     </StackPanel>
                                 </DataTemplate>

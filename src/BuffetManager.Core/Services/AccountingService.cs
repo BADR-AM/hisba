@@ -65,8 +65,9 @@ public class AccountingService
         int cycleId,
         decimal actualClosingFloor,
         string newCycleName,
-        string? notes = null) =>
-        Ledger.CloseCycleWithAuditAsync(cycleId, actualClosingFloor, newCycleName, notes);
+        string? notes = null,
+        IReadOnlyList<InventoryAuditLine>? auditLines = null) =>
+        Ledger.CloseCycleWithAuditAsync(cycleId, actualClosingFloor, newCycleName, notes, auditLines);
 
     public Task<CycleDashboardSummary> GetDashboardSummaryAsync(int cycleId, DateTime referenceDate) =>
         Reporting.GetDashboardSummaryAsync(cycleId, referenceDate);

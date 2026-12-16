@@ -17,110 +17,155 @@ public partial class App : Application
 {
     public static ServiceProvider Services { get; private set; } = null!;
 
-    protected override async void OnStartup(StartupEventArgs e)
+    private Action? _syncBroadcastHandler;
+
+    public static void SetLocalSyncServerEnabled(bool enable)
     {
-        base.OnStartup(e);
-        RegisterGlobalExceptionHandlers();
-        var arCulture = new CultureInfo("ar-EG");
-        arCulture.NumberFormat.NativeDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-        arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
-        arCulture.NumberFormat.NumberDecimalSeparator = ".";
-        arCulture.NumberFormat.NumberGroupSeparator = ",";
-        arCulture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
-        CultureInfo.DefaultThreadCurrentCulture = arCulture;
-        CultureInfo.DefaultThreadCurrentUICulture = arCulture;
-        FrameworkElement.LanguageProperty.OverrideMetadata(
-            typeof(FrameworkElement),
-            new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+        var appState = Services.GetRequiredService<AppStateService>();
+        var syncServer = Services.GetRequiredService<LocalSyncServerService>();
+        var currentApp = Current as App;
 
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-
-        var dbPath = BackupService.GetDatabasePath();
-        var services = new ServiceCollection();
-
-        services.AddDbContextFactory<BuffetDbContext>(opt =>
-            BuffetDbContext.ConfigureSqliteOptions(opt, $"Data Source={dbPath}"));
-
-        services.AddSingleton<AppStateService>();
-        services.AddSingleton<AppUpdateService>();
-        services.AddSingleton<GeminiInvoiceScannerService>();
-        services.AddSingleton<OfflineScanQueueService>();
-        services.AddSingleton<LocalSyncServerService>();
-        services.AddTransient<OnboardingViewModel>();
-        services.AddTransient<OnboardingWindow>();
-        services.AddTransient<DashboardViewModel>();
-        services.AddTransient<InvoicesViewModel>();
-        services.AddTransient<DailySettlementViewModel>();
-        services.AddTransient<ReturnsAndPaymentsViewModel>();
-        services.AddTransient<CatalogViewModel>();
-        services.AddTransient<ReportsViewModel>();
-        services.AddTransient<CyclesAndSettingsViewModel>();
-        services.AddTransient<DashboardView>();
-        services.AddTransient<InvoicesView>();
-        services.AddTransient<DailySettlementView>();
-        services.AddTransient<ReturnsAndPaymentsView>();
-        services.AddTransient<CatalogView>();
-        services.AddTransient<ReportsView>();
-        services.AddTransient<CyclesAndSettingsView>();
-        services.AddTransient<MainWindow>();
-        services.AddTransient<LoginWindow>();
-
-        Services = services.BuildServiceProvider();
-
-        var dbFactory = Services.GetRequiredService<IDbContextFactory<BuffetDbContext>>();
-        await using (var db = await dbFactory.CreateDbContextAsync())
+        if (enable)
         {
-            await DatabaseInitializer.EnsureInitializedAsync(db);
-            var settings = await db.AppSettings.FirstOrDefaultAsync();
-            AppStateService.ApplyTheme(settings?.IsDarkTheme ?? true);
-        }
-
-        var loginWindow = Services.GetRequiredService<LoginWindow>();
-        bool? unlocked = loginWindow.ShowDialog();
-
-        if (unlocked == true)
-        {
-            bool startSyncServer = true;
-            bool onboardingPending = false;
-            await using (var checkDb = await dbFactory.CreateDbContextAsync())
-            {
-                var settings = await checkDb.AppSettings.AsNoTracking().FirstOrDefaultAsync();
-                onboardingPending = settings is { IsOnboardingCompleted: false };
-            }
-
-            if (onboardingPending)
-            {
-                var wizard = Services.GetRequiredService<OnboardingWindow>();
-                bool? wizardResult = wizard.ShowDialog();
-                if (wizardResult != true)
-                {
-                    Shutdown();
-                    return;
-                }
-                startSyncServer = wizard.ShouldStartLocalSyncServer;
-            }
-
-            var appState = Services.GetRequiredService<AppStateService>();
-            await appState.RefreshStateAsync();
-
-            var syncServer = Services.GetRequiredService<LocalSyncServerService>();
-            if (startSyncServer)
-            {
+            if (!syncServer.IsRunning)
                 syncServer.Start(8080);
-                appState.StateChanged += () => _ = syncServer.BroadcastStateAsync();
+
+            if (currentApp != null && currentApp._syncBroadcastHandler == null)
+            {
+                currentApp._syncBroadcastHandler = () => _ = syncServer.BroadcastStateAsync();
+                appState.StateChanged += currentApp._syncBroadcastHandler;
             }
-
-            var scanQueue = Services.GetRequiredService<OfflineScanQueueService>();
-            scanQueue.StartBackgroundWorker();
-
-            var mainWindow = Services.GetRequiredService<MainWindow>();
-            MainWindow = mainWindow;
-            ShutdownMode = ShutdownMode.OnMainWindowClose;
-            mainWindow.Show();
         }
         else
         {
-            Shutdown();
+            if (currentApp?._syncBroadcastHandler != null)
+            {
+                appState.StateChanged -= currentApp._syncBroadcastHandler;
+                currentApp._syncBroadcastHandler = null;
+            }
+            if (syncServer.IsRunning)
+                syncServer.Stop();
+        }
+    }
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        try
+        {
+            base.OnStartup(e);
+            RegisterGlobalExceptionHandlers();
+            var arCulture = new CultureInfo("ar-EG");
+            arCulture.NumberFormat.NativeDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+            arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
+            arCulture.NumberFormat.NumberDecimalSeparator = ".";
+            arCulture.NumberFormat.NumberGroupSeparator = ",";
+            arCulture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+            CultureInfo.DefaultThreadCurrentCulture = arCulture;
+            CultureInfo.DefaultThreadCurrentUICulture = arCulture;
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            var dbPath = BackupService.GetDatabasePath();
+            var services = new ServiceCollection();
+
+            services.AddDbContextFactory<BuffetDbContext>(opt =>
+                BuffetDbContext.ConfigureSqliteOptions(opt, $"Data Source={dbPath}"));
+
+            services.AddSingleton<AppStateService>();
+            services.AddSingleton<AppUpdateService>();
+            services.AddSingleton<GeminiInvoiceScannerService>();
+            services.AddSingleton<OfflineScanQueueService>();
+            services.AddSingleton<LocalSyncServerService>();
+            services.AddTransient<OnboardingViewModel>();
+            services.AddTransient<OnboardingWindow>();
+            services.AddTransient<DashboardViewModel>();
+            services.AddTransient<InvoicesViewModel>();
+            services.AddTransient<DailySettlementViewModel>();
+            services.AddTransient<ReturnsAndPaymentsViewModel>();
+            services.AddTransient<CatalogViewModel>();
+            services.AddTransient<ReportsViewModel>();
+            services.AddTransient<CyclesAndSettingsViewModel>();
+            services.AddTransient<DashboardView>();
+            services.AddTransient<InvoicesView>();
+            services.AddTransient<DailySettlementView>();
+            services.AddTransient<ReturnsAndPaymentsView>();
+            services.AddTransient<CatalogView>();
+            services.AddTransient<ReportsView>();
+            services.AddTransient<CyclesAndSettingsView>();
+            services.AddTransient<MainWindow>();
+            services.AddTransient<LoginWindow>();
+
+            Services = services.BuildServiceProvider();
+
+            var dbFactory = Services.GetRequiredService<IDbContextFactory<BuffetDbContext>>();
+            await using (var db = await dbFactory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+                var settings = await db.AppSettings.FirstOrDefaultAsync();
+                AppStateService.ApplyTheme(settings?.IsDarkTheme ?? true);
+            }
+
+            var loginWindow = Services.GetRequiredService<LoginWindow>();
+            bool? unlocked = loginWindow.ShowDialog();
+
+            if (unlocked == true)
+            {
+                bool startSyncServer = true;
+                bool onboardingPending = false;
+                await using (var checkDb = await dbFactory.CreateDbContextAsync())
+                {
+                    var settings = await checkDb.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+                    onboardingPending = settings is { IsOnboardingCompleted: false };
+                }
+
+                if (onboardingPending)
+                {
+                    var wizard = Services.GetRequiredService<OnboardingWindow>();
+                    bool? wizardResult = wizard.ShowDialog();
+                    if (wizardResult != true)
+                    {
+                        Shutdown();
+                        return;
+                    }
+                    startSyncServer = wizard.ShouldStartLocalSyncServer;
+                }
+
+                var appState = Services.GetRequiredService<AppStateService>();
+                await appState.RefreshStateAsync();
+
+                SetLocalSyncServerEnabled(startSyncServer);
+
+                var scanQueue = Services.GetRequiredService<OfflineScanQueueService>();
+                scanQueue.StartBackgroundWorker();
+
+                var mainWindow = Services.GetRequiredService<MainWindow>();
+                MainWindow = mainWindow;
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                mainWindow.Show();
+            }
+            else
+            {
+                Shutdown();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogCrashException("Startup", ex);
+            try
+            {
+                MessageBox.Show(
+                    $"تعذر تشغيل حِسبة بسبب خطأ أثناء التهيئة:\n{ex.Message}",
+                    "خطأ في التشغيل — حِسبة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error,
+                    MessageBoxResult.OK,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            }
+            catch { }
+            Shutdown(-1);
         }
     }
 
@@ -167,7 +212,7 @@ public partial class App : Application
         catch { }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         try
         {
@@ -176,21 +221,24 @@ public partial class App : Application
             var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
             if (dbFactory != null)
             {
-                await using var db = await dbFactory.CreateDbContextAsync();
-                var settings = await db.AppSettings.FirstOrDefaultAsync();
-                if (settings is { AutoBackupEnabled: true })
+                Task.Run(async () =>
                 {
-                    BackupService.CreateBackup(
-                        BackupService.GetDatabasePath(),
-                        settings.BackupFolderPath,
-                        settings.SecondaryBackupFolderPath,
-                        settings.BackupRetentionCount);
-                    using (db.BeginAuditSuppressedScope())
+                    await using var db = await dbFactory.CreateDbContextAsync();
+                    var settings = await db.AppSettings.FirstOrDefaultAsync();
+                    if (settings is { AutoBackupEnabled: true })
                     {
-                        settings.LastBackupAt = DateTime.Now;
-                        await db.SaveChangesAsync();
+                        BackupService.CreateBackup(
+                            BackupService.GetDatabasePath(),
+                            settings.BackupFolderPath,
+                            settings.SecondaryBackupFolderPath,
+                            settings.BackupRetentionCount);
+                        using (db.BeginAuditSuppressedScope())
+                        {
+                            settings.LastBackupAt = DateTime.Now;
+                            await db.SaveChangesAsync();
+                        }
                     }
-                }
+                }).Wait(TimeSpan.FromSeconds(5));
             }
         }
         catch

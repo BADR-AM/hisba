@@ -62,7 +62,7 @@ public class ExecutiveAlertService
             if (startDate <= yesterday)
             {
                 var settledDates = (await _db.DailySettlements
-                    .Where(s => s.CycleId == activeCycleId && s.Date >= startDate && s.Date <= yesterday)
+                    .Where(s => s.CycleId == activeCycleId && s.Date.Date >= startDate && s.Date.Date <= yesterday)
                     .Select(s => s.Date)
                     .ToListAsync())
                     .Select(d => d.Date)
@@ -124,7 +124,7 @@ public class ExecutiveAlertService
                 }
             }
 
-            var debtLimit = settings?.GameyaDebtAlertLimit ?? 100_000m;
+            var debtLimit = settings?.GameyaDebtAlertLimit > 0m ? settings.GameyaDebtAlertLimit : 100_000m;
             if (debtLimit > 0m)
             {
                 var currentDebt = await _ledger.ComputeGameyaDebtAtCycleEndAsync(activeCycleId);
@@ -149,6 +149,7 @@ public class ExecutiveAlertService
             .Include(p => p.CatalogItem)
             .OrderByDescending(p => p.RecordedAt)
             .ThenByDescending(p => p.Id)
+            .Take(2000)
             .ToListAsync();
 
         var spikedItems = priceHistoryRows
@@ -156,7 +157,7 @@ public class ExecutiveAlertService
             .GroupBy(p => p.CatalogItemId)
             .Select(g =>
             {
-                var list = g.ToList();
+                var list = g.DistinctBy(x => x.InvoiceId ?? x.Id).ToList();
                 if (list.Count < 2) return null;
                 var latest = list[0];
                 var prior = list.Skip(1).ToList();

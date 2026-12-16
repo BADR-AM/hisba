@@ -35,6 +35,7 @@
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
     <SolidColorBrush x:Key="InputBgBrush" Color="#0B1120" />
     <SolidColorBrush x:Key="SidebarFloorBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="ErrorTextBrush" Color="#F87171" />
     <SolidColorBrush x:Key="ShortcutBadgeBgBrush" Color="#1E293B" />
     <SolidColorBrush x:Key="ShortcutBadgeTextBrush" Color="#CBD5E1" />
 
@@ -160,8 +161,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource AccentEmeraldBrush}" />
-                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource AccentEmeraldBrush}" />
+                            <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource AccentEmeraldBrush}" />
+                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
                             <Setter Property="Foreground" Value="White" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -180,7 +181,7 @@
 
     <Style x:Key="RtlCellStyle" TargetType="TextBlock">
         <Setter Property="FlowDirection" Value="RightToLeft" />
-        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />

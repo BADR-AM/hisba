@@ -263,11 +263,30 @@ public partial class InvoicesViewModel : ObservableObject
         if (value == InvoiceSourceType.ExternalExpense)
         {
             QuickPricingMode = PricingMode.ConsumableZero;
+            foreach (var l in Lines)
+            {
+                l.PricingMode = PricingMode.ConsumableZero;
+                l.UnitSellPrice = 0m;
+                l.RecalculateFromUnitInputs();
+            }
+        }
+        else if (QuickPricingMode == PricingMode.ConsumableZero && SelectedCatalogItem == null)
+        {
+            QuickPricingMode = PricingMode.UnitBased;
         }
         OnPropertyChanged(nameof(QuickIsUnitBased));
         OnPropertyChanged(nameof(QuickIsConsumable));
         NotifyQuickPreviewChanged();
         RecalculateInvoiceSummary();
+    }
+
+    partial void OnQuickItemNameChanged(string value)
+    {
+        if (SelectedCatalogItem != null &&
+            !string.Equals(SelectedCatalogItem.Name, value?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedCatalogItem = null;
+        }
     }
 
     partial void OnSelectedCatalogItemChanged(CatalogItem? value)
@@ -375,15 +394,16 @@ public partial class InvoicesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task AttachMobileInboxAsync(MobileInboxItem? item)
+    private void AttachMobileInbox(MobileInboxItem? item)
     {
         if (item == null) return;
+        _pendingSourceInboxId = item.Id;
         SourceType = item.SourceTypeHint;
         if (!string.IsNullOrWhiteSpace(item.Note)) Notes = item.Note;
         if (!string.IsNullOrWhiteSpace(item.ImagePath)) ImagePath = item.ImagePath;
 
-        await MarkMobileInboxProcessedAsync(item.Id);
-        StatusMessage = "تم استيراد بيانات ومرفق الموبايل إلى الفاتورة الحالية.";
+        StatusMessage = "تم استيراد بيانات ومرفق الموبايل — سيُغلق إشعار الوارد تلقائياً عند حفظ الفاتورة.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
@@ -391,7 +411,9 @@ public partial class InvoicesViewModel : ObservableObject
     {
         if (item == null) return;
         await MarkMobileInboxProcessedAsync(item.Id);
+        await _appState.RefreshStateAsync();
         StatusMessage = "تم أرشفة إرسال الموبايل.";
+        _appState.ShowToast(StatusMessage);
     }
 
     public async Task MarkMobileInboxProcessedAsync(int inboxId, int? processedInvoiceId = null)
@@ -648,11 +670,45 @@ public partial class InvoicesViewModel : ObservableObject
             EditingInvoiceId);
     }
 
+    public async Task<(decimal DebtBefore, decimal DebtAfter)> ComputeHistoricalDebtRangeAsync(Invoice inv)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var cycle = await db.TrainingCycles.AsNoTracking().FirstOrDefaultAsync(c => c.Id == inv.CycleId);
+        if (cycle == null) return (0m, 0m);
+
+        var invDay = inv.InvoiceDate.Date;
+        var priorInvoices = (await db.Invoices
+            .AsNoTracking()
+            .Where(i => i.CycleId == inv.CycleId && i.SourceType == InvoiceSourceType.Gameya &&
+                        (i.InvoiceDate.Date < invDay || (i.InvoiceDate.Date == invDay && i.Id < inv.Id)))
+            .Select(i => i.TotalCost)
+            .ToListAsync()).Sum();
+
+        var priorReturns = (await db.Returns
+            .AsNoTracking()
+            .Where(r => r.CycleId == inv.CycleId && r.SourceType == ReturnSourceType.Gameya && r.ReturnDate.Date <= invDay)
+            .Select(r => r.TotalCostReturned)
+            .ToListAsync()).Sum();
+
+        var priorPayments = (await db.GameyaPayments
+            .AsNoTracking()
+            .Where(p => p.CycleId == inv.CycleId && p.PaymentDate.Date <= invDay)
+            .Select(p => p.Amount)
+            .ToListAsync()).Sum();
+
+        var debtBefore = cycle.OpeningGameyaDebt + priorInvoices - priorReturns - priorPayments;
+        var debtAfter = inv.SourceType == InvoiceSourceType.Gameya ? debtBefore + inv.TotalCost : debtBefore;
+        return (debtBefore, debtAfter);
+    }
+
     [RelayCommand]
     public async Task EditInvoiceAsync(Invoice? invoice)
     {
         if (invoice == null) return;
         EditingInvoiceId = invoice.Id;
+        _pendingSourceJobId = null;
+        _pendingSourceInboxId = null;
+        EditingLine = null;
         SourceType = invoice.SourceType;
         SelectedSupplier = Suppliers.FirstOrDefault(s => s.Id == invoice.SupplierId);
         InvoiceDate = invoice.InvoiceDate;
@@ -689,13 +745,22 @@ public partial class InvoicesViewModel : ObservableObject
     private async Task DeleteInvoiceAsync(Invoice? invoice)
     {
         if (invoice == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        await acct.DeleteInvoiceAsync(invoice.Id);
-        if (EditingInvoiceId == invoice.Id) ClearForm();
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        StatusMessage = "تم حذف الفاتورة وإعادة احتساب الأرضية والدين.";
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            await acct.DeleteInvoiceAsync(invoice.Id);
+            if (EditingInvoiceId == invoice.Id) ClearForm();
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            StatusMessage = "تم حذف الفاتورة وإعادة احتساب الأرضية والدين.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حذف الفاتورة: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -766,7 +831,9 @@ public partial class InvoicesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ProcessPendingQueueNowAsync()
+    private async Task ProcessPendingQueueNowAsync() => await ProcessPendingQueueInternalAsync(raiseReviewEvent: true);
+
+    private async Task ProcessPendingQueueInternalAsync(bool raiseReviewEvent)
     {
         if (IsProcessingQueue) return;
         IsProcessingQueue = true;
@@ -780,7 +847,7 @@ public partial class InvoicesViewModel : ObservableObject
                 : "لم تكتمل أي مهام جديدة الآن (تأكد من الاتصال بالإنترنت أو مفتاح Gemini).";
 
             var readyJob = PendingScanJobs.FirstOrDefault(j => j.Status == PendingScanStatus.NeedsReview);
-            if (count > 0 && readyJob != null)
+            if (raiseReviewEvent && count > 0 && readyJob != null)
                 ReviewJobRequested?.Invoke(readyJob);
         }
         finally
@@ -801,7 +868,10 @@ public partial class InvoicesViewModel : ObservableObject
             if (updated?.Status == PendingScanStatus.NeedsReview)
                 ReviewJobRequested?.Invoke(updated);
             else
+            {
                 StatusMessage = updated?.ErrorMessage ?? "تعذرت المعالجة — بقيت في الطابور.";
+                _appState.ShowToast(StatusMessage, isError: true);
+            }
         }
         finally
         {
@@ -814,8 +884,10 @@ public partial class InvoicesViewModel : ObservableObject
     {
         if (job == null) return;
         await _scanQueue.DeleteJobAsync(job.Id);
+        await _appState.RefreshStateAsync();
         await LoadHistoryAsync();
         StatusMessage = "تم حذف المهمة من طابور المسح.";
+        _appState.ShowToast(StatusMessage);
     }
 
     public async Task<(int QueuedCount, bool MissingKey, PendingScanJob? ReadyJob, string Message)> EnqueueAndScanBatchAsync(
@@ -848,7 +920,7 @@ public partial class InvoicesViewModel : ObservableObject
             return (sourceFilePaths.Count, true, null, msgMissing);
         }
 
-        await ProcessPendingQueueNowAsync();
+        await ProcessPendingQueueInternalAsync(raiseReviewEvent: false);
         var firstReady = PendingScanJobs.FirstOrDefault(j => j.Status == PendingScanStatus.NeedsReview);
         return (sourceFilePaths.Count, false, firstReady, StatusMessage);
     }
@@ -926,13 +998,7 @@ public partial class InvoicesViewModel : ObservableObject
 
         RecalculateInvoiceSummary();
 
-        if (reviewVm.PendingJobId.HasValue)
-            await _scanQueue.MarkJobCompletedAsync(reviewVm.PendingJobId.Value);
-        if (reviewVm.MobileInboxItemId.HasValue)
-            await MarkMobileInboxProcessedAsync(reviewVm.MobileInboxItemId.Value);
-        else
-            await LoadHistoryAsync();
-
+        // Keep PendingJobId & MobileInboxItemId pending until SaveInvoiceCoreAsync persists the invoice
         StatusMessage = $"تم اعتماد مراجعة {Lines.Count} صنفاً وترحيلها لنموذج الفاتورة! راجع الإجماليات ثم اضغط «حفظ الفاتورة» (Ctrl+S).";
     }
 

@@ -225,6 +225,20 @@ public class SecurityAndSyncTests
             Assert.Contains("\"dir\": \"rtl\"", manifest);
             var sw = await http.GetStringAsync($"{baseUrl}/hisba-sync/sw.js");
             Assert.Contains("CACHE_NAME", sw);
+            Assert.Contains("hisba-pwa-v3.1.0", sw);
+            var shellSection = sw.Split("];")[0];
+            Assert.DoesNotContain("'/hisba-sync/'", shellSection);
+            Assert.Contains("url.pathname === '/hisba-sync/'", sw);
+
+            var pwaHtml = await http.GetStringAsync($"{baseUrl}/hisba-sync?token={Uri.EscapeDataString(server.SessionToken)}");
+            Assert.Contains("localStorage", pwaHtml);
+            Assert.DoesNotContain("sessionStorage", pwaHtml);
+
+            // Malformed JSON must return 400 Bad Request
+            using var badJsonReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/mobile-inbox");
+            badJsonReq.Headers.Add("X-Hisba-Token", server.SessionToken);
+            badJsonReq.Content = new StringContent("{ invalid json", System.Text.Encoding.UTF8, "application/json");
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await http.SendAsync(badJsonReq)).StatusCode);
 
             // /api/catalog requires token
             Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await http.GetAsync($"{baseUrl}/api/catalog")).StatusCode);
@@ -267,6 +281,13 @@ public class SecurityAndSyncTests
             var draft = await checkDb.InventoryAudits.FirstOrDefaultAsync(a => a.IsDraft);
             Assert.NotNull(draft);
             Assert.Equal(12500m, draft.ActualFloor);
+
+            // Companion MobileInboxItem created for audit draft should be marked processed immediately
+            var draftInboxItem = await checkDb.MobileInboxItems
+                .OrderByDescending(m => m.Id)
+                .FirstOrDefaultAsync(m => m.Note != null && m.Note.Contains("مسودة جرد"));
+            Assert.NotNull(draftInboxItem);
+            Assert.True(draftInboxItem!.IsProcessed);
 
             // Ensure draft did not alter ComputeFloorBalanceAsync
             var acct = new AccountingService(checkDb);

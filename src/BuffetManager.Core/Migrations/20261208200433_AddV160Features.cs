@@ -28,14 +28,14 @@ namespace BuffetManager.Core.Migrations
                 table: "CatalogItems",
                 type: "INTEGER",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: true);
 
             migrationBuilder.AddColumn<decimal>(
                 name: "HighWasteItemThresholdPercent",
                 table: "AppSettings",
                 type: "decimal(18,2)",
                 nullable: false,
-                defaultValue: 0m);
+                defaultValue: 10m);
         }
 
         /// <inheritdoc />

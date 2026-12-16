@@ -70,7 +70,24 @@ public partial class CatalogViewModel : ObservableObject
             ? Math.Round(((DefaultSellPrice - DefaultCostPrice) / DefaultCostPrice) * 100m, 1)
             : 0m;
 
-    partial void OnSearchTextChanged(string value) => _ = LoadItemsOnlyAsync();
+    private CancellationTokenSource? _searchCts;
+
+    partial void OnSearchTextChanged(string value)
+    {
+        _searchCts?.Cancel();
+        var cts = _searchCts = new CancellationTokenSource();
+        _ = DebouncedSearchAsync(cts.Token);
+    }
+
+    private async Task DebouncedSearchAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(180, ct);
+            await LoadItemsOnlyAsync(ct);
+        }
+        catch (OperationCanceledException) { }
+    }
     partial void OnUnitsPerPackChanged(int value) => AutoComputeSellPrice();
     partial void OnDefaultUnitSellPriceChanged(decimal value) => AutoComputeSellPrice();
     partial void OnDefaultCostPriceChanged(decimal value) => NotifyMarginChanged();
@@ -130,16 +147,18 @@ public partial class CatalogViewModel : ObservableObject
         EstimatedOrderTotalCost = ReorderSuggestions.Sum(s => s.EstimatedOrderCost);
     }
 
-    private async Task LoadItemsOnlyAsync()
+    private async Task LoadItemsOnlyAsync(CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var query = db.CatalogItems.Include(c => c.Category).AsQueryable();
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
             var t = SearchText.Trim();
             query = query.Where(c => c.Name.Contains(t));
         }
-        Items = new ObservableCollection<CatalogItem>(await query.OrderBy(c => c.Name).ToListAsync());
+        var items = await query.OrderBy(c => c.Name).ToListAsync(ct);
+        if (!ct.IsCancellationRequested)
+            Items = new ObservableCollection<CatalogItem>(items);
     }
 
     [RelayCommand]
@@ -150,18 +169,38 @@ public partial class CatalogViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(ItemName))
         {
             StatusMessage = "يرجى إدخال اسم الصنف.";
+            _appState.ShowToast(StatusMessage, isError: true);
+            return false;
+        }
+        if (DefaultCostPrice < 0m || DefaultUnitSellPrice < 0m)
+        {
+            StatusMessage = "أسعار التكلفة والبيع لا يمكن أن تكون سالبة.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
 
         AutoComputeSellPrice();
         await using var db = await _dbFactory.CreateDbContextAsync();
+        var trimmed = ItemName.Trim();
+        var normName = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
+
+        var duplicate = (await db.CatalogItems.AsNoTracking().ToListAsync())
+            .FirstOrDefault(c => c.Id != EditingItemId &&
+                (string.IsNullOrEmpty(c.NormalizedName) ? GeminiInvoiceScannerService.NormalizeArabic(c.Name) : c.NormalizedName) == normName);
+        if (duplicate != null)
+        {
+            StatusMessage = $"يوجد صنف مسجل مسبقاً بنفس الاسم ({duplicate.Name}).";
+            _appState.ShowToast(StatusMessage, isError: true);
+            return false;
+        }
 
         bool isEdit = EditingItemId > 0;
         if (!isEdit)
         {
             db.CatalogItems.Add(new CatalogItem
             {
-                Name = ItemName.Trim(),
+                Name = trimmed,
+                NormalizedName = normName,
                 PricingMode = PricingMode,
                 UnitsPerPack = Math.Max(1, UnitsPerPack),
                 DefaultUnitSellPrice = DefaultUnitSellPrice,
@@ -177,7 +216,8 @@ public partial class CatalogViewModel : ObservableObject
             var existing = await db.CatalogItems.FindAsync(EditingItemId);
             if (existing != null)
             {
-                existing.Name = ItemName.Trim();
+                existing.Name = trimmed;
+                existing.NormalizedName = normName;
                 existing.PricingMode = PricingMode;
                 existing.UnitsPerPack = Math.Max(1, UnitsPerPack);
                 existing.DefaultUnitSellPrice = DefaultUnitSellPrice;
@@ -192,6 +232,7 @@ public partial class CatalogViewModel : ObservableObject
         await db.SaveChangesAsync();
         ClearItemForm();
         await LoadItemsOnlyAsync();
+        await ComputeReorderSuggestionsAsync();
         StatusMessage = isEdit ? "تم تحديث الصنف بنجاح." : "تم حفظ الصنف في الكتالوج الذكي بنجاح.";
         _appState.ShowToast(StatusMessage);
         return true;
@@ -216,16 +257,26 @@ public partial class CatalogViewModel : ObservableObject
     private async Task DeleteItemAsync(CatalogItem? item)
     {
         if (item == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var entity = await db.CatalogItems.FindAsync(item.Id);
-        if (entity != null)
+        try
         {
-            db.CatalogItems.Remove(entity);
-            await db.SaveChangesAsync();
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var entity = await db.CatalogItems.FindAsync(item.Id);
+            if (entity != null)
+            {
+                db.CatalogItems.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            if (EditingItemId == item.Id) ClearItemForm();
+            await LoadItemsOnlyAsync();
+            await ComputeReorderSuggestionsAsync();
+            StatusMessage = "تم حذف الصنف من الكتالوج.";
+            _appState.ShowToast(StatusMessage);
         }
-        if (EditingItemId == item.Id) ClearItemForm();
-        await LoadItemsOnlyAsync();
-        StatusMessage = "تم حذف الصنف من الكتالوج.";
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حذف الصنف: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -258,7 +309,7 @@ public partial class CatalogViewModel : ObservableObject
         db.ItemCategories.Add(cat);
         await db.SaveChangesAsync();
         NewCategoryName = string.Empty;
-        await LoadAsync();
+        Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
         SelectedCategory = Categories.FirstOrDefault(c => c.Id == cat.Id);
         StatusMessage = "تمت إضافة المجموعة / الفئة بنجاح.";
         _appState.ShowToast(StatusMessage);

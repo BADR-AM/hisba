@@ -115,7 +115,15 @@ public partial class InvoiceWizardDialog : FluentWindow
     }
 
     private void Step1Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(1);
-    private void Step2Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(2);
+    private void Step2Header_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.SelectedSupplier == null)
+        {
+            WizardErrorText.Text = "يرجى اختيار المورد أولاً.";
+            return;
+        }
+        GoToStep(2);
+    }
     private void Step3Header_Click(object sender, MouseButtonEventArgs e)
     {
         if (_vm.Lines.Count == 0)
@@ -252,7 +260,10 @@ public partial class InvoiceWizardDialog : FluentWindow
         }
         else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
-            Save_Click(sender, e);
+            if (_step == 3)
+                Save_Click(sender, e);
+            else
+                Next_Click(sender, e);
             e.Handled = true;
         }
     }
@@ -350,6 +361,8 @@ public partial class InvoiceWizardDialog : FluentWindow
         if (e.Key != Key.Enter) return;
         if (_vm.QuickIsConsumable)
             AddQuickLineAndRefocus();
+        else if (_vm.QuickIsUnitBased)
+            EnterKeyTraversalBehavior.FocusControl(WizUnitsBox);
         else
             EnterKeyTraversalBehavior.FocusControl(WizSellBox);
         e.Handled = true;
@@ -366,6 +379,11 @@ public partial class InvoiceWizardDialog : FluentWindow
 
     private void AddQuickLineAndRefocus()
     {
+        WizQtyBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        WizCostBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        WizUnitsBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        WizSellBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+
         _vm.AddQuickLineCommand.Execute(null);
         if (!string.IsNullOrWhiteSpace(_vm.StatusMessage))
             WizardErrorText.Text = _vm.StatusMessage;

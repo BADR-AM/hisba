@@ -23,6 +23,7 @@ public partial class MainWindow : FluentWindow
     private readonly LocalSyncServerService _syncServer;
     private readonly OfflineScanQueueService _scanQueue;
     private string _currentTag = "dashboard";
+    private int _navigationSeq;
     private bool _isSidebarCollapsed;
     private CancellationTokenSource? _toastCts;
 
@@ -53,28 +54,49 @@ public partial class MainWindow : FluentWindow
         _appState.NavigateRequested += NavigateToTag;
         _appState.ToastRequested += ShowToastBanner;
         _syncServer.StatusChanged += UpdateFooterStatus;
-        _syncServer.InboxItemReceived += _ => Dispatcher.InvokeAsync(async () =>
+        _syncServer.InboxItemReceived += _ =>
         {
-            try
+            Dispatcher.BeginInvoke(async () =>
             {
-                UpdateFooterStatus();
-                _appState.NotifyDataActivity("mobile-inbox");
-                if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
-                    await loadable.LoadAsync();
-            }
-            catch { }
-        });
-        _syncServer.AuditDraftReceived += _ => Dispatcher.InvokeAsync(() => _appState.NotifyDataActivity("audit-draft"));
-        _scanQueue.QueueChanged += () => Dispatcher.InvokeAsync(async () =>
+                try
+                {
+                    await _appState.RefreshStateAsync();
+                    UpdateFooterStatus();
+                    _appState.NotifyDataActivity("mobile-inbox");
+                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                        await loadable.LoadAsync();
+                }
+                catch { }
+            });
+        };
+        _syncServer.AuditDraftReceived += _ =>
         {
-            try
+            Dispatcher.BeginInvoke(async () =>
             {
-                _appState.NotifyDataActivity("scan-queue");
-                if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
-                    await loadable.LoadAsync();
-            }
-            catch { }
-        });
+                try
+                {
+                    await _appState.RefreshStateAsync();
+                    _appState.NotifyDataActivity("audit-draft");
+                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                        await loadable.LoadAsync();
+                }
+                catch { }
+            });
+        };
+        _scanQueue.QueueChanged += () =>
+        {
+            Dispatcher.BeginInvoke(async () =>
+            {
+                try
+                {
+                    await _appState.RefreshStateAsync();
+                    _appState.NotifyDataActivity("scan-queue");
+                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                        await loadable.LoadAsync();
+                }
+                catch { }
+            });
+        };
 
         Loaded += async (_, _) =>
         {
@@ -135,12 +157,19 @@ public partial class MainWindow : FluentWindow
 
     private void UpdateSidebarInfo()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.BeginInvoke(() =>
         {
-            Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • خادم محلي";
-            AppTitleBar.Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • خادم محلي";
+            var serverStateLabel = _syncServer.IsRunning ? "خادم محلي نشط" : "خادم محلي متوقف";
+            Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • {serverStateLabel}";
+            AppTitleBar.Title = Title;
             SidebarBuffetTitle.Text = _appState.BuffetTitle;
-            SidebarCycleName.Text = $"{_appState.ActiveCycleName} • متصل";
+            SidebarCycleName.Text = $"{_appState.ActiveCycleName} • {(_syncServer.IsRunning ? "متصل" : "غير متصل")}";
+            StatusDot.Fill = new SolidColorBrush(_syncServer.IsRunning
+                ? Color.FromRgb(0x10, 0xB9, 0x81)
+                : Color.FromRgb(0xEF, 0x44, 0x44));
+            SidebarCycleName.Foreground = _syncServer.IsRunning
+                ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
+                : (TryFindResource("SecondaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)));
             SidebarFloorText.Text = $"\u200E{_appState.LiveFloorBalance:N2} ج.م";
             SidebarDebtText.Text = $"\u200E{_appState.LiveGameyaDebt:N2} ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
@@ -213,7 +242,7 @@ public partial class MainWindow : FluentWindow
 
     private void UpdateFooterStatus()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.BeginInvoke(() =>
         {
             var dbPath = BackupService.GetDatabasePath();
             var sizeKb = File.Exists(dbPath) ? new FileInfo(dbPath).Length / 1024.0 : 0;
@@ -224,6 +253,9 @@ public partial class MainWindow : FluentWindow
             FooterServerText.Text = _syncServer.IsRunning
                 ? $"الخادم المحلي: Active • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}"
                 : "الخادم المحلي: متوقف";
+            FooterServerText.Foreground = new SolidColorBrush(_syncServer.IsRunning
+                ? Color.FromRgb(0x10, 0xB9, 0x81)
+                : Color.FromRgb(0x94, 0xA3, 0xB8));
             FooterDevicesText.Text = $"الأجهزة المتصلة: {_syncServer.ConnectedClientsCount}";
             FooterVersionText.Text = $"نظام حِسبة {AppStateService.AppVersion} • Windows x64";
         });
@@ -262,6 +294,7 @@ public partial class MainWindow : FluentWindow
 
     private async Task NavigateAsync(string tag)
     {
+        int seq = ++_navigationSeq;
         _currentTag = tag;
         UserControl view = tag switch
         {
@@ -282,6 +315,8 @@ public partial class MainWindow : FluentWindow
         {
             await loadable.LoadAsync();
         }
+
+        if (seq != _navigationSeq) return;
 
         var navParam = _appState.ConsumeNavigationParameter();
         if (view is IKeyboardShortcutHandler handler)

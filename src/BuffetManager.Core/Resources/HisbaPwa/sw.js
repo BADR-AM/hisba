@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hisba-pwa-v1.6.0';
+const CACHE_NAME = 'hisba-pwa-v3.1.0';
 const SHELL_URLS = [
   '/hisba-sync/manifest.json',
   '/hisba-sync/icon.svg'
@@ -25,20 +25,28 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.pathname.startsWith('/api/')) {
+  // Never cache dynamic HTML (which embeds session token) or API/WebSocket routes
+  if (url.pathname === '/' ||
+      url.pathname === '/hisba-sync' ||
+      url.pathname === '/hisba-sync/' ||
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/ws')) {
     event.respondWith(fetch(req));
     return;
   }
 
-  event.respondWith(
-    fetch(req)
-      .then(res => {
-        if (res && res.ok && !url.pathname.startsWith('/hisba-sync?')) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
-  );
+  // Only cache static shell assets (manifest.json, icon.svg)
+  if (SHELL_URLS.includes(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then(res => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+  }
 });

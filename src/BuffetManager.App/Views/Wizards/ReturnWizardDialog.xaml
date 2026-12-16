@@ -64,14 +64,14 @@
 
                         <RadioButton x:Name="CardGameya" Grid.Column="0" GroupName="WizRetType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="Gameya" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="مرتجع للجمعية" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                <TextBlock Text="مرتجع للجمعية" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                                 <TextBlock Text="ينقص الأرضية بالمتربح وينقص دين الجمعية بالتكلفة." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton x:Name="CardExternal" Grid.Column="2" GroupName="WizRetType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="External" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="مرتجع لمورد خارجي" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
+                                <TextBlock Text="مرتجع لمورد خارجي" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
                                 <TextBlock Text="ينقص الأرضية بالمتربح مع تسجيل الكاش المسترد من التاجر." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
@@ -86,7 +86,7 @@
 
                     <Border Style="{StaticResource ModernCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="حاسبة سريعة من الكتالوج (اختياري — لحساب التكلفة والمتربح تلقائياً)" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,0,0,10" />
+                            <TextBlock Text="حاسبة سريعة من الكتالوج (اختياري — لحساب التكلفة والمتربح تلقائياً)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,10" />
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="2*" />
@@ -101,7 +101,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="الكمية المرتجعة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <ui:TextBox Text="{Binding ReturnQuantity, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                    <ui:TextBox Text="{Binding ReturnQuantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
                                     <TextBlock Text="تاريخ الحركة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
@@ -127,23 +127,22 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="12" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="قيمة التكلفة (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <ui:TextBox Text="{Binding ReturnCost, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                    <ui:TextBox Text="{Binding ReturnCost, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="القيمة المتربحة (تخصم من الأرضية)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <ui:TextBox Text="{Binding ReturnSellValue, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                    <ui:TextBox Text="{Binding ReturnSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="4" Visibility="{Binding IsExternalReturn, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Grid.Column="3" Margin="12,0,0,0" MinWidth="190" Visibility="{Binding IsExternalReturn, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="الكاش المسترد من التاجر" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <ui:TextBox Text="{Binding ReturnCashRefunded, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                    <ui:TextBox Text="{Binding ReturnCashRefunded, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                                 </StackPanel>
                             </Grid>
 
@@ -153,9 +152,9 @@
                     </Border>
 
                     <!-- Impact Summary Card -->
-                    <Border Style="{StaticResource CompactCardStyle}" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1.2">
+                    <Border Style="{StaticResource CompactCardStyle}" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1.2">
                         <StackPanel>
-                            <TextBlock Text="ملخص الأثر المباشر بعد الحفظ:" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,8" />
+                            <TextBlock Text="ملخص الأثر المباشر بعد الحفظ:" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,0,8" />
                             <TextBlock Text="{Binding ReturnSellValue, StringFormat='• سيتم خصم {0:N2} ج.م من رصيد الأرضية الحالية.'}" FontSize="13" Margin="0,0,0,4" />
                             <TextBlock Text="{Binding ReturnCost, StringFormat='• سيتم خصم {0:N2} ج.م من مديونية الجمعية الآجلة.'}" FontSize="13"
                                        Visibility="{Binding IsGameyaReturn, Converter={StaticResource BoolToVis}}" />
@@ -179,7 +178,7 @@
                 </Grid.ColumnDefinitions>
 
                 <ui:Button Grid.Column="0" Content="إلغاء" Appearance="Secondary" Height="38" Padding="18,0" Click="Cancel_Click" />
-                <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{StaticResource AccentAmberBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" />
+                <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{DynamicResource ErrorTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="14,0" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />

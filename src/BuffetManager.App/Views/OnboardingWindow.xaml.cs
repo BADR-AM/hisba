@@ -17,7 +17,17 @@ public partial class OnboardingWindow : FluentWindow
         InitializeComponent();
         Title = $"حِسبة {AppStateService.AppVersion} — معالج الإعداد الأولي";
         OnboardingTitleBar.Title = $"معالج الإعداد الأولي لنظام حِسبة ({AppStateService.AppVersion})";
-        Loaded += async (_, _) => await _vm.InitializeFromDbAsync();
+        Loaded += async (_, _) =>
+        {
+            try
+            {
+                await _vm.InitializeFromDbAsync();
+            }
+            catch (Exception ex)
+            {
+                _vm.ValidationMessage = $"تعذر تهيئة بيانات المعالج: {ex.Message}";
+            }
+        };
     }
 
     public bool ShouldStartLocalSyncServer => _vm.EnableLocalSyncServer;
@@ -36,17 +46,31 @@ public partial class OnboardingWindow : FluentWindow
 
     private async void Finish_Click(object sender, RoutedEventArgs e)
     {
-        if (await _vm.CompleteAndSaveTransactionAsync())
+        try
         {
-            DialogResult = true;
-            Close();
+            if (await _vm.CompleteAndSaveTransactionAsync())
+            {
+                DialogResult = true;
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            _vm.ValidationMessage = $"تعذر حفظ الإعدادات الأولية: {ex.Message}";
         }
     }
 
     private async void Skip_Click(object sender, RoutedEventArgs e)
     {
-        await _vm.SkipAndMarkCompletedAsync();
-        DialogResult = true;
-        Close();
+        try
+        {
+            await _vm.SkipAndMarkCompletedAsync();
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            _vm.ValidationMessage = $"تعذر تخطي المعالج: {ex.Message}";
+        }
     }
 }

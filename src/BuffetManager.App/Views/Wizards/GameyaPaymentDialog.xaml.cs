@@ -28,14 +28,21 @@ public partial class GameyaPaymentDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (await _vm.SavePaymentCoreAsync())
+        try
         {
-            DialogResult = true;
-            Close();
+            if (await _vm.SavePaymentCoreAsync())
+            {
+                DialogResult = true;
+                Close();
+            }
+            else
+            {
+                ErrorText.Text = _vm.StatusMessage;
+            }
         }
-        else
+        catch (Exception ex)
         {
-            ErrorText.Text = _vm.StatusMessage;
+            ErrorText.Text = $"تعذر حفظ السداد: {ex.Message}";
         }
     }
 
@@ -52,7 +59,8 @@ public partial class GameyaPaymentDialog : FluentWindow
             Cancel_Click(sender, e);
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter)
+        else if (e.Key == Key.Enter && e.OriginalSource is FrameworkElement fe &&
+                 (fe == AmountBox || fe.Name == "ReceiptRefBox"))
         {
             Save_Click(sender, e);
             e.Handled = true;

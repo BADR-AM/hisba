@@ -9,10 +9,12 @@ namespace BuffetManager.App.Views;
 public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboardShortcutHandler
 {
     private readonly DailySettlementViewModel _vm;
+    private readonly AppStateService _appState;
 
-    public DailySettlementView(DailySettlementViewModel vm)
+    public DailySettlementView(DailySettlementViewModel vm, AppStateService appState)
     {
         _vm = vm;
+        _appState = appState;
         DataContext = vm;
         InitializeComponent();
     }
@@ -50,32 +52,74 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
         }
     }
 
-    private void EditSettlementRow_Click(object sender, RoutedEventArgs e)
+    private async void EditSettlementRow_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
         {
             _vm.SelectForEditCommand.Execute(settlement);
+            await Task.Delay(60);
             FloorSalesBox.Focus();
             FloorSalesBox.SelectAll();
         }
     }
 
+    private async void DeleteSettlementRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var confirm = MessageBox.Show(
+                    $"هل أنت متأكد من حذف التقفيل اليومي لتاريخ {settlement.Date:yyyy-MM-dd}؟",
+                    "تأكيد حذف التقفيل",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                if (confirm == MessageBoxResult.Yes)
+                    await _vm.DeleteSettlementCommand.ExecuteAsync(settlement);
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+    }
+
     private void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
     {
-        var confirm = MessageBox.Show(
-            $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
-            $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
-            $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
-            $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
-            "تأكيد التقفيل الليلي",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.Yes,
-            MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-        if (confirm == MessageBoxResult.Yes)
+        if (_vm.FloorSalesDeducted < 0m)
         {
-            _vm.SaveSettlementCommand.Execute(null);
+            _appState.ShowToast("قيمة المبيعات المخصومة لا يمكن أن تكون سالبة.", isError: true);
+            FloorSalesBox.Focus();
+            FloorSalesBox.SelectAll();
+            return;
+        }
+
+        _appState.IsModalDialogOpen = true;
+        try
+        {
+            var confirm = MessageBox.Show(
+                $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
+                $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
+                $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
+                $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
+                "تأكيد التقفيل الليلي",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.Yes,
+                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                _vm.SaveSettlementCommand.Execute(null);
+            }
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
         }
     }
 }

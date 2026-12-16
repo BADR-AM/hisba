@@ -22,30 +22,46 @@ public partial class LoginWindow : FluentWindow
 
     private async void LoginWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        Title = $"حِسبة {AppStateService.AppVersion} — تسجيل الدخول";
-        LoginTitleBar.Title = $"حِسبة {AppStateService.AppVersion} — حِسبتك صح، وأرباحك أوضح";
-
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
-        _isFirstRun = string.IsNullOrWhiteSpace(settings?.PasswordHash);
-
-        if (_isFirstRun)
+        try
         {
-            TitleText.Text = "أهلاً بك في حِسبة";
-            SubtitleText.Text = "الخطوة الأولى: أنشئ كلمة مرور بسيطة لحماية حساباتك";
-            FirstRunPanel.Visibility = Visibility.Visible;
-            LoginPanel.Visibility = Visibility.Collapsed;
-            ActionButton.Content = "حفظ والمتابعة للمعالج";
-            SetupPasswordBox.Focus();
+            Title = $"حِسبة {AppStateService.AppVersion} — تسجيل الدخول";
+            LoginTitleBar.Title = $"حِسبة {AppStateService.AppVersion} — حِسبتك صح، وأرباحك أوضح";
+
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            _isFirstRun = string.IsNullOrWhiteSpace(settings?.PasswordHash);
+
+            if (_isFirstRun)
+            {
+                TitleText.Text = "أهلاً بك في حِسبة";
+                SubtitleText.Text = "الخطوة الأولى: أنشئ كلمة مرور بسيطة لحماية حساباتك";
+                FirstRunPanel.Visibility = Visibility.Visible;
+                LoginPanel.Visibility = Visibility.Collapsed;
+                ActionButton.Content = "حفظ والمتابعة للمعالج";
+                SetupPasswordBox.Focus();
+            }
+            else
+            {
+                TitleText.Text = settings?.BuffetTitle ?? "حِسبة — بوفيه مركز تدريب المجندين";
+                SubtitleText.Text = "أدخل كلمة مرور الضابط لفتح التطبيق";
+                FirstRunPanel.Visibility = Visibility.Collapsed;
+                LoginPanel.Visibility = Visibility.Visible;
+                ActionButton.Content = "دخول للنظام";
+                LoginPasswordBox.Focus();
+            }
         }
-        else
+        catch (Exception ex)
         {
-            TitleText.Text = settings?.BuffetTitle ?? "حِسبة — بوفيه مركز تدريب المجندين";
-            SubtitleText.Text = "أدخل كلمة مرور الضابط لفتح التطبيق";
-            FirstRunPanel.Visibility = Visibility.Collapsed;
-            LoginPanel.Visibility = Visibility.Visible;
-            ActionButton.Content = "دخول للنظام";
-            LoginPasswordBox.Focus();
+            ShowError($"تعذر تحميل بيانات الدخول: {ex.Message}");
+        }
+    }
+
+    private void SetupPasswordBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SetupConfirmBox.Focus();
+            e.Handled = true;
         }
     }
 
@@ -58,51 +74,59 @@ public partial class LoginWindow : FluentWindow
     private async void ActionButton_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Visibility = Visibility.Collapsed;
-
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
-
-        if (_isFirstRun)
+        try
         {
-            var p1 = SetupPasswordBox.Password;
-            var p2 = SetupConfirmBox.Password;
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
 
-            if (string.IsNullOrWhiteSpace(p1) || p1.Length < 4)
+            if (_isFirstRun)
             {
-                ShowError("يجب أن لا تقل كلمة المرور عن 4 أحرف.");
-                return;
-            }
-            if (p1 != p2)
-            {
-                ShowError("كلمتا المرور غير متطابقتين.");
-                return;
-            }
+                var p1 = SetupPasswordBox.Password;
+                var p2 = SetupConfirmBox.Password;
 
-            var (hash, salt) = AuthService.HashPassword(p1);
-            if (settings != null)
-            {
+                if (string.IsNullOrWhiteSpace(p1) || p1.Length < 4)
+                {
+                    ShowError("يجب أن لا تقل كلمة المرور عن 4 أحرف.");
+                    return;
+                }
+                if (p1 != p2)
+                {
+                    ShowError("كلمتا المرور غير متطابقتين.");
+                    return;
+                }
+
+                var (hash, salt) = AuthService.HashPassword(p1);
+                if (settings == null)
+                {
+                    settings = new BuffetManager.Core.Models.AppSettings { Id = 1 };
+                    db.AppSettings.Add(settings);
+                }
                 settings.PasswordHash = hash;
                 settings.PasswordSalt = salt;
-            }
 
-            await db.SaveChangesAsync();
-            DialogResult = true;
-            Close();
-        }
-        else
-        {
-            var pwd = LoginPasswordBox.Password;
-            if (settings != null && AuthService.VerifyPassword(pwd, settings.PasswordHash, settings.PasswordSalt))
-            {
+                await db.SaveChangesAsync();
                 DialogResult = true;
                 Close();
             }
             else
             {
-                ShowError("كلمة المرور غير صحيحة. حاول مرة أخرى.");
-                LoginPasswordBox.Clear();
-                LoginPasswordBox.Focus();
+                var pwd = LoginPasswordBox.Password;
+                if (settings != null && AuthService.VerifyPassword(pwd, settings.PasswordHash, settings.PasswordSalt))
+                {
+                    DialogResult = true;
+                    Close();
+                }
+                else
+                {
+                    ShowError("كلمة المرور غير صحيحة. حاول مرة أخرى.");
+                    LoginPasswordBox.Clear();
+                    LoginPasswordBox.Focus();
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            ShowError($"تعذر إتمام تسجيل الدخول: {ex.Message}");
         }
     }
 

@@ -61,6 +61,7 @@ public partial class AnimatedRevenueChart : UserControl
         if (w <= 10 || h <= 10) return;
 
         double maxH = 195.0;
+        double scale = h < maxH ? Math.Max(0.1, (h - 6.0) / maxH) : 1.0;
         double colW = w / list.Count;
 
         var cashPts = new List<Point>();
@@ -69,8 +70,8 @@ public partial class AnimatedRevenueChart : UserControl
         for (int i = 0; i < list.Count; i++)
         {
             double x = w - (i + 0.5) * colW;
-            double yCash = h - Math.Min(h - 8, (list[i].NetCashHeight / maxH) * (h - 10));
-            double yFloor = h - Math.Min(h - 8, (list[i].FloorAddedHeight / maxH) * (h - 10));
+            double yCash = Math.Clamp(h - (list[i].NetCashHeight * scale), 4, h - 2);
+            double yFloor = Math.Clamp(h - (list[i].FloorAddedHeight * scale), 4, h - 2);
 
             cashPts.Add(new Point(x, yCash));
             floorPts.Add(new Point(x, yFloor));
@@ -138,6 +139,7 @@ public partial class AnimatedRevenueChart : UserControl
             });
         }
 
+        var dotStroke = Application.Current?.Resources["CardBgBrush"] as Brush ?? new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
         foreach (var pt in pts)
         {
             var dot = new Ellipse
@@ -145,7 +147,7 @@ public partial class AnimatedRevenueChart : UserControl
                 Width = 8.5,
                 Height = 8.5,
                 Fill = new SolidColorBrush(color),
-                Stroke = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A)),
+                Stroke = dotStroke,
                 StrokeThickness = 1.8
             };
             Canvas.SetLeft(dot, pt.X - 4.25);

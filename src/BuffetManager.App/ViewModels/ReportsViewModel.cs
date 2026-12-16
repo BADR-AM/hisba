@@ -57,9 +57,12 @@ public partial class ReportsViewModel : ObservableObject
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
         var active = await acct.GetOrCreateActiveCycleAsync();
+        var selectedId = SelectedCycle?.Id;
         var allCycles = await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync();
         Cycles = new ObservableCollection<TrainingCycle>(allCycles);
-        SelectedCycle ??= allCycles.FirstOrDefault(c => c.Id == active.Id) ?? allCycles.FirstOrDefault();
+        SelectedCycle = (selectedId.HasValue ? allCycles.FirstOrDefault(c => c.Id == selectedId.Value) : null)
+            ?? allCycles.FirstOrDefault(c => c.Id == active.Id)
+            ?? allCycles.FirstOrDefault();
 
         SelectableCycles = new ObservableCollection<SelectableCycleVm>(
             allCycles.Select((c, idx) => new SelectableCycleVm

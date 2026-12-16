@@ -414,13 +414,10 @@ public class GeminiInvoiceScannerService
 
                 break;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                return new GeminiKeyTestResult(
-                    false,
-                    $"تعذر الاتصال بالإنترنت: {ex.Message}",
-                    candidate,
-                    discovered.Count > 0 ? discovered : RecommendedModels);
+                lastError = $"تعذر الاتصال بالإنترنت: {ex.Message}";
+                continue;
             }
         }
 
@@ -449,48 +446,114 @@ public class GeminiInvoiceScannerService
         const int maxDirectBytes = 900 * 1024;
         try
         {
-            using var bitmap = SKBitmap.Decode(rawBytes);
-            if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0)
+            var origin = SKEncodedOrigin.TopLeft;
+            using (var ms = new MemoryStream(rawBytes, writable: false))
+            using (var codec = SKCodec.Create(ms))
+            {
+                if (codec != null)
+                    origin = codec.EncodedOrigin;
+            }
+
+            using var decoded = SKBitmap.Decode(rawBytes);
+            if (decoded == null || decoded.Width <= 0 || decoded.Height <= 0)
                 return (Convert.ToBase64String(rawBytes), rawMime, false);
 
-            bool needsResize = bitmap.Width > maxDim || bitmap.Height > maxDim;
-            if (!needsResize && rawBytes.Length <= maxDirectBytes)
-                return (Convert.ToBase64String(rawBytes), rawMime, false);
-
-            SKBitmap targetBitmap = bitmap;
-            SKBitmap? resized = null;
+            SKBitmap oriented = ApplyExifOrientation(decoded, origin);
+            bool hasExifTransform = !ReferenceEquals(oriented, decoded);
             try
             {
-                if (needsResize)
+                bool needsResize = oriented.Width > maxDim || oriented.Height > maxDim;
+                if (!hasExifTransform && !needsResize && rawBytes.Length <= maxDirectBytes)
+                    return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+                SKBitmap targetBitmap = oriented;
+                SKBitmap? resized = null;
+                try
                 {
-                    var scale = Math.Min((double)maxDim / bitmap.Width, (double)maxDim / bitmap.Height);
-                    var newW = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
-                    var newH = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
-                    resized = bitmap.Resize(new SKImageInfo(newW, newH), SKFilterQuality.Medium);
-                    if (resized != null)
-                        targetBitmap = resized;
+                    if (needsResize)
+                    {
+                        var scale = Math.Min((double)maxDim / oriented.Width, (double)maxDim / oriented.Height);
+                        var newW = Math.Max(1, (int)Math.Round(oriented.Width * scale));
+                        var newH = Math.Max(1, (int)Math.Round(oriented.Height * scale));
+                        resized = oriented.Resize(new SKImageInfo(newW, newH), SKFilterQuality.Medium);
+                        if (resized != null)
+                            targetBitmap = resized;
+                    }
+
+                    using var image = SKImage.FromBitmap(targetBitmap);
+                    using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 82);
+                    if (encoded == null)
+                        return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+                    var outBytes = encoded.ToArray();
+                    if (!hasExifTransform && !needsResize && outBytes.Length >= rawBytes.Length)
+                        return (Convert.ToBase64String(rawBytes), rawMime, false);
+
+                    return (Convert.ToBase64String(outBytes), "image/jpeg", true);
                 }
-
-                using var image = SKImage.FromBitmap(targetBitmap);
-                using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 82);
-                if (encoded == null)
-                    return (Convert.ToBase64String(rawBytes), rawMime, false);
-
-                var outBytes = encoded.ToArray();
-                if (!needsResize && outBytes.Length >= rawBytes.Length)
-                    return (Convert.ToBase64String(rawBytes), rawMime, false);
-
-                return (Convert.ToBase64String(outBytes), "image/jpeg", true);
+                finally
+                {
+                    resized?.Dispose();
+                }
             }
             finally
             {
-                resized?.Dispose();
+                if (hasExifTransform)
+                    oriented.Dispose();
             }
         }
         catch
         {
             return (Convert.ToBase64String(rawBytes), rawMime, false);
         }
+    }
+
+    private static SKBitmap ApplyExifOrientation(SKBitmap src, SKEncodedOrigin origin)
+    {
+        if (origin == SKEncodedOrigin.TopLeft || origin == SKEncodedOrigin.Default)
+            return src;
+
+        bool swapAxes = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
+            or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        int outW = swapAxes ? src.Height : src.Width;
+        int outH = swapAxes ? src.Width : src.Height;
+
+        var rotated = new SKBitmap(outW, outH, src.ColorType, src.AlphaType);
+        using (var canvas = new SKCanvas(rotated))
+        {
+            switch (origin)
+            {
+                case SKEncodedOrigin.TopRight:
+                    canvas.Scale(-1, 1, outW / 2f, 0);
+                    break;
+                case SKEncodedOrigin.BottomRight:
+                    canvas.RotateDegrees(180, outW / 2f, outH / 2f);
+                    break;
+                case SKEncodedOrigin.BottomLeft:
+                    canvas.Scale(1, -1, 0, outH / 2f);
+                    break;
+                case SKEncodedOrigin.LeftTop:
+                    canvas.Translate(outW, 0);
+                    canvas.Scale(-1, 1);
+                    canvas.RotateDegrees(90);
+                    break;
+                case SKEncodedOrigin.RightTop:
+                    canvas.Translate(outW, 0);
+                    canvas.RotateDegrees(90);
+                    break;
+                case SKEncodedOrigin.RightBottom:
+                    canvas.Translate(outW, outH);
+                    canvas.Scale(-1, 1);
+                    canvas.RotateDegrees(270);
+                    break;
+                case SKEncodedOrigin.LeftBottom:
+                    canvas.Translate(0, outH);
+                    canvas.RotateDegrees(270);
+                    break;
+            }
+            canvas.DrawBitmap(src, 0, 0);
+        }
+        return rotated;
     }
 
     public async Task<ScannedInvoiceResult> ScanInvoiceImageAsync(
@@ -520,8 +583,13 @@ public class GeminiInvoiceScannerService
         if (!File.Exists(imagePath))
             throw new FileNotFoundException("ملف صورة الفاتورة غير موجود.", imagePath);
 
-        var rawBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
         var rawMime = GetMimeType(imagePath);
+        if (rawMime.Equals("application/pdf", StringComparison.OrdinalIgnoreCase) &&
+            new FileInfo(imagePath).Length > 18L * 1024 * 1024)
+        {
+            throw new InvalidOperationException("حجم ملف PDF يتجاوز الحد المسموح للإرسال المباشر (18 ميجابايت).");
+        }
+        var rawBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
         var (base64, mime, _) = PrepareImageForAi(rawBytes, rawMime);
 
         var catalogHints = catalogItems.Count > 0
@@ -612,6 +680,11 @@ public class GeminiInvoiceScannerService
         var requestJson = JsonSerializer.Serialize(requestBody);
 
         var (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(primaryModel, cleanKey, requestJson, cancellationToken);
+        if (!ok && statusCode is System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.TooManyRequests)
+        {
+            await Task.Delay(1200, cancellationToken);
+            (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(primaryModel, cleanKey, requestJson, cancellationToken);
+        }
         if (!ok && ShouldFallbackOnStatus(statusCode))
         {
             var listResult = await ListAvailableModelsAsync(cleanKey, cancellationToken);
@@ -693,7 +766,8 @@ public class GeminiInvoiceScannerService
         var clean = StripMarkdownCodeFences(jsonPayload);
         var dto = JsonSerializer.Deserialize<GeminiInvoiceJsonDto>(clean, new JsonSerializerOptions
         {
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            NumberHandling = JsonNumberHandling.AllowReadingFromString
         }) ?? new GeminiInvoiceJsonDto();
 
         var result = new ScannedInvoiceResult
@@ -710,7 +784,9 @@ public class GeminiInvoiceScannerService
 
         foreach (var l in dto.Lines ?? new List<GeminiLineJsonDto>())
         {
-            var rawName = l.ItemName.Trim();
+            var rawName = (l.ItemName ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(rawName))
+                continue;
             var qty = l.Quantity > 0 ? l.Quantity : 1m;
             var unitCost = l.UnitCostPrice > 0 ? l.UnitCostPrice : (qty > 0 ? Math.Round(l.TotalCost / qty, 2) : 0m);
             var totalCost = l.TotalCost > 0 ? l.TotalCost : Math.Round(qty * unitCost, 2);
@@ -810,7 +886,13 @@ public class GeminiInvoiceScannerService
             if (normItem.Contains(normInput, StringComparison.Ordinal) || normInput.Contains(normItem, StringComparison.Ordinal))
             {
                 double lenRatio = (double)Math.Min(normItem.Length, normInput.Length) / Math.Max(normItem.Length, normInput.Length);
-                return (item, lenRatio >= 0.7 ? MatchConfidence.High : MatchConfidence.Low);
+                double containScore = 0.60 + (0.17 * lenRatio);
+                if (containScore > bestScore)
+                {
+                    bestScore = containScore;
+                    best = item;
+                }
+                continue;
             }
 
             var itemTokens = normItem.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -873,7 +955,16 @@ public class GeminiInvoiceScannerService
         if (t.StartsWith("```"))
         {
             var firstNewline = t.IndexOf('\n');
-            if (firstNewline >= 0) t = t[(firstNewline + 1)..];
+            if (firstNewline >= 0)
+            {
+                t = t[(firstNewline + 1)..];
+            }
+            else
+            {
+                t = t[3..];
+                if (t.StartsWith("json", StringComparison.OrdinalIgnoreCase))
+                    t = t[4..];
+            }
             if (t.EndsWith("```")) t = t[..^3];
         }
         return t.Trim();

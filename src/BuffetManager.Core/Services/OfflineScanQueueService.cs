@@ -230,10 +230,16 @@ public sealed class OfflineScanQueueService : IDisposable
                 job.ErrorMessage = null;
                 return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            catch (OperationCanceledException ex) when (ex is not TaskCanceledException && jobCts.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 // Job was cancelled/deleted mid-flight by user
                 return null;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // App shutdown/worker stop — leave job Queued without burning RetryCount
+                job.Status = PendingScanStatus.Queued;
+                return await TrySaveJobAsync(db, job, CancellationToken.None) ? null : null;
             }
             catch (Exception ex) when (IsTransientOrNetworkException(ex))
             {
@@ -245,7 +251,7 @@ public sealed class OfflineScanQueueService : IDisposable
             catch (Exception ex)
             {
                 job.Status = PendingScanStatus.Failed;
-                job.RetryCount++;
+                job.RetryCount = IsPermanentFailure(ex) ? 15 : job.RetryCount + 1;
                 job.ErrorMessage = ex.Message;
                 return await TrySaveJobAsync(db, job, CancellationToken.None) ? job : null;
             }
@@ -304,6 +310,7 @@ public sealed class OfflineScanQueueService : IDisposable
             try { activeCts.Cancel(); } catch { }
         }
 
+        await _gate.WaitAsync();
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
@@ -325,6 +332,10 @@ public sealed class OfflineScanQueueService : IDisposable
         catch (DbUpdateConcurrencyException)
         {
             // Ignore if deleted concurrently
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -369,6 +380,13 @@ public sealed class OfflineScanQueueService : IDisposable
         }
         return false;
     }
+
+    private static bool IsPermanentFailure(Exception ex) =>
+        ex is FileNotFoundException ||
+        (ex is HttpRequestException httpEx && httpEx.StatusCode is
+            HttpStatusCode.BadRequest or
+            HttpStatusCode.Unauthorized or
+            HttpStatusCode.Forbidden);
 
     public void Dispose() => Stop();
 }

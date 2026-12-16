@@ -315,11 +315,18 @@ public class BuffetDbContext : DbContext
     {
         EnforceAuditImmutability();
         var pending = CapturePendingAuditEntries();
-        var result = base.SaveChanges(acceptAllChangesOnSuccess);
-        if (pending.Count > 0)
+        if (pending.Count == 0 || Database.CurrentTransaction != null || !Database.IsRelational())
         {
-            PersistAuditEntries(pending);
+            var res = base.SaveChanges(acceptAllChangesOnSuccess);
+            if (pending.Count > 0)
+                PersistAuditEntries(pending);
+            return res;
         }
+
+        using var tx = Database.BeginTransaction();
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        PersistAuditEntries(pending);
+        tx.Commit();
         return result;
     }
 
@@ -329,11 +336,18 @@ public class BuffetDbContext : DbContext
     {
         EnforceAuditImmutability();
         var pending = CapturePendingAuditEntries();
-        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (pending.Count > 0)
+        if (pending.Count == 0 || Database.CurrentTransaction != null || !Database.IsRelational())
         {
-            await PersistAuditEntriesAsync(pending, cancellationToken);
+            var res = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (pending.Count > 0)
+                await PersistAuditEntriesAsync(pending, cancellationToken);
+            return res;
         }
+
+        await using var tx = await Database.BeginTransactionAsync(cancellationToken);
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await PersistAuditEntriesAsync(pending, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
         return result;
     }
 

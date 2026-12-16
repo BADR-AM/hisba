@@ -13,9 +13,18 @@ namespace BuffetManager.Core.Services;
 
 public class LocalSyncServerService : IDisposable
 {
+    private sealed record WsClientEntry(NetworkStream Stream, SemaphoreSlim WriteLock) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { Stream.Dispose(); } catch { }
+            try { WriteLock.Dispose(); } catch { }
+        }
+    }
+
     private const int MaxUploadedImageBytes = 5 * 1024 * 1024;
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
-    private readonly ConcurrentDictionary<Guid, NetworkStream> _wsClients = new();
+    private readonly ConcurrentDictionary<Guid, WsClientEntry> _wsClients = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private DateTime _lastMobileActivityUtc = DateTime.MinValue;
@@ -54,37 +63,63 @@ public class LocalSyncServerService : IDisposable
         _lastMobileActivityUtc = DateTime.MinValue;
         foreach (var kv in _wsClients.ToArray())
         {
-            if (_wsClients.TryRemove(kv.Key, out var wsStream))
-            {
-                try { wsStream.Dispose(); } catch { }
-            }
+            if (_wsClients.TryRemove(kv.Key, out var entry))
+                entry.Dispose();
         }
         StatusChanged?.Invoke();
+    }
+
+    private static bool IsVirtualOrTunnelAdapter(NetworkInterface ni)
+    {
+        var desc = $"{ni.Name} {ni.Description}";
+        return desc.Contains("Virtual", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Docker", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("TAP-", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Radmin", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase) ||
+               desc.Contains("Pseudo", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string DetectLanIpAddress()
     {
         try
         {
+            var candidates192 = new List<string>();
+            var candidates10 = new List<string>();
+            var candidates172 = new List<string>();
+
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (ni.OperationalStatus != OperationalStatus.Up) continue;
                 if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-                if (ni.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase) ||
-                    ni.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
-                    ni.Description.Contains("VMware", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                if (IsVirtualOrTunnelAdapter(ni)) continue;
 
                 foreach (var ua in ni.GetIPProperties().UnicastAddresses)
                 {
                     if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address))
                     {
+                        var bytes = ua.Address.GetAddressBytes();
                         var ip = ua.Address.ToString();
-                        if (ip.StartsWith("192.168.") || ip.StartsWith("10.") || ip.StartsWith("172."))
-                            return ip;
+                        if (bytes[0] == 192 && bytes[1] == 168)
+                            candidates192.Add(ip);
+                        else if (bytes[0] == 10)
+                            candidates10.Add(ip);
+                        else if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                            candidates172.Add(ip);
                     }
                 }
             }
+
+            if (candidates192.Count > 0) return candidates192[0];
+            if (candidates10.Count > 0) return candidates10[0];
+            if (candidates172.Count > 0) return candidates172[0];
 
             foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
             {
@@ -147,18 +182,35 @@ public class LocalSyncServerService : IDisposable
     public async Task BroadcastStateAsync()
     {
         if (_wsClients.IsEmpty) return;
-        var json = await BuildStatusJsonAsync();
-        var frame = BuildWsTextFrame(json);
-        foreach (var kv in _wsClients.ToArray())
+        try
         {
-            try
+            var json = await BuildStatusJsonAsync();
+            var frame = BuildWsTextFrame(json);
+            foreach (var kv in _wsClients.ToArray())
             {
-                await kv.Value.WriteAsync(frame);
+                var entry = kv.Value;
+                try
+                {
+                    await entry.WriteLock.WaitAsync();
+                    try
+                    {
+                        await entry.Stream.WriteAsync(frame);
+                    }
+                    finally
+                    {
+                        entry.WriteLock.Release();
+                    }
+                }
+                catch
+                {
+                    if (_wsClients.TryRemove(kv.Key, out var removed))
+                        removed.Dispose();
+                }
             }
-            catch
-            {
-                _wsClients.TryRemove(kv.Key, out _);
-            }
+        }
+        catch
+        {
+            // Keep broadcast safe against transient DB read failures
         }
     }
 
@@ -240,8 +292,15 @@ public class LocalSyncServerService : IDisposable
                 if (!IsTokenValid(req, allowQueryToken: true))
                 {
                     var unauthHtml = Encoding.UTF8.GetBytes(
-                        "<html lang=\"ar\" dir=\"rtl\"><body style=\"background:#0F172A;color:#F87171;font-family:sans-serif;text-align:center;padding:40px\">" +
-                        "<h2>401 — غير مصرح بالوصول</h2><p>انتهت صلاحية رمز الجلسة أو الرابط غير صحيح. يُرجى مسح كود QR الجديد من جهاز حِسبة.</p></body></html>");
+                        "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/></head>" +
+                        "<body style=\"background:#0F172A;color:#F8FAFC;font-family:system-ui,sans-serif;text-align:center;padding:32px\">" +
+                        "<div style=\"max-width:420px;margin:auto;background:#1E293B;border:1px solid #334155;border-radius:16px;padding:24px\">" +
+                        "<h2 style=\"color:#F59E0B;margin-top:0\">الجلسة منتهية أو غير مصرح بالوصول</h2>" +
+                        "<p style=\"color:#94A3B8;font-size:14px\">يُرجى إعادة مسح كود QR من برنامج حِسبة، أو لصق رمز الجلسة (Session Token) أدناه:</p>" +
+                        "<form onsubmit=\"event.preventDefault();var t=document.getElementById('tok').value.trim();if(t)location.href='/hisba-sync?token='+encodeURIComponent(t);\">" +
+                        "<input id=\"tok\" type=\"text\" placeholder=\"ألصق رمز الجلسة هنا...\" style=\"width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0F172A;color:#fff;margin-bottom:10px;text-align:center\" />" +
+                        "<button type=\"submit\" style=\"width:100%;padding:12px;border:none;border-radius:10px;background:#10B981;color:#0F172A;font-weight:700\">فتح المزامنة</button>" +
+                        "</form></div></body></html>");
                     await WriteHttpResponseAsync(stream, 401, "text/html; charset=utf-8", unauthHtml);
                     return;
                 }
@@ -293,6 +352,11 @@ public class LocalSyncServerService : IDisposable
                     await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
                 }
+                catch (Exception ex) when (ex is JsonException or FormatException)
+                {
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"تنسيق البيانات المرسلة غير صالح\"}"));
+                }
                 return;
             }
 
@@ -304,17 +368,24 @@ public class LocalSyncServerService : IDisposable
                     return;
                 }
                 MarkMobileActivity();
-                var (audit, inboxItem) = await SaveMobileAuditDraftAsync(req.Body);
-                var respJson = JsonSerializer.Serialize(new
+                try
                 {
-                    ok = true,
-                    auditId = audit.Id,
-                    message = "تم حفظ مسودة الجرد وإرسالها للمراجعة على جهاز الضابط"
-                });
-                await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
-                AuditDraftReceived?.Invoke(audit);
-                InboxItemReceived?.Invoke(inboxItem);
-                _ = BroadcastStateAsync();
+                    var (audit, inboxItem) = await SaveMobileAuditDraftAsync(req.Body);
+                    var respJson = JsonSerializer.Serialize(new
+                    {
+                        ok = true,
+                        auditId = audit.Id,
+                        message = "تم حفظ مسودة الجرد وإرسالها للمراجعة على جهاز الضابط"
+                    });
+                    await WriteHttpResponseAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(respJson));
+                    AuditDraftReceived?.Invoke(audit);
+                    _ = BroadcastStateAsync();
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException)
+                {
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"بيانات مسودة الجرد غير صالحة\"}"));
+                }
                 return;
             }
 
@@ -367,6 +438,11 @@ public class LocalSyncServerService : IDisposable
                 {
                     await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException)
+                {
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"تنسيق البيانات المرسلة غير صالح\"}"));
                 }
                 return;
             }
@@ -430,14 +506,23 @@ public class LocalSyncServerService : IDisposable
         await stream.WriteAsync(Encoding.ASCII.GetBytes(handshake), ct);
 
         var id = Guid.NewGuid();
-        _wsClients[id] = stream;
+        var entry = new WsClientEntry(stream, new SemaphoreSlim(1, 1));
+        _wsClients[id] = entry;
         _lastMobileActivityUtc = DateTime.UtcNow;
         StatusChanged?.Invoke();
 
         try
         {
             var initialJson = await BuildStatusJsonAsync();
-            await stream.WriteAsync(BuildWsTextFrame(initialJson), ct);
+            await entry.WriteLock.WaitAsync(ct);
+            try
+            {
+                await stream.WriteAsync(BuildWsTextFrame(initialJson), ct);
+            }
+            finally
+            {
+                entry.WriteLock.Release();
+            }
 
             var buf = new byte[1024];
             while (!ct.IsCancellationRequested)
@@ -445,8 +530,20 @@ public class LocalSyncServerService : IDisposable
                 var read = await stream.ReadAsync(buf, ct);
                 if (read <= 0) break;
                 _lastMobileActivityUtc = DateTime.UtcNow;
-                // Check for close frame (opcode 8)
-                if ((buf[0] & 0x0F) == 8) break;
+                int opcode = buf[0] & 0x0F;
+                if (opcode == 8) break;
+                if (opcode == 9)
+                {
+                    await entry.WriteLock.WaitAsync(ct);
+                    try
+                    {
+                        await stream.WriteAsync(new byte[] { 0x8A, 0x00 }, ct);
+                    }
+                    finally
+                    {
+                        entry.WriteLock.Release();
+                    }
+                }
             }
         }
         catch
@@ -455,7 +552,8 @@ public class LocalSyncServerService : IDisposable
         }
         finally
         {
-            _wsClients.TryRemove(id, out _);
+            if (_wsClients.TryRemove(id, out var removed))
+                removed.Dispose();
             StatusChanged?.Invoke();
         }
     }
@@ -672,7 +770,7 @@ public class LocalSyncServerService : IDisposable
             SenderLabel = string.IsNullOrWhiteSpace(countedBy) ? "جوال الكاشير" : countedBy.Trim(),
             SourceTypeHint = InvoiceSourceType.Gameya,
             Note = $"[مسودة جرد ميداني #{cycle.Name}] الفعلي: {actualFloor:N2} ج — {audit.Notes}",
-            IsProcessed = false
+            IsProcessed = true
         };
         db.MobileInboxItems.Add(inbox);
         await db.SaveChangesAsync();
@@ -812,7 +910,7 @@ public class LocalSyncServerService : IDisposable
             while (offset < contentLen)
             {
                 int r = await stream.ReadAsync(body, offset, contentLen - offset, ct);
-                if (r <= 0) break;
+                if (r <= 0) return null;
                 offset += r;
             }
         }
@@ -857,6 +955,7 @@ public class LocalSyncServerService : IDisposable
         {
             200 => "OK",
             204 => "No Content",
+            400 => "Bad Request",
             401 => "Unauthorized",
             413 => "Payload Too Large",
             _ => "Not Found"

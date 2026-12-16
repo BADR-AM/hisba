@@ -47,10 +47,13 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
     [ObservableProperty] private string _statusMessage = string.Empty;
 
+    private decimal _editingPaymentOriginalAmount;
+    private int? _editingReturnSupplierId;
+
     public bool IsExternalReturn => ReturnSourceType == ReturnSourceType.External;
     public bool IsGameyaReturn => ReturnSourceType == ReturnSourceType.Gameya;
     public bool IsWasteReturn => ReturnSourceType == ReturnSourceType.WasteOrDamage;
-    public decimal PreviewDebtAfterPayment => Math.Max(0m, CurrentGameyaDebt - PaymentAmount);
+    public decimal PreviewDebtAfterPayment => Math.Max(0m, CurrentGameyaDebt + _editingPaymentOriginalAmount - PaymentAmount);
 
     partial void OnPaymentAmountChanged(decimal value) => OnPropertyChanged(nameof(PreviewDebtAfterPayment));
     partial void OnCurrentGameyaDebtChanged(decimal value) => OnPropertyChanged(nameof(PreviewDebtAfterPayment));
@@ -60,6 +63,8 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsExternalReturn));
         OnPropertyChanged(nameof(IsGameyaReturn));
         OnPropertyChanged(nameof(IsWasteReturn));
+        if (value == ReturnSourceType.External && ReturnCashRefunded == 0m && ReturnCost > 0m)
+            ReturnCashRefunded = ReturnCost;
     }
 
     partial void OnSelectedReturnCatalogItemChanged(CatalogItem? value)
@@ -116,6 +121,7 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     public void BeginNewReturn(ReturnSourceType initialType = ReturnSourceType.Gameya)
     {
         EditingReturnId = 0;
+        _editingReturnSupplierId = null;
         ReturnSourceType = initialType;
         ReturnDate = DateTime.Today;
         SelectedReturnCatalogItem = null;
@@ -131,6 +137,7 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     public void BeginEditReturn(ReturnRecord record)
     {
         EditingReturnId = record.Id;
+        _editingReturnSupplierId = record.SupplierId;
         ReturnSourceType = record.SourceType;
         ReturnDate = record.ReturnDate;
         SelectedReturnCatalogItem = null;
@@ -146,23 +153,27 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     public void BeginNewPayment()
     {
         EditingPaymentId = 0;
+        _editingPaymentOriginalAmount = 0m;
         PaymentDate = DateTime.Today;
         PaymentAmount = 0m;
         PaymentReceiptRef = string.Empty;
         PaidFromBuffetCash = true;
         PaymentNotes = string.Empty;
         StatusMessage = string.Empty;
+        OnPropertyChanged(nameof(PreviewDebtAfterPayment));
     }
 
     public void BeginEditPayment(GameyaPayment payment)
     {
         EditingPaymentId = payment.Id;
+        _editingPaymentOriginalAmount = payment.Amount;
         PaymentDate = payment.PaymentDate;
         PaymentAmount = payment.Amount;
         PaymentReceiptRef = payment.ReceiptRef ?? string.Empty;
         PaidFromBuffetCash = payment.PaidFromBuffetCash;
         PaymentNotes = payment.Notes ?? string.Empty;
         StatusMessage = string.Empty;
+        OnPropertyChanged(nameof(PreviewDebtAfterPayment));
     }
 
     [RelayCommand]
@@ -173,58 +184,77 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(ReturnDescription))
         {
             StatusMessage = "يرجى كتابة بيان المرتجع أو التالف.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
-        if (ReturnCost < 0 || ReturnSellValue < 0)
+        if (ReturnCost < 0 || ReturnSellValue < 0 || ReturnCashRefunded < 0)
         {
             StatusMessage = "القيم لا يمكن أن تكون سالبة.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var cycle = await acct.GetOrCreateActiveCycleAsync();
-
-        int? supplierId = null;
-        if (ReturnSourceType == ReturnSourceType.Gameya)
-            supplierId = (await db.Suppliers.FirstOrDefaultAsync(s => s.IsGameya))?.Id;
-        else if (ReturnSourceType == ReturnSourceType.External)
-            supplierId = (await db.Suppliers.FirstOrDefaultAsync(s => !s.IsGameya))?.Id;
-
-        var record = new ReturnRecord
+        try
         {
-            Id = EditingReturnId,
-            CycleId = cycle.Id,
-            ReturnDate = ReturnDate.Date,
-            SourceType = ReturnSourceType,
-            SupplierId = supplierId,
-            Description = ReturnDescription.Trim(),
-            TotalCostReturned = ReturnCost,
-            TotalSellReturned = ReturnSellValue,
-            CashRefunded = ReturnSourceType == ReturnSourceType.External ? ReturnCashRefunded : 0m,
-            Notes = string.IsNullOrWhiteSpace(ReturnNotes) ? null : ReturnNotes.Trim()
-        };
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
 
-        await acct.RecordReturnAsync(record);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
+            int? supplierId = null;
+            if (ReturnSourceType == ReturnSourceType.Gameya)
+                supplierId = (await db.Suppliers.FirstOrDefaultAsync(s => s.IsGameya))?.Id;
+            else if (ReturnSourceType == ReturnSourceType.External)
+                supplierId = _editingReturnSupplierId ?? (await db.Suppliers.FirstOrDefaultAsync(s => !s.IsGameya))?.Id;
 
-        var actionWord = EditingReturnId > 0 ? "تحديث" : "تسجيل";
-        BeginNewReturn();
-        _appState.ShowToast($"تم {actionWord} المرتجع وتحديث الأرضية وحساب الجمعية.");
-        return true;
+            var record = new ReturnRecord
+            {
+                Id = EditingReturnId,
+                CycleId = cycle.Id,
+                ReturnDate = ReturnDate.Date,
+                SourceType = ReturnSourceType,
+                SupplierId = supplierId,
+                Description = ReturnDescription.Trim(),
+                TotalCostReturned = ReturnCost,
+                TotalSellReturned = ReturnSellValue,
+                CashRefunded = ReturnSourceType == ReturnSourceType.External ? ReturnCashRefunded : 0m,
+                Notes = string.IsNullOrWhiteSpace(ReturnNotes) ? null : ReturnNotes.Trim()
+            };
+
+            await acct.RecordReturnAsync(record);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+
+            var actionWord = EditingReturnId > 0 ? "تحديث" : "تسجيل";
+            BeginNewReturn();
+            _appState.ShowToast($"تم {actionWord} المرتجع وتحديث الأرضية وحساب الجمعية.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حفظ المرتجع: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+            return false;
+        }
     }
 
     [RelayCommand]
     private async Task DeleteReturnAsync(ReturnRecord? record)
     {
         if (record == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        await acct.DeleteReturnAsync(record.Id);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        _appState.ShowToast("تم حذف سجل المرتجع وإعادة احتساب الأرصدة.");
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            await acct.DeleteReturnAsync(record.Id);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            _appState.ShowToast("تم حذف سجل المرتجع وإعادة احتساب الأرصدة.");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حذف المرتجع: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -235,31 +265,41 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         if (PaymentAmount <= 0)
         {
             StatusMessage = "يرجى إدخال مبلغ سداد صحيح أكبر من صفر.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var cycle = await acct.GetOrCreateActiveCycleAsync();
-
-        await acct.RecordGameyaPaymentAsync(new GameyaPayment
+        try
         {
-            Id = EditingPaymentId,
-            CycleId = cycle.Id,
-            PaymentDate = PaymentDate.Date,
-            Amount = PaymentAmount,
-            ReceiptRef = string.IsNullOrWhiteSpace(PaymentReceiptRef) ? null : PaymentReceiptRef.Trim(),
-            PaidFromBuffetCash = PaidFromBuffetCash,
-            Notes = string.IsNullOrWhiteSpace(PaymentNotes) ? null : PaymentNotes.Trim()
-        });
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
 
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
+            await acct.RecordGameyaPaymentAsync(new GameyaPayment
+            {
+                Id = EditingPaymentId,
+                CycleId = cycle.Id,
+                PaymentDate = PaymentDate.Date,
+                Amount = PaymentAmount,
+                ReceiptRef = string.IsNullOrWhiteSpace(PaymentReceiptRef) ? null : PaymentReceiptRef.Trim(),
+                PaidFromBuffetCash = PaidFromBuffetCash,
+                Notes = string.IsNullOrWhiteSpace(PaymentNotes) ? null : PaymentNotes.Trim()
+            });
 
-        var actionWord = EditingPaymentId > 0 ? "تحديث" : "تسجيل";
-        BeginNewPayment();
-        _appState.ShowToast($"تم {actionWord} دفعة السداد! المتبقي للجمعية: {CurrentGameyaDebt:N2} ج.م");
-        return true;
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+
+            var actionWord = EditingPaymentId > 0 ? "تحديث" : "تسجيل";
+            BeginNewPayment();
+            _appState.ShowToast($"تم {actionWord} دفعة السداد! المتبقي للجمعية: {CurrentGameyaDebt:N2} ج.م");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حفظ السداد: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+            return false;
+        }
     }
 
     [RelayCommand]

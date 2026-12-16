@@ -50,9 +50,10 @@
 
         <Grid Grid.Row="2" Margin="24,18">
             <!-- Step 1 -->
-            <Border x:Name="Step1Panel" Style="{StaticResource ModernCardStyle}" VerticalAlignment="Top">
+            <ScrollViewer x:Name="Step1Panel" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource ModernCardStyle}" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="1. أدخل اسم الصنف واختر مجموعته" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,0,0,14" />
+                    <TextBlock Text="1. أدخل اسم الصنف واختر مجموعته" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,14" />
 
                     <TextBlock Text="اسم الصنف (كما يظهر في الفواتير والبحث)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="ItemNameBox" Text="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: كرتونة شيبسي تايجر 5ج - 24 كيس" Height="42" Margin="0,0,0,14" />
@@ -76,11 +77,12 @@
                     <CheckBox Content="صنف نشط (يظهر في البحث ومقترحات الشراء وتطبيق الموبايل)" IsChecked="{Binding ItemIsActive}" FontSize="13" />
                 </StackPanel>
             </Border>
+            </ScrollViewer>
 
             <!-- Step 2 -->
             <ScrollViewer x:Name="Step2Panel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="2. كيف يُباع ويُتربح هذا الصنف؟" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,0,10" />
+                    <TextBlock Text="2. كيف يُباع ويُتربح هذا الصنف؟" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,0,10" />
 
                     <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
@@ -93,21 +95,21 @@
 
                         <RadioButton x:Name="ModeUnitBtn" Grid.Column="0" GroupName="WizCatMode" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="UnitBased" Click="PricingCard_Click">
                             <StackPanel>
-                                <TextBlock Text="كرتونة تتباع بالقطعة" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" />
+                                <TextBlock Text="كرتونة تتباع بالقطعة" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                                 <TextBlock Text="تُحسب: عدد الوحدات × سعر الوحدة (مثال: 24 كيس × 5 ج)." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton x:Name="ModeDirectBtn" Grid.Column="2" GroupName="WizCatMode" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="DirectPrice" Click="PricingCard_Click">
                             <StackPanel>
-                                <TextBlock Text="سعر بيع مباشر للعبوة" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" />
+                                <TextBlock Text="سعر بيع مباشر للعبوة" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
                                 <TextBlock Text="العبوة لها سعر بيع واحد إجمالي (مثال: علبة سجائر أو باكو)." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton x:Name="ModeZeroBtn" Grid.Column="4" GroupName="WizCatMode" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="ConsumableZero" Click="PricingCard_Click">
                             <StackPanel>
-                                <TextBlock Text="خامة تشغيل (بدون بيع)" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                <TextBlock Text="خامة تشغيل (بدون بيع)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                                 <TextBlock Text="كالسكر والأكواب والملاعق — تزيد التكلفة فقط دون تربيح." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </RadioButton>
@@ -117,31 +119,29 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="آخر تكلفة شراء (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding DefaultCostPrice, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding DefaultCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" Visibility="{Binding IsUnitBased, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" MinWidth="175" Visibility="{Binding IsUnitBased, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="عدد الوحدات بالعبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding UnitsPerPack, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="4" Visibility="{Binding IsConsumable, Converter={StaticResource InvBoolToVis}}">
+                            <StackPanel Grid.Column="2" Margin="12,0,0,0" MinWidth="195" Visibility="{Binding IsConsumable, Converter={StaticResource InvBoolToVis}}">
                                 <TextBlock Text="سعر بيع الوحدة / العبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding DefaultUnitSellPrice, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding DefaultUnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Live Calculated Sell & Margin Card -->
-                    <Border Style="{StaticResource CompactCardStyle}" BorderBrush="{StaticResource AccentEmeraldBrush}" BorderThickness="1.2">
+                    <Border Style="{StaticResource CompactCardStyle}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.2">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -151,17 +151,17 @@
 
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="سعر البيع المتربح للعبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding DefaultSellPrice, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,3,0,0" />
+                                <TextBlock Text="{Binding DefaultSellPrice, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,3,0,0" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="صافي الربح للعبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding PreviewProfitAmount, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,3,0,0" />
+                                <TextBlock Text="{Binding PreviewProfitAmount, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,3,0,0" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="نسبة الهامش" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding PreviewProfitPercent, StringFormat='{}{0:N1}%'}" FlowDirection="LeftToRight" HorizontalAlignment="Right" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,3,0,0" />
+                                <TextBlock Text="{Binding PreviewProfitPercent, StringFormat='{}{0:N1}%'}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,3,0,0" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -179,7 +179,7 @@
                 </Grid.ColumnDefinitions>
 
                 <ui:Button Grid.Column="0" Content="إلغاء" Appearance="Secondary" Height="38" Padding="18,0" Click="Cancel_Click" />
-                <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{StaticResource AccentAmberBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" />
+                <TextBlock x:Name="ErrorText" Grid.Column="1" Text="" Foreground="{DynamicResource ErrorTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="14,0" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />

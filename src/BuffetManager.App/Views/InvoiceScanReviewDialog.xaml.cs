@@ -22,6 +22,14 @@ public partial class InvoiceScanReviewDialog : FluentWindow
         ImportSelectColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Visible : Visibility.Collapsed;
         CategorySelectColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Visible : Visibility.Collapsed;
         QtyColumn.Visibility = _vm.IsCatalogImportMode ? Visibility.Collapsed : Visibility.Visible;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Cancel_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+        };
         LoadPreviewImage();
     }
 

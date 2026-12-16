@@ -67,7 +67,7 @@
                             <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="إجمالي المبيعات المخصومة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding DailyRevenueReport.TotalFloorSalesDeducted, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding DailyRevenueReport.TotalFloorSalesDeducted, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}">
@@ -79,13 +79,13 @@
                             <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="صافي الكاش المسحوب بالشهر" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding DailyRevenueReport.TotalNetCashCollected, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding DailyRevenueReport.TotalNetCashCollected, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="إجمالي سداد الجمعية بالشهر" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding DailyRevenueReport.TotalGameyaPayments, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding DailyRevenueReport.TotalGameyaPayments, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -93,17 +93,17 @@
                         <Border Style="{StaticResource ModernCardStyle}">
                             <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding DailyRevenueReport.Rows}" IsReadOnly="True" MaxHeight="440">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="96" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="جمعية تكلفة" Binding="{Binding GameyaInvoicesCost, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="جمعية متربح" Binding="{Binding GameyaInvoicesSell, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="خارجي فوري" Binding="{Binding ExternalGoodsCost, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="مصروفات" Binding="{Binding OperatingExpenses, StringFormat=N2}" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="مرتجعات" Binding="{Binding ReturnsSellDeducted, StringFormat=N2}" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="مبيعات مخصومة" Binding="{Binding FloorSalesDeducted, StringFormat=N2}" Width="112" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="صافي الكاش المسحوب" Binding="{Binding NetCashCollected, StringFormat=N2}" Width="130" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="سداد جمعية" Binding="{Binding GameyaPaymentsMade, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="الأرضية" Binding="{Binding FloorEndOfDay, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="دين الجمعية" Binding="{Binding GameyaDebtEndOfDay, StringFormat=N2}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="جمعية تكلفة" Binding="{Binding GameyaInvoicesCost, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="جمعية متربح" Binding="{Binding GameyaInvoicesSell, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="خارجي فوري" Binding="{Binding ExternalGoodsCost, StringFormat=N2}" Width="0.8*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="مصروفات" Binding="{Binding OperatingExpenses, StringFormat=N2}" Width="0.75*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="مرتجعات" Binding="{Binding ReturnsSellDeducted, StringFormat=N2}" Width="0.75*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="مبيعات مخصومة" Binding="{Binding FloorSalesDeducted, StringFormat=N2}" Width="*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="صافي الكاش المسحوب" Binding="{Binding NetCashCollected, StringFormat=N2}" Width="1.1*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="سداد جمعية" Binding="{Binding GameyaPaymentsMade, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="الأرضية" Binding="{Binding FloorEndOfDay, StringFormat=N2}" Width="0.95*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="دين الجمعية" Binding="{Binding GameyaDebtEndOfDay, StringFormat=N2}" Width="0.95*" ElementStyle="{StaticResource LtrCellStyle}" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
@@ -121,19 +121,19 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                    <TextBlock Text="من:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <DatePicker SelectedDate="{Binding ProfitFromDate}" FlowDirection="LeftToRight" Margin="0,0,10,0" Height="36" />
-                                    <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <DatePicker SelectedDate="{Binding ProfitToDate}" FlowDirection="LeftToRight" Margin="0,0,10,0" Height="36" />
-                                    <ui:Button Content="احسب" Appearance="Primary" Height="36" Margin="0,0,6,0" Command="{Binding GenerateAllReportsCommand}" />
-                                    <ui:Button Content="الشهر المحدد" Appearance="Secondary" Height="36" Margin="0,0,6,0" Command="{Binding SetProfitPeriodThisMonthCommand}" />
-                                    <ui:Button Content="الدورة كاملة" Appearance="Secondary" Height="36" Command="{Binding SetProfitPeriodWholeCycleCommand}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <ui:Button Content="طباعة / تصدير PDF" Appearance="Success" Height="36" Margin="0,0,8,0" Click="ExportGeneralProfitPdf_Click" />
-                                    <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Click="ExportGeneralProfitExcel_Click" />
-                                </StackPanel>
+                                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="من:" VerticalAlignment="Center" Margin="0,0,6,4" />
+                                    <DatePicker SelectedDate="{Binding ProfitFromDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="36" />
+                                    <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,6,4" />
+                                    <DatePicker SelectedDate="{Binding ProfitToDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="36" />
+                                    <ui:Button Content="احسب" Appearance="Primary" Height="36" Margin="0,0,6,4" Command="{Binding GenerateAllReportsCommand}" />
+                                    <ui:Button Content="الشهر المحدد" Appearance="Secondary" Height="36" Margin="0,0,6,4" Command="{Binding SetProfitPeriodThisMonthCommand}" />
+                                    <ui:Button Content="الدورة كاملة" Appearance="Secondary" Height="36" Margin="0,0,6,4" Command="{Binding SetProfitPeriodWholeCycleCommand}" />
+                                </WrapPanel>
+                                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:Button Content="طباعة / تصدير PDF" Appearance="Success" Height="36" Margin="0,0,8,4" Click="ExportGeneralProfitPdf_Click" />
+                                    <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Margin="0,0,0,4" Click="ExportGeneralProfitExcel_Click" />
+                                </WrapPanel>
                             </Grid>
                         </Border>
 
@@ -158,10 +158,10 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource BlueKpiBgBrush}" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1">
+                            <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1">
                                 <StackPanel>
                                     <TextBlock Text="هامش ربح البضاعة (التربيح)" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding GeneralProfitReport.GrossInvoicesProfit, Converter={StaticResource CurrencyConverter}}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentBlueBrush}" Margin="0,6,0,4" />
+                                    <TextBlock Text="{Binding GeneralProfitReport.GrossInvoicesProfit, Converter={StaticResource CurrencyConverter}}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,6,0,4" />
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="يتضمن خصم خامات:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
                                         <TextBlock Text="{Binding GeneralProfitReport.ConsumablesCostIncluded, Converter={StaticResource CurrencyConverter}}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -169,10 +169,10 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource CyanKpiBgBrush}" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1">
+                            <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource CyanKpiBgBrush}" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1">
                                 <StackPanel>
                                     <TextBlock Text="التحقق المالي الشامل (أرضية + كاش - ديون)" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding GeneralProfitReport.BalanceVerificationProfit, Converter={StaticResource CurrencyConverter}}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,6,0,4" />
+                                    <TextBlock Text="{Binding GeneralProfitReport.BalanceVerificationProfit, Converter={StaticResource CurrencyConverter}}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,6,0,4" />
                                     <TextBlock Text="يطابق صافي الربح بعد الجرد بنسبة 100%" FontSize="12" Foreground="{StaticResource AccentGreenBrush}" />
                                 </StackPanel>
                             </Border>
@@ -215,7 +215,7 @@
                                         <TextBlock Grid.Column="0" Text="فواتير الجمعية" Foreground="{DynamicResource PrimaryTextBrush}" />
                                         <TextBlock Grid.Column="1" Text="{Binding GeneralProfitReport.GameyaCost, StringFormat=N2}" FlowDirection="LeftToRight" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding GeneralProfitReport.GameyaSell, StringFormat=N2}" FlowDirection="LeftToRight" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.GameyaMargin, StringFormat='\u200E+{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.GameyaMargin, StringFormat='&#x200E;+{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" />
                                     </Grid>
 
                                     <Grid Margin="0,0,0,8">
@@ -228,7 +228,7 @@
                                         <TextBlock Grid.Column="0" Text="خارجي (بضاعة)" Foreground="{DynamicResource PrimaryTextBrush}" />
                                         <TextBlock Grid.Column="1" Text="{Binding GeneralProfitReport.ExternalGoodsCost, StringFormat=N2}" FlowDirection="LeftToRight" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding GeneralProfitReport.ExternalGoodsSell, StringFormat=N2}" FlowDirection="LeftToRight" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.ExternalGoodsMargin, StringFormat='\u200E+{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.ExternalGoodsMargin, StringFormat='&#x200E;+{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" />
                                     </Grid>
 
                                     <Grid Margin="0,0,0,8">
@@ -241,7 +241,7 @@
                                         <TextBlock Grid.Column="0" Text="المرتجعات والهالك" Foreground="{StaticResource AccentRedBrush}" />
                                         <TextBlock Grid.Column="1" Text="-" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="-" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.TotalReturnsProfitImpact, StringFormat='\u200E-{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.TotalReturnsProfitImpact, StringFormat='&#x200E;-{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" />
                                     </Grid>
 
                                     <Grid Margin="0,0,0,8">
@@ -254,7 +254,7 @@
                                         <TextBlock Grid.Column="0" Text="مصروفات تشغيلية" Foreground="{StaticResource AccentRedBrush}" />
                                         <TextBlock Grid.Column="1" Text="{Binding GeneralProfitReport.OperatingExpensesCost, StringFormat=N2}" FlowDirection="LeftToRight" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="0.00" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.OperatingExpensesCost, StringFormat='\u200E-{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding GeneralProfitReport.OperatingExpensesCost, StringFormat='&#x200E;-{0:N2}'}" FlowDirection="LeftToRight" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" />
                                     </Grid>
 
                                     <Grid>
@@ -277,11 +277,11 @@
                                     <TextBlock Text="تحليل الأرباح حسب المجموعات (ركن الشاي والإندومي)" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
                                     <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding GeneralProfitReport.CategoryBreakdown}" IsReadOnly="True" MaxHeight="240">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                            <DataGridTextColumn Header="التكلفة الكلية" Binding="{Binding TotalCost, StringFormat=N2}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="الخامات" Binding="{Binding ConsumablesCost, StringFormat=N2}" Width="82" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="98" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" Width="1.2*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="التكلفة الكلية" Binding="{Binding TotalCost, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="الخامات" Binding="{Binding ConsumablesCost, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -301,36 +301,36 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="افتتاحي:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                    <TextBlock Text="{Binding GameyaStatement.OpeningDebt, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Margin="0,0,16,0" />
+                                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="افتتاحي:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,4" />
+                                    <TextBlock Text="{Binding GameyaStatement.OpeningDebt, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Margin="0,0,16,4" />
 
-                                    <TextBlock Text="مسحوبات:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                    <TextBlock Text="{Binding GameyaStatement.TotalInvoicesDebit, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" Margin="0,0,16,0" />
+                                    <TextBlock Text="مسحوبات:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,4" />
+                                    <TextBlock Text="{Binding GameyaStatement.TotalInvoicesDebit, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" Margin="0,0,16,4" />
 
-                                    <TextBlock Text="مسدد:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                    <TextBlock Text="{Binding GameyaStatement.TotalPaymentsCredit, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" Margin="0,0,16,0" />
+                                    <TextBlock Text="مسدد:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,4" />
+                                    <TextBlock Text="{Binding GameyaStatement.TotalPaymentsCredit, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" Margin="0,0,16,4" />
 
-                                    <TextBlock Text="المتبقي:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                    <TextBlock Text="{Binding GameyaStatement.ClosingDebt, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <ui:Button Content="طباعة / تصدير PDF" Appearance="Success" Height="36" Margin="0,0,8,0" Click="ExportGameyaPdf_Click" />
-                                    <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Click="ExportGameyaExcel_Click" />
-                                </StackPanel>
+                                    <TextBlock Text="المتبقي:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,4" />
+                                    <TextBlock Text="{Binding GameyaStatement.ClosingDebt, Converter={StaticResource CurrencyConverter}}" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,4" />
+                                </WrapPanel>
+                                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:Button Content="طباعة / تصدير PDF" Appearance="Success" Height="36" Margin="0,0,8,4" Click="ExportGameyaPdf_Click" />
+                                    <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Margin="0,0,0,4" Click="ExportGameyaExcel_Click" />
+                                </WrapPanel>
                             </Grid>
                         </Border>
 
                         <Border Style="{StaticResource ModernCardStyle}">
                             <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding GameyaStatement.Rows}" IsReadOnly="True" MaxHeight="440">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="نوع الحركة" Binding="{Binding TransactionType}" Width="125" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="البيان / المرجع" Binding="{Binding Reference}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="الرصيد قبل" Binding="{Binding BalanceBefore, StringFormat=N2}" Width="110" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="مدين (+)" Binding="{Binding DebitAdded, StringFormat=N2}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="دائن (-)" Binding="{Binding CreditDeducted, StringFormat=N2}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="الرصيد بعد" Binding="{Binding BalanceAfter, StringFormat=N2}" Width="115" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='yyyy-MM-dd'}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="نوع الحركة" Binding="{Binding TransactionType}" Width="1.1*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="البيان / المرجع" Binding="{Binding Reference}" Width="1.5*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="الرصيد قبل" Binding="{Binding BalanceBefore, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="مدين (+)" Binding="{Binding DebitAdded, StringFormat=N2}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="دائن (-)" Binding="{Binding CreditDeducted, StringFormat=N2}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="الرصيد بعد" Binding="{Binding BalanceAfter, StringFormat=N2}" Width="*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
@@ -379,15 +379,15 @@
                                            FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
                                 <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding CycleComparison.Cycles}" IsReadOnly="True" MaxHeight="240">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="الدورة" Binding="{Binding CycleName}" Width="1.3*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                        <DataGridTextColumn Header="الأيام" Binding="{Binding ActiveDaysCount}" Width="62" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="إجمالي المبيعات" Binding="{Binding TotalSales, StringFormat=N2}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="تغير المبيعات %" Binding="{Binding SalesDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='مرجع'}" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="متوسط اليومي" Binding="{Binding DailyAverageSales, StringFormat=N2}" Width="110" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="110" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="تغير الربح %" Binding="{Binding NetProfitDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='مرجع'}" Width="98" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="هامش الربح %" Binding="{Binding ProfitMarginPercent, StringFormat='{}{0:N2}%'}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
-                                        <DataGridTextColumn Header="نسبة الهالك %" Binding="{Binding WasteRatioPercent, StringFormat='{}{0:N2}%'}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="الدورة" Binding="{Binding CycleName}" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="الأيام" Binding="{Binding ActiveDaysCount}" Width="0.55*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="إجمالي المبيعات" Binding="{Binding TotalSales, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="تغير المبيعات %" Binding="{Binding SalesDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='مرجع'}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="متوسط اليومي" Binding="{Binding DailyAverageSales, StringFormat=N2}" Width="0.95*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="0.95*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="تغير الربح %" Binding="{Binding NetProfitDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='مرجع'}" Width="0.85*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="هامش الربح %" Binding="{Binding ProfitMarginPercent, StringFormat='{}{0:N2}%'}" Width="0.8*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="نسبة الهالك %" Binding="{Binding WasteRatioPercent, StringFormat='{}{0:N2}%'}" Width="0.8*" ElementStyle="{StaticResource LtrCellStyle}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </StackPanel>
@@ -406,12 +406,12 @@
                                     <TextBlock Text="مقارنة الأرباح حسب المجموعات والفئات" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
                                     <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding CycleComparison.CategoryRows}" IsReadOnly="True" MaxHeight="260">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" Width="1.2*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                            <DataGridTextColumn Header="الدورة" Binding="{Binding CycleName}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                            <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="92" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                            <DataGridTextColumn Header="التغير %" Binding="{Binding ProfitDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='-'}" Width="78" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" Width="1.25*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="الدورة" Binding="{Binding CycleName}" Width="1.15*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="صافي الربح" Binding="{Binding NetProfit, StringFormat=N2}" Width="0.85*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="التغير %" Binding="{Binding ProfitDeltaPercent, StringFormat='{}{0:+#,##0.0;-#,##0.0;0.0}%', TargetNullValue='-'}" Width="0.75*" ElementStyle="{StaticResource LtrCellStyle}" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>

@@ -81,14 +81,14 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
-    private async void OpenInboxInWizard_Click(object sender, RoutedEventArgs e)
+    private void OpenInboxInWizard_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             if (sender is FrameworkElement fe && fe.Tag is MobileInboxItem item)
             {
                 _vm.ClearForm();
-                await _vm.AttachMobileInboxCommand.ExecuteAsync(item);
+                _vm.AttachMobileInboxCommand.Execute(item);
                 OpenWizardDialog(initialStep: 2);
             }
         }
@@ -268,6 +268,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async Task OpenReviewDialogForJobAsync(PendingScanJob job)
     {
+        if (_appState.IsModalDialogOpen) return;
         var reviewVm = await _vm.CreateReviewViewModelAsync(job);
         if (reviewVm == null) return;
 
@@ -306,7 +307,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
-    private void DeleteInvoiceConfirm_Click(object sender, RoutedEventArgs e)
+    private async void DeleteInvoiceConfirm_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
         {
@@ -323,9 +324,12 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
                 if (res == MessageBoxResult.Yes)
                 {
-                    _vm.DeleteInvoiceCommand.Execute(inv);
-                    _appState.ShowToast("تم حذف الفاتورة وإعادة احتساب الأرصدة.");
+                    await _vm.DeleteInvoiceCommand.ExecuteAsync(inv);
                 }
+            }
+            catch (Exception ex)
+            {
+                _appState.ShowToast($"تعذر حذف الفاتورة: {ex.Message}", isError: true);
             }
             finally
             {
@@ -334,28 +338,36 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
-    private void ExportInvoicePdf_Click(object sender, RoutedEventArgs e)
+    private async void ExportInvoicePdf_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
+        try
         {
-            var dlg = new SaveFileDialog
+            if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
             {
-                Title = "حفظ بيان تربيح الفاتورة PDF",
-                Filter = "PDF Document|*.pdf",
-                FileName = $"Invoice_{inv.StatementNumber ?? inv.Id.ToString()}_{inv.InvoiceDate:yyyyMMdd}.pdf"
-            };
-            if (dlg.ShowDialog() == true)
-            {
-                ReportExportService.ExportInvoicePdf(
-                    inv,
-                    _appState.LiveGameyaDebt - (inv.SourceType == InvoiceSourceType.Gameya ? inv.TotalCost : 0m),
-                    _appState.LiveGameyaDebt,
-                    _appState.BuffetTitle,
-                    dlg.FileName);
+                var dlg = new SaveFileDialog
+                {
+                    Title = "حفظ بيان تربيح الفاتورة PDF",
+                    Filter = "PDF Document|*.pdf",
+                    FileName = $"Invoice_{inv.StatementNumber ?? inv.Id.ToString()}_{inv.InvoiceDate:yyyyMMdd}.pdf"
+                };
+                if (dlg.ShowDialog() == true)
+                {
+                    var (debtBefore, debtAfter) = await _vm.ComputeHistoricalDebtRangeAsync(inv);
+                    ReportExportService.ExportInvoicePdf(
+                        inv,
+                        debtBefore,
+                        debtAfter,
+                        _appState.BuffetTitle,
+                        dlg.FileName);
 
-                Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
-                _appState.ShowToast("تم تصدير بيان الفاتورة بصيغة PDF بنجاح.");
+                    Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+                    _appState.ShowToast("تم تصدير بيان الفاتورة بصيغة PDF بنجاح.");
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر تصدير ملف PDF: {ex.Message}", isError: true);
         }
     }
 }

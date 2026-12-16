@@ -6,9 +6,10 @@
                  Title="حِسبة — تسجيل الدخول"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
                  Width="470"
-                 Height="520"
+                 Height="540"
+                 MinHeight="480"
                  WindowStartupLocation="CenterScreen"
-                 ResizeMode="NoResize"
+                 ResizeMode="CanMinimize"
                  FontFamily="{StaticResource AppFontFamily}"
                  Background="{DynamicResource PageBgBrush}">
 
@@ -20,7 +21,7 @@
 
         <ui:TitleBar x:Name="LoginTitleBar" Title="حِسبة — حِسبتك صح، وأرباحك أوضح" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
 
-        <Border Grid.Row="1" Margin="28,10,28,28" Style="{StaticResource ModernCardStyle}" FlowDirection="RightToLeft">
+        <Border Grid.Row="1" Margin="28,10,28,24" Style="{StaticResource ModernCardStyle}" FlowDirection="RightToLeft">
             <Border.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
                     <BeginStoryboard>
@@ -31,7 +32,8 @@
                 </EventTrigger>
             </Border.Triggers>
 
-            <StackPanel VerticalAlignment="Center">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel VerticalAlignment="Center">
                 <!-- شعار حِسبة الرسمي v1.2 -->
                 <controls:HisbaBrandLogo IconSize="74" HorizontalAlignment="Center" Margin="0,0,0,14" />
 
@@ -57,10 +59,10 @@
                 <!-- لوحة الإعداد لأول مرة (كلمة المرور فقط — باقي الإعدادات في معالج التهيئة السهل) -->
                 <StackPanel x:Name="FirstRunPanel" Visibility="Collapsed">
                     <TextBlock Text="تعيين كلمة مرور الدخول (لأول مرة)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" />
-                    <ui:PasswordBox x:Name="SetupPasswordBox" PlaceholderText="كلمة المرور الجديدة (4 أحرف فأكثر)" Margin="0,0,0,10" Height="42" />
+                    <ui:PasswordBox x:Name="SetupPasswordBox" PlaceholderText="كلمة المرور الجديدة (4 أحرف فأكثر)" Margin="0,0,0,10" Height="42" KeyDown="SetupPasswordBox_KeyDown" />
                     <ui:PasswordBox x:Name="SetupConfirmBox" PlaceholderText="تأكيد كلمة المرور" Margin="0,0,0,14" Height="42" KeyDown="LoginPasswordBox_KeyDown" />
                     <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,14">
-                        <TextBlock Text="في الخطوة التالية سيساعدك المعالج السهل على ضبط اسم البوفيه والأرصدة الافتتاحية." FontSize="12" Foreground="{StaticResource AccentEmeraldBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="في الخطوة التالية سيساعدك المعالج السهل على ضبط اسم البوفيه والأرصدة الافتتاحية." FontSize="12" Foreground="{DynamicResource AccentEmeraldBrush}" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
 
@@ -72,7 +74,7 @@
 
                 <TextBlock x:Name="ErrorText"
                            Text=""
-                           Foreground="{StaticResource AccentRedBrush}"
+                           Foreground="{DynamicResource ErrorTextBrush}"
                            FontSize="13"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap"
@@ -89,7 +91,8 @@
                            FontSize="15"
                            FontWeight="Bold"
                            Click="ActionButton_Click" />
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </ui:FluentWindow>

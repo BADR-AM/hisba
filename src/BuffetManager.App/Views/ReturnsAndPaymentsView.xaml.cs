@@ -69,6 +69,56 @@ public partial class ReturnsAndPaymentsView : UserControl, IAsyncLoadable, IKeyb
         OpenReturnWizard();
     }
 
+    private async void DeletePaymentConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is GameyaPayment payment)
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var confirm = MessageBox.Show(
+                    $"هل أنت متأكد من حذف دفعة سداد بقيمة {payment.Amount:N2} ج.م؟",
+                    "تأكيد الحذف",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                if (confirm == MessageBoxResult.Yes)
+                    await _vm.DeletePaymentCommand.ExecuteAsync(payment);
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+    }
+
+    private async void DeleteReturnConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is ReturnRecord record)
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var confirm = MessageBox.Show(
+                    $"هل أنت متأكد من حذف سجل المرتجع/التالف «{record.Description}»؟",
+                    "تأكيد الحذف",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+
+                if (confirm == MessageBoxResult.Yes)
+                    await _vm.DeleteReturnCommand.ExecuteAsync(record);
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+    }
+
     private void EditReturnWizard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is ReturnRecord record)

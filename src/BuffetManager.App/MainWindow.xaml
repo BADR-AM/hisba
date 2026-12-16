@@ -5,10 +5,10 @@
                  xmlns:controls="clr-namespace:BuffetManager.App.Controls"
                  Title="حِسبة — إدارة الحسابات والتربيح"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="1400"
-                 Height="870"
-                 MinWidth="1160"
-                 MinHeight="720"
+                 Width="1240"
+                 Height="740"
+                 MinWidth="1024"
+                 MinHeight="640"
                  WindowStartupLocation="CenterScreen"
                  FontFamily="{StaticResource AppFontFamily}"
                  Background="{DynamicResource PageBgBrush}"
@@ -105,7 +105,7 @@
                         <controls:HisbaBrandLogo Grid.Column="0" IconSize="44" Margin="0,0,10,0" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="حِسبة | HISBA" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                            <TextBlock Text="حِسبتك صح، وأرباحك أوضح" FontSize="11" Foreground="{StaticResource AccentEmeraldBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="حِسبتك صح، وأرباحك أوضح" FontSize="11" Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="SemiBold" />
                         </StackPanel>
                         <ui:Button x:Name="CollapseSidebarButton"
                                    Grid.Column="2"
@@ -139,7 +139,7 @@
                                     </Ellipse.Triggers>
                                 </Ellipse>
                                 <TextBlock x:Name="SidebarCycleName" Text="دورة 12-2026 • متصل" FontSize="11.5"
-                                           Foreground="{StaticResource AccentEmeraldBrush}" FontWeight="SemiBold" />
+                                           Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="SemiBold" />
                             </StackPanel>
 
                             <Border Background="{DynamicResource CardAltBgBrush}" CornerRadius="8" Padding="9,7"
@@ -152,7 +152,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="الأرضية:" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                         <TextBlock x:Name="SidebarFloorText" Grid.Column="1" Text="0.00 ج.م" FontSize="12" FontWeight="Bold"
-                                                   Foreground="{DynamicResource SidebarFloorBrush}" HorizontalAlignment="Left" />
+                                                   Foreground="{DynamicResource SidebarFloorBrush}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
                                     </Grid>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -161,7 +161,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="دين الجمعية:" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                         <TextBlock x:Name="SidebarDebtText" Grid.Column="1" Text="0.00 ج.م" FontSize="12" FontWeight="Bold"
-                                                   Foreground="{StaticResource AccentAmberBrush}" HorizontalAlignment="Left" />
+                                                   Foreground="{DynamicResource AccentAmberBrush}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -301,7 +301,7 @@
                                    Height="38"
                                    Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Database24" Foreground="{StaticResource AccentEmeraldBrush}" Margin="0,0,8,0" />
+                                <ui:SymbolIcon Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
                                 <TextBlock Text="نسخ احتياطي سريع" />
                             </StackPanel>
                         </ui:Button>
@@ -312,7 +312,7 @@
                                    Click="ThemeToggleButton_Click"
                                    Height="38">
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="WeatherMoon24" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,8,0" />
+                                <ui:SymbolIcon Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
                                 <TextBlock x:Name="ThemeButtonText" Text="تبديل للوضع النهاري" />
                             </StackPanel>
                         </ui:Button>
@@ -321,29 +321,39 @@
             </Border>
 
             <!-- مساحة العمل اليسرى + إشعارات عائمة -->
-            <Grid Grid.Column="1" Margin="20,14,20,14">
+            <Grid Grid.Column="1" Margin="18,12,18,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
                 <ui:Button x:Name="ExpandSidebarButton"
-                           VerticalAlignment="Top"
-                           HorizontalAlignment="Right"
-                           Padding="8,6"
-                           Panel.ZIndex="10"
+                           Grid.Row="0"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Left"
+                           Padding="10,5"
+                           Margin="0,0,0,8"
                            Visibility="Collapsed"
                            ToolTip="إظهار القائمة الجانبية"
                            Appearance="Secondary"
                            Click="ToggleSidebarButton_Click">
-                    <ui:SymbolIcon Symbol="Navigation24" FontSize="16" />
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Navigation24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="إظهار القائمة" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
                 </ui:Button>
 
-                <ContentControl x:Name="PageHost" RenderTransformOrigin="0.5,0.5">
+                <ContentControl x:Name="PageHost" Grid.Row="1" RenderTransformOrigin="0.5,0.5">
                     <ContentControl.RenderTransform>
                         <TranslateTransform x:Name="PageSlideTransform" Y="0" />
                     </ContentControl.RenderTransform>
                 </ContentControl>
 
                 <Border x:Name="ToastBanner"
+                        Grid.Row="1"
                         VerticalAlignment="Bottom"
-                        HorizontalAlignment="Left"
-                        Margin="6,0,0,8"
+                        HorizontalAlignment="Right"
+                        Margin="8,0,8,8"
                         Padding="16,10"
                         CornerRadius="10"
                         Background="#065F46"
@@ -385,7 +395,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v1.6.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="LeftToRight" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v3.1.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="LeftToRight" />
             </Grid>
         </Border>
     </Grid>

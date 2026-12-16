@@ -56,14 +56,21 @@ public partial class CycleCloseWizardDialog : FluentWindow
 
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
-        if (await _vm.CloseCycleAndStartNewCoreAsync())
+        try
         {
-            DialogResult = true;
-            Close();
+            if (await _vm.CloseCycleAndStartNewCoreAsync())
+            {
+                DialogResult = true;
+                Close();
+            }
+            else
+            {
+                ErrorText.Text = _vm.StatusMessage;
+            }
         }
-        else
+        catch (Exception ex)
         {
-            ErrorText.Text = _vm.StatusMessage;
+            ErrorText.Text = $"تعذر تقفيل الدورة: {ex.Message}";
         }
     }
 

@@ -20,7 +20,7 @@ public sealed record AuditLogRowVm(
     string Actor,
     string Summary);
 
-public partial class CyclesAndSettingsViewModel : ObservableObject
+public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
@@ -28,6 +28,10 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     private readonly LocalSyncServerService _syncServer;
     private readonly AppUpdateService _updateService;
     private UpdateInfo? _pendingUpdateInfo;
+    private List<InventoryAuditLine> _pendingClosingAuditLines = new();
+    private bool _isAttached;
+
+    public event Action? PasswordBoxesClearRequested;
 
     public CyclesAndSettingsViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -42,8 +46,24 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         _syncServer = syncServer;
         _updateService = updateService;
         _appVersionDisplay = $"v{_updateService.CurrentVersion}";
+        Attach();
+    }
+
+    public void Attach()
+    {
+        if (_isAttached) return;
+        _isAttached = true;
         _syncServer.StatusChanged += RefreshSyncSecurityInfo;
     }
+
+    public void Detach()
+    {
+        if (!_isAttached) return;
+        _isAttached = false;
+        _syncServer.StatusChanged -= RefreshSyncSecurityInfo;
+    }
+
+    public void Dispose() => Detach();
 
     // Active Cycle & Audit
     [ObservableProperty] private TrainingCycle _activeCycle = new();
@@ -184,7 +204,8 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         }
 
         var drafts = await db.InventoryAudits
-            .Where(a => a.IsDraft)
+            .Include(a => a.Lines)
+            .Where(a => a.IsDraft && a.CycleId == ActiveCycle.Id)
             .OrderByDescending(a => a.Id)
             .ToListAsync();
         PendingAuditDrafts = new ObservableCollection<InventoryAudit>(drafts);
@@ -301,17 +322,39 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
     [RelayCommand]
     private void OpenReleasesPage() => AppUpdateService.OpenReleasesPage();
 
+    [ObservableProperty] private bool _isLocalServerRunning;
+    [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
+
     [RelayCommand]
     private async Task ApplyAuditDraftAsync(InventoryAudit? draft)
     {
         if (draft == null) return;
-        ActualClosingFloorInput = draft.ActualFloor;
-        AuditNotes = draft.Notes ?? "معتمد من مسودة جرد الموبايل";
+        var appliedFloor = draft.ActualFloor;
+        var appliedNotes = string.IsNullOrWhiteSpace(draft.Notes) ? "معتمد من مسودة جرد الموبايل" : draft.Notes.Trim();
 
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var entity = await db.InventoryAudits.FindAsync(draft.Id);
+        var entity = await db.InventoryAudits
+            .Include(a => a.Lines)
+            .FirstOrDefaultAsync(a => a.Id == draft.Id);
         if (entity != null)
         {
+            _pendingClosingAuditLines = entity.Lines.Select(l => new InventoryAuditLine
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                ExpectedQty = l.ExpectedQty,
+                ActualQty = l.ActualQty,
+                UnitCostValue = l.UnitCostValue,
+                UnitSellValue = l.UnitSellValue,
+                VarianceAmount = l.VarianceAmount
+            }).ToList();
+
+            var staleInbox = await db.MobileInboxItems
+                .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
+                .ToListAsync();
+            foreach (var item in staleInbox)
+                item.IsProcessed = true;
+
             using (db.BeginAuditSuppressedScope())
             {
                 db.InventoryAudits.Remove(entity);
@@ -322,11 +365,16 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
                 nameof(InventoryAudit),
                 draft.Id,
                 draft.CycleId,
-                $"نقل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م) لخانة الاعتماد",
-                newValues: new { draft.ActualFloor, draft.Notes });
+                $"نقل مسودة جرد الموبايل ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنف) للاعتماد",
+                newValues: new { ActualFloor = appliedFloor, Notes = appliedNotes, LinesCount = _pendingClosingAuditLines.Count });
         }
+
+        await _appState.RefreshStateAsync();
         await LoadAsync();
-        StatusMessage = $"تم نقل قيمة مسودة الجرد ({draft.ActualFloor:N2} ج.م) إلى خانة «الأرضية الفعلية» تمهيداً للاعتماد أو تقفيل الدورة.";
+        ActualClosingFloorInput = appliedFloor;
+        AuditNotes = appliedNotes;
+        StatusMessage = $"تم نقل مسودة الجرد ({appliedFloor:N2} ج.م) مع {_pendingClosingAuditLines.Count} صنفاً إلى خانة الأرضية الفعلية.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
@@ -337,6 +385,12 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         var entity = await db.InventoryAudits.FindAsync(draft.Id);
         if (entity != null)
         {
+            var staleInbox = await db.MobileInboxItems
+                .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
+                .ToListAsync();
+            foreach (var item in staleInbox)
+                item.IsProcessed = true;
+
             using (db.BeginAuditSuppressedScope())
             {
                 db.InventoryAudits.Remove(entity);
@@ -349,17 +403,33 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
                 draft.CycleId,
                 $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
         }
+        await _appState.RefreshStateAsync();
         await LoadAsync();
         StatusMessage = "تم تجاهل مسودة الجرد الميداني.";
+        _appState.ShowToast(StatusMessage);
     }
 
     private void RefreshSyncSecurityInfo()
     {
-        var token = _syncServer.SessionToken;
-        SessionTokenDisplay = string.IsNullOrEmpty(token)
-            ? "—"
-            : token.Length > 12 ? $"{token[..6]}••••••{token[^6..]}" : token;
-        SyncServerUrlDisplay = _syncServer.IsRunning ? _syncServer.SyncPageUrl : "الخادم المحلي متوقف حالياً";
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            IsLocalServerRunning = _syncServer.IsRunning;
+            LocalServerToggleText = _syncServer.IsRunning ? "إيقاف الخادم المحلي" : "تشغيل الخادم المحلي";
+            var token = _syncServer.SessionToken;
+            SessionTokenDisplay = string.IsNullOrEmpty(token)
+                ? "—"
+                : token.Length > 12 ? $"{token[..6]}••••••{token[^6..]}" : token;
+            SyncServerUrlDisplay = _syncServer.IsRunning ? _syncServer.SyncPageUrl : "الخادم المحلي متوقف حالياً";
+        });
+    }
+
+    [RelayCommand]
+    private void ToggleLocalServer()
+    {
+        bool nextState = !_syncServer.IsRunning;
+        App.SetLocalSyncServerEnabled(nextState);
+        RefreshSyncSecurityInfo();
+        _appState.ShowToast(nextState ? "تم تشغيل الخادم المحلي للموبايل على منفذ 8080." : "تم إيقاف الخادم المحلي للموبايل.");
     }
 
     [RelayCommand]
@@ -376,26 +446,42 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             "تحديث رمز جلسة المزامنة (Session Token) وإبطال الجلسات السابقة");
         await RefreshAuditLogsAsync();
         StatusMessage = "تم تحديث رمز الجلسة (Session Token) وإبطال الجلسات القديمة وتحديث كود QR.";
+        _appState.ShowToast(StatusMessage);
     }
 
     [RelayCommand]
     private async Task UpdateOpeningBalancesAsync()
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var cycle = await db.TrainingCycles.FindAsync(ActiveCycle.Id);
-        if (cycle == null) return;
+        if (string.IsNullOrWhiteSpace(ActiveCycle.Name))
+        {
+            StatusMessage = "اسم الدورة الحالية لا يمكن أن يكون فارغاً.";
+            _appState.ShowToast(StatusMessage, isError: true);
+            return;
+        }
 
-        cycle.Name = ActiveCycle.Name;
-        cycle.OpeningFloor = OpeningFloorInput;
-        cycle.OpeningGameyaDebt = OpeningGameyaDebtInput;
-        await db.SaveChangesAsync();
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var cycle = await db.TrainingCycles.FindAsync(ActiveCycle.Id);
+            if (cycle == null) return;
 
-        var acct = new AccountingService(db);
-        await acct.RecalculateDailySettlementsAsync(cycle.Id);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        StatusMessage = "تم تحديث الأرصدة الافتتاحية للدورة الحالية بنجاح.";
-        _appState.ShowToast(StatusMessage);
+            cycle.Name = ActiveCycle.Name.Trim();
+            cycle.OpeningFloor = OpeningFloorInput;
+            cycle.OpeningGameyaDebt = OpeningGameyaDebtInput;
+            await db.SaveChangesAsync();
+
+            var acct = new AccountingService(db);
+            await acct.RecalculateDailySettlementsAsync(cycle.Id);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            StatusMessage = "تم تحديث الأرصدة الافتتاحية للدورة الحالية بنجاح.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر تحديث بيانات الدورة: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -406,6 +492,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(NewCycleName))
         {
             StatusMessage = "يرجى إدخال اسم للدورة الجديدة.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
 
@@ -415,7 +502,9 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             ActiveCycle.Id,
             ActualClosingFloorInput,
             NewCycleName.Trim(),
-            AuditNotes);
+            AuditNotes,
+            _pendingClosingAuditLines);
+        _pendingClosingAuditLines.Clear();
 
         await _appState.RefreshStateAsync();
         await LoadAsync();
@@ -483,8 +572,15 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
                 return;
             }
 
-            UpdateAvailableGeminiModels(res.Models, res.Models[0]);
+            var preferred = res.Models.Contains(GeminiModel, StringComparer.OrdinalIgnoreCase)
+                ? GeminiModel
+                : res.Models[0];
+            UpdateAvailableGeminiModels(res.Models, preferred);
             GeminiTestStatus = $"تم تحديث القائمة بنجاح ({res.Models.Count} موديل متاح). المختار: {GeminiModel}";
+        }
+        catch (Exception ex)
+        {
+            GeminiTestStatus = $"تعذر الاتصال لجلب الموديلات: {ex.Message}";
         }
         finally
         {
@@ -506,15 +602,19 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             else
                 GeminiModel = result.EffectiveModel;
 
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var settings = await db.AppSettings.FirstOrDefaultAsync();
-            if (settings != null)
+            // Persist API key only on successful validation or when explicitly clearing an empty field
+            if (result.Ok || string.IsNullOrWhiteSpace(GeminiApiKey))
             {
-                settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
-                    ? null
-                    : SecretProtectionService.Protect(GeminiApiKey.Trim());
-                settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
-                await db.SaveChangesAsync();
+                await using var db = await _dbFactory.CreateDbContextAsync();
+                var settings = await db.AppSettings.FirstOrDefaultAsync();
+                if (settings != null)
+                {
+                    settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
+                        ? null
+                        : SecretProtectionService.Protect(GeminiApiKey.Trim());
+                    settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
+                    await db.SaveChangesAsync();
+                }
             }
 
             GeminiTestStatus = result.Message;
@@ -528,6 +628,11 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
                 _appState.ShowToast(result.Message, isError: true);
             }
         }
+        catch (Exception ex)
+        {
+            GeminiTestStatus = $"تعذر إتمام الاختبار: {ex.Message}";
+            _appState.ShowToast(GeminiTestStatus, isError: true);
+        }
         finally
         {
             IsTestingGemini = false;
@@ -540,11 +645,13 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 4)
         {
             StatusMessage = "كلمة المرور الجديدة يجب أن تكون 4 أحرف على الأقل.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
         if (NewPassword != ConfirmPassword)
         {
             StatusMessage = "كلمتا المرور غير متطابقتين.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
 
@@ -556,6 +663,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
             !AuthService.VerifyPassword(CurrentPassword, settings.PasswordHash, settings.PasswordSalt))
         {
             StatusMessage = "كلمة المرور الحالية غير صحيحة.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
 
@@ -567,6 +675,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject
         CurrentPassword = string.Empty;
         NewPassword = string.Empty;
         ConfirmPassword = string.Empty;
+        PasswordBoxesClearRequested?.Invoke();
         StatusMessage = "تم تغيير كلمة المرور بنجاح.";
         _appState.ShowToast(StatusMessage);
     }

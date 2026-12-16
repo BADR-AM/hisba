@@ -31,17 +31,46 @@ public class PlainDecimalConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is decimal d)
-            return d.ToString("N2", CultureInfo.InvariantCulture);
-        return "0.00";
+            return d.ToString("0.##", CultureInfo.InvariantCulture);
+        if (value is int i)
+            return i.ToString(CultureInfo.InvariantCulture);
+        return "0";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (decimal.TryParse(value?.ToString()?.Replace(",", ""), NumberStyles.Any, CultureInfo.InvariantCulture, out var res))
+        var raw = value?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(raw))
+            return targetType == typeof(decimal?) ? null! : 0m;
+
+        // Normalize Arabic-Indic digits to ASCII
+        var normalized = new char[raw.Length];
+        for (int idx = 0; idx < raw.Length; idx++)
+        {
+            char ch = raw[idx];
+            if (ch is >= '\u0660' and <= '\u0669')
+                normalized[idx] = (char)('0' + (ch - '\u0660'));
+            else if (ch is >= '\u06F0' and <= '\u06F9')
+                normalized[idx] = (char)('0' + (ch - '\u06F0'));
+            else if (ch is '٫' or '،')
+                normalized[idx] = '.';
+            else
+                normalized[idx] = ch;
+        }
+        var clean = new string(normalized).Replace(",", "");
+
+        if (targetType == typeof(int) || targetType == typeof(int?))
+        {
+            if (int.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intRes))
+                return intRes;
+            return targetType == typeof(int?) ? null! : 0;
+        }
+
+        if (decimal.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out var res))
             return res;
-        if (decimal.TryParse(value?.ToString(), NumberStyles.Any, culture, out var res2))
+        if (decimal.TryParse(clean, NumberStyles.Any, culture, out var res2))
             return res2;
-        return 0m;
+        return Binding.DoNothing;
     }
 }
 

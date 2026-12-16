@@ -3,7 +3,10 @@ using System.Windows.Controls;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views.Wizards;
+using BuffetManager.Core.Data;
 using BuffetManager.Core.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 
 namespace BuffetManager.App.Views;
@@ -19,6 +22,16 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
         _appState = appState;
         DataContext = vm;
         InitializeComponent();
+        _vm.PasswordBoxesClearRequested += ClearPasswordBoxes;
+        Loaded += (_, _) => _vm.Attach();
+        Unloaded += (_, _) => _vm.Detach();
+    }
+
+    private void ClearPasswordBoxes()
+    {
+        CurrentPwdBox.Clear();
+        NewPwdBox.Clear();
+        ConfirmPwdBox.Clear();
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
@@ -90,29 +103,57 @@ public partial class CyclesAndSettingsView : UserControl, IAsyncLoadable
 
     private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog
+        try
         {
-            Title = "اختر ملف النسخة الاحتياطية لاستعادتها",
-            Filter = "Database Backup|*.db"
-        };
-        if (dlg.ShowDialog() == true)
-        {
-            var confirm = MessageBox.Show(
-                "سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة. هل أنت متأكد من المتابعة؟",
-                "تأكيد الاستعادة",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No,
-                MessageBoxOptions.RtlReading);
-
-            if (confirm == MessageBoxResult.Yes)
+            var dlg = new OpenFileDialog
             {
-                BackupService.RestoreBackup(dlg.FileName, BackupService.GetDatabasePath());
-                await _appState.RefreshStateAsync();
-                await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
-                await _vm.LoadAsync();
-                _appState.ShowToast("تمت استعادة النسخة الاحتياطية بنجاح!");
+                Title = "اختر ملف النسخة الاحتياطية لاستعادتها",
+                Filter = "Database Backup|*.db"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                var confirm = MessageBox.Show(
+                    "سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة. هل أنت متأكد من المتابعة؟",
+                    "تأكيد الاستعادة",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading);
+
+                if (confirm == MessageBoxResult.Yes)
+                {
+                    var syncServer = App.Services.GetRequiredService<LocalSyncServerService>();
+                    var scanQueue = App.Services.GetRequiredService<OfflineScanQueueService>();
+                    bool wasSyncRunning = syncServer.IsRunning;
+
+                    scanQueue.Stop();
+                    if (wasSyncRunning) App.SetLocalSyncServerEnabled(false);
+
+                    try
+                    {
+                        BackupService.RestoreBackup(dlg.FileName, BackupService.GetDatabasePath());
+                        var dbFactory = App.Services.GetRequiredService<IDbContextFactory<BuffetDbContext>>();
+                        await using (var db = await dbFactory.CreateDbContextAsync())
+                        {
+                            await DatabaseInitializer.EnsureInitializedAsync(db);
+                        }
+                    }
+                    finally
+                    {
+                        if (wasSyncRunning) App.SetLocalSyncServerEnabled(true);
+                        scanQueue.StartBackgroundWorker();
+                    }
+
+                    await _appState.RefreshStateAsync();
+                    await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
+                    await _vm.LoadAsync();
+                    _appState.ShowToast("تمت استعادة النسخة الاحتياطية وترقيتها بنجاح!");
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذرت استعادة النسخة الاحتياطية: {ex.Message}", isError: true);
         }
     }
 

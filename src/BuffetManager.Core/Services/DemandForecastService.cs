@@ -162,16 +162,36 @@ public class DemandForecastService
             var wasteRecordFallbackQty = wasteLinesQty > 0m
                 ? 0m
                 : lookbackWasteRecords
-                    .Where(w => GeminiInvoiceScannerService.NormalizeArabic(w.Description).Contains(normItemName, StringComparison.Ordinal))
+                    .Where(w =>
+                    {
+                        var normDesc = GeminiInvoiceScannerService.NormalizeArabic(w.Description);
+                        return normDesc == normItemName ||
+                               normDesc.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(normItemName, StringComparer.Ordinal);
+                    })
                     .Sum(w => item.DefaultCostPrice > 0m ? Math.Round(w.TotalCostReturned / item.DefaultCostPrice, 2) : 0m);
 
             var totalWasteQty = wasteLinesQty + wasteRecordFallbackQty;
             var netConsumedQty = Math.Max(0m, totalPurchasedQty - supplierReturnedQty);
 
+            // Divide by the closed cycles where this item actually participated so newly added items aren't underestimated
+            var itemCycleIds = itemInvLines
+                .Where(l => l.Invoice != null)
+                .Select(l => l.Invoice!.CycleId)
+                .ToHashSet();
+            var itemLookbackDays = closedCycles
+                .Where(c => itemCycleIds.Contains(c.Id))
+                .Sum(c =>
+                {
+                    var end = (c.EndDate ?? DateTime.Today).Date;
+                    return Math.Max(1, (end - c.StartDate.Date).Days + 1);
+                });
+            if (itemLookbackDays <= 0)
+                itemLookbackDays = totalLookbackDays;
+
             // Slight conservation adjustment when historical audits showed net floor deficit
             decimal auditVelocityScale = totalAuditVariance < 0m ? 0.98m : 1.00m;
-            decimal avgDaily = totalLookbackDays > 0
-                ? Math.Round((netConsumedQty / totalLookbackDays) * auditVelocityScale, 3)
+            decimal avgDaily = itemLookbackDays > 0
+                ? Math.Round((netConsumedQty / itemLookbackDays) * auditVelocityScale, 3)
                 : 0m;
 
             decimal wastePercent = totalPurchasedQty > 0m

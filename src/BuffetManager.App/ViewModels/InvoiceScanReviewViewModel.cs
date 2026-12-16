@@ -62,10 +62,23 @@ public partial class ScanReviewLineVm : ObservableObject
             {
                 var perPack = value / Quantity;
                 if (PricingMode == PricingMode.UnitBased && UnitsPerPack > 0)
-                    UnitSellPrice = Math.Round(perPack / UnitsPerPack, 2);
+                {
+                    var candidateUnit = Math.Round(perPack / UnitsPerPack, 2);
+                    if (Math.Abs(Math.Round(candidateUnit * UnitsPerPack * Quantity, 2) - value) <= 0.05m)
+                    {
+                        UnitSellPrice = candidateUnit;
+                    }
+                    else
+                    {
+                        PricingMode = PricingMode.DirectPrice;
+                        UnitsPerPack = 1;
+                        UnitSellPrice = Math.Round(perPack, 2);
+                    }
+                }
                 else
                 {
                     PricingMode = PricingMode.DirectPrice;
+                    UnitsPerPack = 1;
                     UnitSellPrice = Math.Round(perPack, 2);
                 }
             }
@@ -187,11 +200,17 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
                     ? Math.Max(1, cat.UnitsPerPack)
                     : Math.Max(1, sLine.DetectedUnitsPerPack);
 
-                if (units > 1 && sLine.Quantity > 0 && (totalHandwritten % (sLine.Quantity * units) == 0))
+                var unitSellCandidate = (units > 1 && sLine.Quantity > 0)
+                    ? Math.Round(totalHandwritten / (sLine.Quantity * units), 2)
+                    : 0m;
+                bool fitsUnitBased = units > 1 && sLine.Quantity > 0 &&
+                    Math.Abs(Math.Round(unitSellCandidate * units * sLine.Quantity, 2) - totalHandwritten) <= 0.05m;
+
+                if (fitsUnitBased)
                 {
                     vm.PricingMode = PricingMode.UnitBased;
                     vm.UnitsPerPack = units;
-                    vm.UnitSellPrice = Math.Round(totalHandwritten / (sLine.Quantity * units), 2);
+                    vm.UnitSellPrice = unitSellCandidate;
                 }
                 else
                 {
@@ -249,6 +268,9 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
     [ObservableProperty] private DateTime _invoiceDate = DateTime.Today;
     [ObservableProperty] private decimal? _printedTotal;
     [ObservableProperty] private decimal? _handwrittenGrandTotal;
+
+    partial void OnPrintedTotalChanged(decimal? value) => RecalculateSummary();
+    partial void OnHandwrittenGrandTotalChanged(decimal? value) => RecalculateSummary();
 
     [ObservableProperty] private decimal _extractedTotalCost;
     [ObservableProperty] private decimal _extractedTotalSell;

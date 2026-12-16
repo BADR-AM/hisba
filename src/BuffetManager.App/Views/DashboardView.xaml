@@ -9,40 +9,41 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <!-- TopHeaderBar -->
-            <Grid Margin="0,0,0,14">
+            <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="لوحة التحكم والملخص المالي" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <StackPanel Grid.Column="0" Margin="0,0,14,4">
+                    <TextBlock Text="لوحة التحكم والملخص المالي" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                         <TextBlock Text="الدورة النشطة:" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
-                        <TextBlock Text="{Binding Summary.CycleName}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" />
+                        <TextBlock Text="{Binding Summary.CycleName}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
                     <!-- ServerStatusBadge -->
-                    <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="18" Padding="12,6" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="18" Padding="12,6" Margin="0,0,8,6" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="8" Height="8" Fill="#10B981" Margin="0,0,7,0" VerticalAlignment="Center">
-                                <Ellipse.Triggers>
-                                    <EventTrigger RoutedEvent="Loaded">
-                                        <BeginStoryboard>
-                                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:1" />
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Ellipse.Triggers>
+                            <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#EF4444" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                                <Setter Property="Fill" Value="#10B981" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
                             </Ellipse>
-                            <TextBlock Text="{Binding ServerBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentEmeraldBrush}" FlowDirection="RightToLeft" />
+                            <TextBlock Text="{Binding ServerBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" FlowDirection="RightToLeft" />
                         </StackPanel>
                     </Border>
 
-                    <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Margin="0,0,8,0" Height="38" Padding="14,0"
+                    <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
                                Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,6,0" />
@@ -50,16 +51,16 @@
                         </StackPanel>
                     </ui:Button>
 
-                    <ui:Button Appearance="Secondary" Margin="0,0,8,0" Height="38" Padding="12,0"
+                    <ui:Button Appearance="Secondary" Margin="0,0,8,6" Height="36" Padding="12,0"
                                Command="{Binding GoToPageCommand}" CommandParameter="settlement">
                         <TextBlock Text="التقفيل الليلي لليوم (F3)" FontWeight="SemiBold" />
                     </ui:Button>
 
-                    <ui:Button Appearance="Secondary" Height="38" Padding="12,0"
+                    <ui:Button Appearance="Secondary" Margin="0,0,0,6" Height="36" Padding="12,0"
                                Command="{Binding GoToPageCommand}" CommandParameter="returns">
                         <TextBlock Text="سداد الجمعية (F4)" FontWeight="SemiBold" />
                     </ui:Button>
-                </StackPanel>
+                </WrapPanel>
             </Grid>
 
             <!-- KPIGrid (4-Column Layout, RTL) -->
@@ -75,7 +76,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Card 1 (Success/Emerald): صافي الربح المحاسبي للشهر -->
-                <Border Grid.Column="0" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource GreenKpiBgBrush}" BorderBrush="#10B981" BorderThickness="1.5">
+                <Border Grid.Column="0" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource GreenKpiBgBrush}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -84,20 +85,22 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="صافي الربح المحاسبي للشهر" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Border Grid.Column="1" Background="#2810B981" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="ChartMultiple24" Foreground="#10B981" FontSize="18" />
+                                <ui:SymbolIcon Symbol="ChartMultiple24" Foreground="{DynamicResource AccentEmeraldBrush}" FontSize="18" />
                             </Border>
                         </Grid>
-                        <TextBlock Text="{Binding Summary.MonthNetRealProfit, Converter={StaticResource CurrencyConverter}}"
-                                   FontSize="24" FontWeight="Bold" Foreground="#10B981" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                            <TextBlock Text="{Binding Summary.MonthNetRealProfit, Converter={StaticResource CurrencyConverter}}"
+                                       FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                        </Viewbox>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="ربح الدورة:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding Summary.TotalCycleNetRealProfit, Converter={StaticResource CurrencyConverter}}" FontSize="12" FontWeight="SemiBold" Foreground="#10B981" />
+                            <TextBlock Text="{Binding Summary.TotalCycleNetRealProfit, Converter={StaticResource CurrencyConverter}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- Card 2 (Cyan/Teal): إيراد الشهر (صافي الكاش المسحوب) -->
-                <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource CyanKpiBgBrush}" BorderBrush="#0284C7" BorderThickness="1.5">
+                <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource CyanKpiBgBrush}" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -106,11 +109,13 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="إيراد الشهر (صافي الكاش المسحوب)" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Border Grid.Column="1" Background="#280284C7" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="Money24" Foreground="#0284C7" FontSize="18" />
+                                <ui:SymbolIcon Symbol="Money24" Foreground="{DynamicResource AccentCyanBrush}" FontSize="18" />
                             </Border>
                         </Grid>
-                        <TextBlock Text="{Binding Summary.MonthNetCashCollected, Converter={StaticResource CurrencyConverter}}"
-                                   FontSize="24" FontWeight="Bold" Foreground="#0284C7" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                            <TextBlock Text="{Binding Summary.MonthNetCashCollected, Converter={StaticResource CurrencyConverter}}"
+                                       FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" />
+                        </Viewbox>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="كاش اليوم:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
                             <TextBlock Text="{Binding Summary.TodayNetCashCollected, Converter={StaticResource CurrencyConverter}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -119,7 +124,7 @@
                 </Border>
 
                 <!-- Card 3 (Warning/Amber): دين الجمعية المتبقي -->
-                <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource AmberKpiBgBrush}" BorderBrush="#F59E0B" BorderThickness="1.5">
+                <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource AmberKpiBgBrush}" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -128,11 +133,13 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="دين الجمعية المتبقي (آجل)" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Border Grid.Column="1" Background="#28F59E0B" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="Wallet24" Foreground="#F59E0B" FontSize="18" />
+                                <ui:SymbolIcon Symbol="Wallet24" Foreground="{DynamicResource AccentAmberBrush}" FontSize="18" />
                             </Border>
                         </Grid>
-                        <TextBlock Text="{Binding Summary.CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}"
-                                   FontSize="24" FontWeight="Bold" Foreground="#F59E0B" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                            <TextBlock Text="{Binding Summary.CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}"
+                                       FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
+                        </Viewbox>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="المسدد بالدورة:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
                             <TextBlock Text="{Binding Summary.TotalCycleGameyaPaid, Converter={StaticResource CurrencyConverter}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -141,7 +148,7 @@
                 </Border>
 
                 <!-- Card 4 (Blue/Slate): الأرضية الحالية -->
-                <Border Grid.Column="6" Style="{StaticResource InteractiveKpiCardStyle}" Background="{StaticResource BlueKpiBgBrush}" BorderBrush="#2563EB" BorderThickness="1.5">
+                <Border Grid.Column="6" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
@@ -150,11 +157,13 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="الأرضية الحالية (بضاعة متربحة)" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Border Grid.Column="1" Background="#282563EB" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="BoxCheckmark24" Foreground="#3B82F6" FontSize="18" />
+                                <ui:SymbolIcon Symbol="BoxCheckmark24" Foreground="{DynamicResource AccentBlueBrush}" FontSize="18" />
                             </Border>
                         </Grid>
-                        <TextBlock Text="{Binding Summary.CurrentFloor, Converter={StaticResource CurrencyConverter}}"
-                                   FontSize="24" FontWeight="Bold" Foreground="#3B82F6" />
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                            <TextBlock Text="{Binding Summary.CurrentFloor, Converter={StaticResource CurrencyConverter}}"
+                                       FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
+                        </Viewbox>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="الافتتاحي:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
                             <TextBlock Text="{Binding Summary.OpeningFloor, Converter={StaticResource CurrencyConverter}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -179,24 +188,24 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="مبيعات اليوم المخصومة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="مبيعات اليوم المخصومة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Summary.TodaySalesDeducted, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="فواتير خارجية فورية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="فواتير خارجية فورية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Summary.TodayExternalImmediateCost, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="#EF4444" Margin="0,3,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="متربح مضاف للأرضية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        <TextBlock Text="{Binding Summary.TodayFloorAdded, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="#3B82F6" Margin="0,3,0,0" />
+                        <TextBlock Text="متربح مضاف للأرضية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Summary.TodayFloorAdded, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="6">
-                        <TextBlock Text="هامش ربح فواتير اليوم" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        <TextBlock Text="{Binding Summary.TodayInvoicesProfit, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="#10B981" Margin="0,3,0,0" />
+                        <TextBlock Text="هامش ربح فواتير اليوم" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Summary.TodayInvoicesProfit, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="8">
-                        <TextBlock Text="صافي الكاش المتبقي" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        <TextBlock Text="{Binding Summary.AvailableCashAfterGameyaPayments, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="#0284C7" Margin="0,3,0,0" />
+                        <TextBlock Text="صافي الكاش المتبقي" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Summary.AvailableCashAfterGameyaPayments, Converter={StaticResource CurrencyConverter}}" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,3,0,0" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -215,7 +224,7 @@
                     <Border Style="{StaticResource ModernCardStyle}"
                             Padding="12"
                             Margin="0,0,0,12"
-                            BorderBrush="{StaticResource AccentAmberBrush}"
+                            BorderBrush="{DynamicResource AccentAmberBrush}"
                             BorderThickness="1.2"
                             Visibility="{Binding HasActiveAlerts, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
@@ -225,10 +234,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="AlertUrgent24" Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,8,0" />
-                                    <TextBlock Text="تنبيهات التشغيل والمتابعة الفورية" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    <ui:SymbolIcon Symbol="AlertUrgent24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
+                                    <TextBlock Text="تنبيهات التشغيل والمتابعة الفورية" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                                     <Border Background="#30F59E0B" CornerRadius="10" Padding="8,2" Margin="8,0,0,0">
-                                        <TextBlock Text="{Binding ActiveAlertsCount, StringFormat='{}{0} تنبيه'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                        <TextBlock Text="{Binding ActiveAlertsCount, StringFormat='{}{0} تنبيه'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                                     </Border>
                                 </StackPanel>
                                 <ui:Button Grid.Column="1"
@@ -297,10 +306,10 @@
                             <TextBlock Text="آخر الحركات المسجلة" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
                             <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding RecentActivities}" IsReadOnly="True" HeadersVisibility="Column">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="58" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="90" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="72" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="105" ElementStyle="{StaticResource RtlCellStyle}" />
                                     <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="القيمة" Binding="{Binding AmountText}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="القيمة" Binding="{Binding AmountText}" Width="96" ElementStyle="{StaticResource LtrCellStyle}" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Grid.Row="1"
@@ -335,20 +344,34 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="مزامنة الموبايل (Local Server)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                                <TextBlock Text="{Binding SyncPageUrl}" FlowDirection="LeftToRight" HorizontalAlignment="Right"
-                                           FontSize="11.5" Foreground="#0284C7" Margin="0,4,0,6" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="#EF4444" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                                        <Setter Property="Fill" Value="#10B981" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Text="مزامنة الموبايل (Local Server)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding SyncPageUrl}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
+                                           FontSize="11.5" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,4,0,6" TextTrimming="CharacterEllipsis" />
 
-                                <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="8" Padding="8,4" HorizontalAlignment="Right" Margin="0,0,0,6">
-                                    <TextBlock Text="{Binding MobileStatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="#10B981" />
+                                <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="8" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding MobileStatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                                 </Border>
 
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:Button Content="فتح صفحة الموبايل" Appearance="Secondary" Padding="10,4" FontSize="11.5" Click="OpenSyncBrowser_Click" Margin="0,0,6,0" />
-                                    <ui:Button Content="الوارد من الموبايل" Appearance="Primary" Padding="10,4" FontSize="11.5"
-                                               Command="{Binding GoToPageCommand}" CommandParameter="invoices"
+                                <WrapPanel Orientation="Horizontal">
+                                    <ui:Button Content="فتح صفحة الموبايل" Appearance="Secondary" Padding="10,4" FontSize="11.5" Click="OpenSyncBrowser_Click" Margin="0,0,6,4" />
+                                    <ui:Button Content="الوارد من الموبايل" Appearance="Primary" Padding="10,4" FontSize="11.5" Margin="0,0,0,4"
+                                               Command="{Binding GoToPageCommand}" CommandParameter="mobile-inbox"
                                                Visibility="{Binding HasPendingMobileInbox, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
+                                </WrapPanel>
                             </StackPanel>
 
                             <!-- QRCodeView -->

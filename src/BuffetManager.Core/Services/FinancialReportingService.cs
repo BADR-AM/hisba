@@ -45,7 +45,7 @@ public class FinancialReportingService
             .ToListAsync()).Sum();
 
         var monthProfitReport = await GetGeneralProfitReportAsync(cycleId, monthStart, monthEnd, $"{day:yyyy-MM}");
-        var cycleProfitReport = await GetGeneralProfitReportAsync(cycleId, cycle.StartDate, DateTime.MaxValue, cycle.Name);
+        var cycleProfitReport = await GetGeneralProfitReportAsync(cycleId, DateTime.MinValue, DateTime.MaxValue, cycle.Name);
 
         var monthSettlements = await _db.DailySettlements
             .Where(s => s.CycleId == cycleId && s.Date >= monthStart && s.Date <= monthEnd)
@@ -106,7 +106,7 @@ public class FinancialReportingService
             .Where(i => i.CycleId == cycleId && i.InvoiceDate.Date <= end)
             .ToListAsync();
         var settlements = await _db.DailySettlements
-            .Where(s => s.CycleId == cycleId && s.Date <= end)
+            .Where(s => s.CycleId == cycleId && s.Date.Date <= end)
             .ToListAsync();
         var returns = await _db.Returns
             .Where(r => r.CycleId == cycleId && r.ReturnDate.Date <= end)
@@ -123,6 +123,7 @@ public class FinancialReportingService
         foreach (var d in settlements.Where(s => s.Date >= start).Select(s => s.Date.Date)) activeDates.Add(d);
         foreach (var d in returns.Where(r => r.ReturnDate.Date >= start).Select(r => r.ReturnDate.Date)) activeDates.Add(d);
         foreach (var d in payments.Where(p => p.PaymentDate.Date >= start).Select(p => p.PaymentDate.Date)) activeDates.Add(d);
+        foreach (var d in audits.Where(a => a.AuditDate.Date >= start).Select(a => a.AuditDate.Date)) activeDates.Add(d);
 
         var rows = new List<DailyRevenueReportRow>();
         foreach (var day in activeDates)
@@ -215,10 +216,9 @@ public class FinancialReportingService
             .Where(a => a.CycleId == cycleId && !a.IsDraft && a.AuditDate.Date >= from && a.AuditDate.Date <= to)
             .ToListAsync();
 
-        var dayBefore = from.AddDays(-1);
-        var startFloor = dayBefore < cycle.StartDate.Date
+        var startFloor = from <= DateTime.MinValue.AddDays(1) || from.AddDays(-1) < cycle.StartDate.Date
             ? cycle.OpeningFloor
-            : await _ledger.ComputeFloorBalanceAsync(cycleId, dayBefore);
+            : await _ledger.ComputeFloorBalanceAsync(cycleId, from.AddDays(-1));
         var endFloor = await _ledger.ComputeFloorBalanceAsync(cycleId, to == DateTime.MaxValue.Date ? null : to);
 
         var gameyaInvs = invoices.Where(i => i.SourceType == InvoiceSourceType.Gameya).ToList();

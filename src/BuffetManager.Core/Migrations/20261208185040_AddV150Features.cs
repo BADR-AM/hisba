@@ -16,14 +16,14 @@ namespace BuffetManager.Core.Migrations
                 table: "AppSettings",
                 type: "INTEGER",
                 nullable: false,
-                defaultValue: 0);
+                defaultValue: 30);
 
             migrationBuilder.AddColumn<decimal>(
                 name: "GameyaDebtAlertLimit",
                 table: "AppSettings",
                 type: "decimal(18,2)",
                 nullable: false,
-                defaultValue: 0m);
+                defaultValue: 100000m);
 
             migrationBuilder.AddColumn<bool>(
                 name: "IsOnboardingCompleted",
@@ -37,7 +37,7 @@ namespace BuffetManager.Core.Migrations
                 table: "AppSettings",
                 type: "decimal(18,2)",
                 nullable: false,
-                defaultValue: 0m);
+                defaultValue: 5m);
 
             migrationBuilder.CreateTable(
                 name: "PendingScanJobs",

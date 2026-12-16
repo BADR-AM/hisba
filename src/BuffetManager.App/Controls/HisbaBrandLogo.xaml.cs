@@ -36,5 +36,7 @@ public partial class HisbaBrandLogo : UserControl
         LogoBadge.Height = size;
         var radius = Math.Round(size * 0.23, 1);
         LogoBadge.CornerRadius = new CornerRadius(radius);
+        LogoBadge.BorderThickness = new Thickness(size < 24 ? 0.8 : 1.0);
+        LogoViewbox.Margin = new Thickness(Math.Max(1.0, Math.Round(size * 0.11, 1)));
     }
 }

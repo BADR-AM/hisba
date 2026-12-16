@@ -50,11 +50,12 @@ public class ChartBarPoint
         $"التاريخ: {DateLabel}\nصافي الكاش: {NetCash:N2} ج.م\nالمضاف للأرضية: {FloorAdded:N2} ج.م\nربح الفواتير: {InvoiceProfit:N2} ج.م";
 }
 
-public partial class DashboardViewModel : ObservableObject
+public partial class DashboardViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
     private readonly LocalSyncServerService _syncServer;
+    private bool _isAttached;
 
     public DashboardViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -64,10 +65,30 @@ public partial class DashboardViewModel : ObservableObject
         _dbFactory = dbFactory;
         _appState = appState;
         _syncServer = syncServer;
-
-        _syncServer.StatusChanged += UpdateSyncUi;
-        WeakReferenceMessenger.Default.Register<BuffetStateChangedMessage>(this, (_, _) => _ = RefreshAlertsOnlyAsync());
+        Attach();
     }
+
+    public void Attach()
+    {
+        if (_isAttached) return;
+        _isAttached = true;
+        _syncServer.StatusChanged += UpdateSyncUi;
+        WeakReferenceMessenger.Default.Register<BuffetStateChangedMessage>(this, (_, msg) =>
+        {
+            if (msg.Reason != "state")
+                _ = RefreshAlertsOnlyAsync();
+        });
+    }
+
+    public void Detach()
+    {
+        if (!_isAttached) return;
+        _isAttached = false;
+        _syncServer.StatusChanged -= UpdateSyncUi;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+    }
+
+    public void Dispose() => Detach();
 
     [ObservableProperty] private CycleDashboardSummary _summary = new();
     [ObservableProperty] private ObservableCollection<ChartBarPoint> _chartPoints = new();
@@ -84,6 +105,7 @@ public partial class DashboardViewModel : ObservableObject
 
     // Mobile Sync & Embedded Server
     [ObservableProperty] private string _serverBadgeText = "الخادم المحلي: غير نشط";
+    [ObservableProperty] private bool _isServerRunning;
     [ObservableProperty] private string _serverBaseUrl = string.Empty;
     [ObservableProperty] private string _syncPageUrl = string.Empty;
     [ObservableProperty] private string _mobileStatusText = "في انتظار اتصال الموبايل...";
@@ -95,8 +117,9 @@ public partial class DashboardViewModel : ObservableObject
 
     private void UpdateSyncUi()
     {
-        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            IsServerRunning = _syncServer.IsRunning;
             if (_syncServer.IsRunning)
             {
                 ServerBadgeText = $"الخادم المحلي: نشط • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}";
@@ -250,7 +273,7 @@ public partial class DashboardViewModel : ObservableObject
 
     private async Task LoadAlertsParallelAsync(int cycleId)
     {
-        IsAlertsLoading = true;
+        await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => IsAlertsLoading = true).Task ?? Task.CompletedTask);
         try
         {
             await using var alertDb = await _dbFactory.CreateDbContextAsync();
@@ -258,16 +281,16 @@ public partial class DashboardViewModel : ObservableObject
             var rawAlerts = await alertAcct.GetActiveAlertsAsync(cycleId);
             var mapped = rawAlerts.Select(a => new DashboardAlertItem { Alert = a }).ToList();
 
-            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
             {
                 ActiveAlerts = new ObservableCollection<DashboardAlertItem>(mapped);
                 ActiveAlertsCount = mapped.Count;
                 HasActiveAlerts = mapped.Count > 0;
-            });
+            }).Task ?? Task.CompletedTask);
         }
         finally
         {
-            IsAlertsLoading = false;
+            await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => IsAlertsLoading = false).Task ?? Task.CompletedTask);
         }
     }
 
@@ -279,8 +302,12 @@ public partial class DashboardViewModel : ObservableObject
             var acct = new AccountingService(db);
             var cycle = await acct.GetOrCreateActiveCycleAsync();
             await LoadAlertsParallelAsync(cycle.Id);
-            PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
-            HasPendingMobileInbox = PendingMobileInboxCount > 0;
+            var inboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
+            await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                PendingMobileInboxCount = inboxCount;
+                HasPendingMobileInbox = inboxCount > 0;
+            }).Task ?? Task.CompletedTask);
         }
         catch
         {
@@ -304,6 +331,11 @@ public partial class DashboardViewModel : ObservableObject
         if (string.Equals(tag, "invoices-new", StringComparison.OrdinalIgnoreCase))
         {
             _appState.RequestNavigate("invoices", "NewInvoice");
+            return;
+        }
+        if (string.Equals(tag, "mobile-inbox", StringComparison.OrdinalIgnoreCase))
+        {
+            _appState.RequestNavigate("invoices", "MobileInbox");
             return;
         }
         _appState.RequestNavigate(tag);

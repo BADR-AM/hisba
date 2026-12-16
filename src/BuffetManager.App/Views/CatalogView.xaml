@@ -9,6 +9,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -44,16 +45,31 @@
             </StackPanel>
         </Grid>
 
-        <Border Grid.Row="1" Background="#2206B6D4" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
+        <Border Grid.Row="1" Background="#2206B6D4" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
                 Visibility="{Binding IsScanningInvoice, Converter={StaticResource BoolToVis}}">
             <StackPanel Orientation="Horizontal">
                 <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,10,0" />
                 <TextBlock Text="جاري قراءة الأصناف والأسعار من صورة الفاتورة بالذكاء الاصطناعي لإضافتها للكتالوج..."
-                           Foreground="{StaticResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
+                           Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="2">
+        <Border Grid.Row="2"
+                Background="#1E10B981"
+                BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,0,0,10"
+                Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Foreground="{DynamicResource AccentEmeraldBrush}"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+        </Border>
+
+        <TabControl x:Name="CatalogTabs" Grid.Row="3">
             <!-- تبويب 1: الأصناف المحفوظة (List-First) -->
             <TabItem Header="قائمة الأصناف المحفوظة">
                 <Border Margin="0,12,0,0" Style="{StaticResource ModernCardStyle}" Padding="14">
@@ -89,8 +105,7 @@
                                                 <ui:Button Content="تعديل" Appearance="Secondary" Padding="10,4" Margin="0,0,4,0"
                                                            Tag="{Binding}" Click="EditItemWizard_Click" />
                                                 <ui:Button Content="حذف" Appearance="Danger" Padding="10,4"
-                                                           Command="{Binding DataContext.DeleteItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                           CommandParameter="{Binding}" />
+                                                           Tag="{Binding}" Click="DeleteItemConfirm_Click" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -197,25 +212,28 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row="0" Style="{StaticResource ModernCardStyle}" Padding="12" BorderBrush="{StaticResource AccentEmeraldBrush}" BorderThickness="1.3">
+                    <Border Grid.Row="0" Style="{StaticResource ModernCardStyle}" Padding="12" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.3">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="عدد أيام الدورة المستهدفة:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
-                                <ui:TextBox Width="85" Text="{Binding TargetCycleDays, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Center" Height="36" Margin="0,0,12,0" />
-                                <ui:Button Content="حساب مقترح الطلبية" Appearance="Primary" Height="36" Command="{Binding ComputeReorderSuggestionsCommand}" />
-                                <Border Background="#30F59E0B" CornerRadius="8" Padding="10,4" Margin="14,0,0,0" VerticalAlignment="Center"
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="عدد أيام الدورة المستهدفة:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,4" />
+                                <ui:TextBox Width="80" Text="{Binding TargetCycleDays, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="36" Margin="0,0,10,4" />
+                                <ui:Button Content="حساب مقترح الطلبية" Appearance="Primary" Height="36" Margin="0,0,10,4" Command="{Binding ComputeReorderSuggestionsCommand}" />
+                                <Border Background="#30F59E0B" CornerRadius="8" Padding="10,4" Margin="0,0,8,4" VerticalAlignment="Center"
                                         Visibility="{Binding HasHighWasteItems, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="{Binding HighWasteItemsCount, StringFormat='{}⚠ {0} صنف هالكه مرتفع'}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Warning24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,6,0" FontSize="15" />
+                                        <TextBlock Text="{Binding HighWasteItemsCount, StringFormat='{}{0} صنف هالكه مرتفع'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Border>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <ui:Button Content="تصدير طلبية الجمعية PDF" Appearance="Success" Height="36" Margin="0,0,8,0" Click="ExportGameyaOrderPdf_Click" />
-                                <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Click="ExportGameyaOrderExcel_Click" />
-                            </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:Button Content="تصدير طلبية الجمعية PDF" Appearance="Success" Height="36" Margin="0,0,8,4" Click="ExportGameyaOrderPdf_Click" />
+                                <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Margin="0,0,0,4" Click="ExportGameyaOrderExcel_Click" />
+                            </WrapPanel>
                         </Grid>
                     </Border>
 
@@ -238,7 +256,7 @@
                                 <DataGridTextColumn Header="السحب اليومي" Binding="{Binding AverageDailyConsumption, StringFormat=N2}" IsReadOnly="True" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="المتبقي التقديري" Binding="{Binding EstimatedCurrentRemainingQty, StringFormat=N1}" IsReadOnly="True" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="نسبة الهالك %" Binding="{Binding WastePercent, StringFormat='{}{0:N1}%'}" IsReadOnly="True" Width="88" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="الكمية المقترحة (قابل للتعديل)" Binding="{Binding SuggestedOrderQuantity, UpdateSourceTrigger=PropertyChanged}" Width="125" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الكمية المقترحة (قابل للتعديل)" Binding="{Binding SuggestedOrderQuantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="125" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedOrderCost, StringFormat=N2}" IsReadOnly="True" Width="110" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="الملاحظة / التحذير" Binding="{Binding StatusNote}" IsReadOnly="True" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
                             </DataGrid.Columns>
@@ -248,7 +266,7 @@
                     <Border Grid.Row="4" Style="{StaticResource CompactCardStyle}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="إجمالي التكلفة التقديرية لطلبية الجمعية:" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding EstimatedOrderTotalCost, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentEmeraldBrush}" />
+                            <TextBlock Text="{Binding EstimatedOrderTotalCost, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                         </StackPanel>
                     </Border>
                 </Grid>

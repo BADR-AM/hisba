@@ -121,16 +121,24 @@ public partial class DailySettlementViewModel : ObservableObject
             return;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
 
-        var saved = await acct.RecordDailySettlementAsync(cycle.Id, SelectedDate.Date, FloorSalesDeducted, Notes);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
+            var saved = await acct.RecordDailySettlementAsync(cycle.Id, SelectedDate.Date, FloorSalesDeducted, Notes);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
 
-        StatusMessage = $"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} بنجاح! صافي الكاش المستلم: {saved.NetCashCollected:N2} ج.م | الأرضية الجديدة: {saved.FloorAfter:N2} ج.م";
-        _appState.ShowToast($"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} (صافي الكاش: {saved.NetCashCollected:N2} ج.م)");
+            StatusMessage = $"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} بنجاح! صافي الكاش المستلم: {saved.NetCashCollected:N2} ج.م | الأرضية الجديدة: {saved.FloorAfter:N2} ج.م";
+            _appState.ShowToast($"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} (صافي الكاش: {saved.NetCashCollected:N2} ج.م)");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حفظ التقفيل: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -145,12 +153,20 @@ public partial class DailySettlementViewModel : ObservableObject
     private async Task DeleteSettlementAsync(DailySettlement? settlement)
     {
         if (settlement == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        await acct.DeleteDailySettlementAsync(settlement.Id);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        StatusMessage = "تم حذف التقفيل اليومي وإعادة احتساب الأرضية.";
-        _appState.ShowToast("تم حذف التقفيل اليومي وإعادة احتساب الأرضية.");
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            await acct.DeleteDailySettlementAsync(settlement.Id);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            StatusMessage = "تم حذف التقفيل اليومي وإعادة احتساب الأرضية.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"تعذر حذف التقفيل: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 }

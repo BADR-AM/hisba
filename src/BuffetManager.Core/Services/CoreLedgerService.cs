@@ -255,10 +255,34 @@ public class CoreLedgerService
 
     public async Task<Invoice> SaveInvoiceAsync(Invoice invoice, bool updateCatalogDefaults = true)
     {
+        if (invoice.Lines.Any(l => l.Quantity <= 0m || l.UnitCostPrice < 0m || l.UnitSellPrice < 0m))
+            throw new InvalidOperationException("تأكد من صحة الكميات (> 0) وأسعار التكلفة والبيع (>= 0) لجميع البنود.");
+
         await EnsureCycleNotClosedAsync(invoice.CycleId);
+
+        Invoice? existingInv = null;
+        if (invoice.Id > 0)
+        {
+            existingInv = await _db.Invoices
+                .Include(i => i.Lines)
+                .FirstOrDefaultAsync(i => i.Id == invoice.Id)
+                ?? throw new InvalidOperationException("الفاتورة غير موجودة.");
+
+            await EnsureCycleNotClosedAsync(existingInv.CycleId);
+            if (existingInv.CycleId != invoice.CycleId)
+                throw new InvalidOperationException("لا يمكن نقل الفاتورة إلى دورة أخرى.");
+        }
+
         ComputeInvoiceTotals(invoice);
 
         var priceHistoryPending = new List<CatalogPriceHistory>();
+        var seenHistoryCatalogIds = new HashSet<int>();
+        var existingHistories = await _db.CatalogPriceHistories
+            .Where(h => invoice.Id > 0 && h.InvoiceId == invoice.Id)
+            .ToListAsync();
+        if (existingHistories.Count > 0)
+            _db.CatalogPriceHistories.RemoveRange(existingHistories);
+
         if (updateCatalogDefaults && invoice.SourceType != InvoiceSourceType.ExternalExpense)
         {
             foreach (var line in invoice.Lines)
@@ -267,40 +291,14 @@ public class CoreLedgerService
                 if (line.CatalogItemId.HasValue)
                 {
                     resolvedCatalog = await _db.CatalogItems.FindAsync(line.CatalogItemId.Value);
-                    if (resolvedCatalog != null)
-                    {
-                        bool priceChanged = resolvedCatalog.DefaultCostPrice != line.UnitCostPrice ||
-                                            resolvedCatalog.DefaultSellPrice != line.SellPricePerPack;
-
-                        resolvedCatalog.PricingMode = line.PricingMode;
-                        resolvedCatalog.UnitsPerPack = line.UnitsPerPack;
-                        resolvedCatalog.DefaultCostPrice = line.UnitCostPrice;
-                        resolvedCatalog.DefaultUnitSellPrice = line.UnitSellPrice;
-                        resolvedCatalog.DefaultSellPrice = line.SellPricePerPack;
-                        if (string.IsNullOrWhiteSpace(resolvedCatalog.NormalizedName))
-                            resolvedCatalog.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(resolvedCatalog.Name);
-                        resolvedCatalog.UpdatedAt = DateTime.Now;
-
-                        if (priceChanged || !await _db.CatalogPriceHistories.AnyAsync(h => h.CatalogItemId == resolvedCatalog.Id))
-                        {
-                            priceHistoryPending.Add(new CatalogPriceHistory
-                            {
-                                CatalogItemId = resolvedCatalog.Id,
-                                SupplierId = invoice.SupplierId,
-                                RecordedAt = invoice.InvoiceDate,
-                                CostPrice = line.UnitCostPrice,
-                                UnitSellPrice = line.UnitSellPrice,
-                                PackSellPrice = line.SellPricePerPack
-                            });
-                        }
-                    }
                 }
                 else if (!string.IsNullOrWhiteSpace(line.ItemName))
                 {
                     var normName = NormalizeCatalogKey(line.ItemName);
-                    var existing = (await _db.CatalogItems.ToListAsync())
+                    resolvedCatalog = (await _db.CatalogItems.ToListAsync())
                         .FirstOrDefault(c => NormalizeCatalogKey(c.Name) == normName);
-                    if (existing == null)
+
+                    if (resolvedCatalog == null)
                     {
                         var created = new CatalogItem
                         {
@@ -317,11 +315,42 @@ public class CoreLedgerService
                             UpdatedAt = DateTime.Now
                         };
                         _db.CatalogItems.Add(created);
-                        await _db.SaveChangesAsync();
-                        line.CatalogItemId = created.Id;
+                        line.CatalogItem = created;
                         priceHistoryPending.Add(new CatalogPriceHistory
                         {
-                            CatalogItemId = created.Id,
+                            CatalogItem = created,
+                            SupplierId = invoice.SupplierId,
+                            RecordedAt = invoice.InvoiceDate,
+                            CostPrice = line.UnitCostPrice,
+                            UnitSellPrice = line.UnitSellPrice,
+                            PackSellPrice = line.SellPricePerPack
+                        });
+                        continue;
+                    }
+                    line.CatalogItemId = resolvedCatalog.Id;
+                }
+
+                if (resolvedCatalog != null)
+                {
+                    bool priceChanged = resolvedCatalog.DefaultCostPrice != line.UnitCostPrice ||
+                                        resolvedCatalog.DefaultSellPrice != line.SellPricePerPack;
+
+                    resolvedCatalog.PricingMode = line.PricingMode;
+                    resolvedCatalog.UnitsPerPack = line.UnitsPerPack;
+                    resolvedCatalog.DefaultCostPrice = line.UnitCostPrice;
+                    resolvedCatalog.DefaultUnitSellPrice = line.UnitSellPrice;
+                    resolvedCatalog.DefaultSellPrice = line.SellPricePerPack;
+                    if (string.IsNullOrWhiteSpace(resolvedCatalog.NormalizedName))
+                        resolvedCatalog.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(resolvedCatalog.Name);
+                    resolvedCatalog.UpdatedAt = DateTime.Now;
+
+                    if (seenHistoryCatalogIds.Add(resolvedCatalog.Id) &&
+                        (priceChanged || existingHistories.Any(h => h.CatalogItemId == resolvedCatalog.Id) ||
+                         !await _db.CatalogPriceHistories.AnyAsync(h => h.CatalogItemId == resolvedCatalog.Id)))
+                    {
+                        priceHistoryPending.Add(new CatalogPriceHistory
+                        {
+                            CatalogItemId = resolvedCatalog.Id,
                             SupplierId = invoice.SupplierId,
                             RecordedAt = invoice.InvoiceDate,
                             CostPrice = line.UnitCostPrice,
@@ -329,25 +358,16 @@ public class CoreLedgerService
                             PackSellPrice = line.SellPricePerPack
                         });
                     }
-                    else
-                    {
-                        line.CatalogItemId = existing.Id;
-                    }
                 }
             }
         }
 
-        if (invoice.Id == 0)
+        if (existingInv == null)
         {
             _db.Invoices.Add(invoice);
         }
         else
         {
-            var existingInv = await _db.Invoices
-                .Include(i => i.Lines)
-                .FirstOrDefaultAsync(i => i.Id == invoice.Id)
-                ?? throw new InvalidOperationException("الفاتورة غير موجودة.");
-
             existingInv.SupplierId = invoice.SupplierId;
             existingInv.SourceType = invoice.SourceType;
             existingInv.ReceiptNumber = invoice.ReceiptNumber;
@@ -360,6 +380,7 @@ public class CoreLedgerService
             existingInv.Lines = invoice.Lines.Select(l => new InvoiceLine
             {
                 CatalogItemId = l.CatalogItemId,
+                CatalogItem = l.CatalogItem,
                 ItemName = l.ItemName,
                 CategoryId = l.CategoryId,
                 Quantity = l.Quantity,
@@ -402,6 +423,9 @@ public class CoreLedgerService
 
     public async Task<DailySettlement> RecordDailySettlementAsync(int cycleId, DateTime date, decimal floorSalesDeducted, string? notes = null)
     {
+        if (floorSalesDeducted < 0m)
+            throw new InvalidOperationException("مبيعات اليوم المخصومة من الأرضية لا يمكن أن تكون سالبة.");
+
         await EnsureCycleNotClosedAsync(cycleId);
         var targetDate = date.Date;
 
@@ -516,11 +540,26 @@ public class CoreLedgerService
 
     public async Task<GameyaPayment> RecordGameyaPaymentAsync(GameyaPayment payment)
     {
+        if (payment.Amount <= 0m)
+            throw new InvalidOperationException("قيمة السداد للجمعية يجب أن تكون أكبر من صفر.");
+
         await EnsureCycleNotClosedAsync(payment.CycleId);
         if (payment.Id == 0)
+        {
             _db.GameyaPayments.Add(payment);
+        }
         else
-            _db.GameyaPayments.Update(payment);
+        {
+            var existing = await _db.GameyaPayments.FindAsync(payment.Id)
+                ?? throw new InvalidOperationException("سجل السداد غير موجود.");
+            await EnsureCycleNotClosedAsync(existing.CycleId);
+            existing.PaymentDate = payment.PaymentDate;
+            existing.Amount = payment.Amount;
+            existing.ReceiptRef = payment.ReceiptRef;
+            existing.PaidFromBuffetCash = payment.PaidFromBuffetCash;
+            existing.Notes = payment.Notes;
+            payment = existing;
+        }
 
         await _db.SaveChangesAsync();
         await RecalculateDailySettlementsAsync(payment.CycleId);
@@ -540,6 +579,9 @@ public class CoreLedgerService
 
     public async Task<ReturnRecord> RecordReturnAsync(ReturnRecord record)
     {
+        if (record.TotalCostReturned < 0m || record.TotalSellReturned < 0m || record.CashRefunded < 0m)
+            throw new InvalidOperationException("قيم المرتجع والمبلغ المسترد لا يمكن أن تكون سالبة.");
+
         await EnsureCycleNotClosedAsync(record.CycleId);
         if (record.Lines.Any())
         {
@@ -553,9 +595,41 @@ public class CoreLedgerService
         }
 
         if (record.Id == 0)
+        {
             _db.Returns.Add(record);
+        }
         else
-            _db.Returns.Update(record);
+        {
+            var existing = await _db.Returns
+                .Include(r => r.Lines)
+                .FirstOrDefaultAsync(r => r.Id == record.Id)
+                ?? throw new InvalidOperationException("سجل المرتجع غير موجود.");
+            await EnsureCycleNotClosedAsync(existing.CycleId);
+
+            existing.SupplierId = record.SupplierId;
+            existing.OriginalInvoiceId = record.OriginalInvoiceId;
+            existing.SourceType = record.SourceType;
+            existing.ReturnDate = record.ReturnDate;
+            existing.Description = record.Description;
+            existing.TotalCostReturned = record.TotalCostReturned;
+            existing.TotalSellReturned = record.TotalSellReturned;
+            existing.CashRefunded = record.CashRefunded;
+            existing.Notes = record.Notes;
+
+            _db.ReturnLines.RemoveRange(existing.Lines);
+            existing.Lines = record.Lines.Select(l => new ReturnLine
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                Quantity = l.Quantity,
+                UnitCostPrice = l.UnitCostPrice,
+                TotalCost = l.TotalCost,
+                UnitSellPrice = l.UnitSellPrice,
+                TotalSellValue = l.TotalSellValue
+            }).ToList();
+
+            record = existing;
+        }
 
         await _db.SaveChangesAsync();
         await RecalculateDailySettlementsAsync(record.CycleId);
@@ -577,7 +651,8 @@ public class CoreLedgerService
         int cycleId,
         decimal actualClosingFloor,
         string newCycleName,
-        string? notes = null)
+        string? notes = null,
+        IReadOnlyList<InventoryAuditLine>? auditLines = null)
     {
         var cycle = await _db.TrainingCycles.FindAsync(cycleId)
             ?? throw new InvalidOperationException("الدورة غير موجودة.");
@@ -594,7 +669,17 @@ public class CoreLedgerService
             ExpectedFloor = expectedFloor,
             ActualFloor = actualClosingFloor,
             Variance = variance,
-            Notes = notes
+            Notes = notes,
+            Lines = auditLines?.Select(l => new InventoryAuditLine
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                ExpectedQty = l.ExpectedQty,
+                ActualQty = l.ActualQty,
+                UnitCostValue = l.UnitCostValue,
+                UnitSellValue = l.UnitSellValue,
+                VarianceAmount = l.VarianceAmount
+            }).ToList() ?? new List<InventoryAuditLine>()
         };
         _db.InventoryAudits.Add(audit);
 

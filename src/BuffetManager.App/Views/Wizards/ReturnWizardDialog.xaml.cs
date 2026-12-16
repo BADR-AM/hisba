@@ -93,14 +93,21 @@ public partial class ReturnWizardDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (await _vm.SaveReturnCoreAsync())
+        try
         {
-            DialogResult = true;
-            Close();
+            if (await _vm.SaveReturnCoreAsync())
+            {
+                DialogResult = true;
+                Close();
+            }
+            else
+            {
+                ErrorText.Text = _vm.StatusMessage;
+            }
         }
-        else
+        catch (Exception ex)
         {
-            ErrorText.Text = _vm.StatusMessage;
+            ErrorText.Text = $"تعذر حفظ المرتجع: {ex.Message}";
         }
     }
 
