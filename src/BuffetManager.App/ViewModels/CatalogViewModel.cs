@@ -165,31 +165,21 @@ public partial class CatalogViewModel : ObservableObject
     private async Task LoadItemsOnlyAsync(CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var all = await db.CatalogItems
-            .Include(c => c.Category)
-            .Include(c => c.PreferredSupplier)
-            .AsNoTracking()
-            .OrderBy(c => c.Name)
-            .ToListAsync(ct);
+        IEnumerable<CatalogItem> filtered;
 
-        IEnumerable<CatalogItem> filtered = all;
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            var rawSearch = SearchText.Trim();
-            var normBarcode = BarcodeService.NormalizeBarcode(rawSearch);
-            var norm = GeminiInvoiceScannerService.NormalizeArabic(rawSearch);
-            var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            filtered = filtered.Where(c =>
-            {
-                if (!string.IsNullOrEmpty(normBarcode) && !string.IsNullOrEmpty(c.Barcode) &&
-                    c.Barcode.Contains(normBarcode, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                var cNorm = string.IsNullOrWhiteSpace(c.NormalizedName)
-                    ? GeminiInvoiceScannerService.NormalizeArabic(c.Name)
-                    : c.NormalizedName;
-                return cNorm.Contains(norm, StringComparison.Ordinal) ||
-                       (tokens.Length > 0 && tokens.All(t => cNorm.Contains(t, StringComparison.Ordinal)));
-            });
+            var hits = await CatalogSearchService.SearchAsync(db, SearchText, maxResults: 200, includeInactive: true, ct: ct);
+            filtered = hits.Select(h => h.Item);
+        }
+        else
+        {
+            filtered = await db.CatalogItems
+                .Include(c => c.Category)
+                .Include(c => c.PreferredSupplier)
+                .AsNoTracking()
+                .OrderBy(c => c.Name)
+                .ToListAsync(ct);
         }
 
         if (ShowOnlyPriceSpike)
@@ -308,6 +298,7 @@ public partial class CatalogViewModel : ObservableObject
         }
 
         await db.SaveChangesAsync();
+        await CatalogSearchService.RebuildIndexAsync(db);
         ClearItemForm();
         await LoadItemsOnlyAsync();
         await ComputeReorderSuggestionsAsync();

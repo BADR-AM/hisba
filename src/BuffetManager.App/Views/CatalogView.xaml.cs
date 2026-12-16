@@ -128,6 +128,10 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
                 _vm.ShowOnlyPriceSpike = true;
                 _appState.ShowToast("تمت التصفية على الأصناف التي ارتفعت تكلفة شرائها مؤخراً.");
             }
+            else if (string.Equals(navigationParameter, "Reorder", StringComparison.OrdinalIgnoreCase))
+            {
+                CatalogTabs.SelectedIndex = 2;
+            }
         });
     }
 

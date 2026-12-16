@@ -16,11 +16,14 @@ public sealed record CommandPaletteEntry(
 public partial class CommandPaletteDialog : FluentWindow
 {
     private readonly List<CommandPaletteEntry> _allEntries = new();
+    private readonly IDbContextFactory<BuffetDbContext>? _dbFactory;
+    private CancellationTokenSource? _ftsCts;
 
     public CommandPaletteEntry? SelectedCommand { get; private set; }
 
     public CommandPaletteDialog(IDbContextFactory<BuffetDbContext>? dbFactory = null)
     {
+        _dbFactory = dbFactory;
         InitializeComponent();
 
         _allEntries.AddRange(new[]
@@ -80,26 +83,61 @@ public partial class CommandPaletteDialog : FluentWindow
         };
     }
 
-    private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private async void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
+        _ftsCts?.Cancel();
         var raw = SearchBox.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(raw))
         {
             ResultsList.ItemsSource = _allEntries;
-        }
-        else
-        {
-            var normQuery = GeminiInvoiceScannerService.NormalizeArabic(raw);
-            ResultsList.ItemsSource = _allEntries.Where(entry =>
-                entry.Title.Contains(raw, StringComparison.OrdinalIgnoreCase) ||
-                entry.Subtitle.Contains(raw, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrEmpty(normQuery) &&
-                 GeminiInvoiceScannerService.NormalizeArabic(entry.Title).Contains(normQuery, StringComparison.Ordinal)))
-                .ToList();
+            if (ResultsList.Items.Count > 0)
+                ResultsList.SelectedIndex = 0;
+            return;
         }
 
+        var normQuery = GeminiInvoiceScannerService.NormalizeArabic(raw);
+        var localMatches = _allEntries.Where(entry =>
+            entry.Title.Contains(raw, StringComparison.OrdinalIgnoreCase) ||
+            entry.Subtitle.Contains(raw, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(normQuery) &&
+             GeminiInvoiceScannerService.NormalizeArabic(entry.Title).Contains(normQuery, StringComparison.Ordinal)))
+            .ToList();
+
+        ResultsList.ItemsSource = localMatches;
         if (ResultsList.Items.Count > 0)
             ResultsList.SelectedIndex = 0;
+
+        if (_dbFactory != null && raw.Length >= 2)
+        {
+            var cts = _ftsCts = new CancellationTokenSource();
+            try
+            {
+                await using var db = await _dbFactory.CreateDbContextAsync(cts.Token);
+                var ftsHits = await CatalogSearchService.SearchAsync(db, raw, maxResults: 15, ct: cts.Token);
+                if (cts.Token.IsCancellationRequested) return;
+
+                var existingTitles = localMatches.Select(m => m.Title).ToHashSet(StringComparer.Ordinal);
+                foreach (var hit in ftsHits)
+                {
+                    var title = $"صنف: {hit.Item.Name}";
+                    if (!existingTitles.Add(title)) continue;
+                    var bc = string.IsNullOrWhiteSpace(hit.Item.Barcode) ? string.Empty : $" • باركود: {hit.Item.Barcode}";
+                    localMatches.Add(new CommandPaletteEntry(
+                        title,
+                        $"التكلفة {hit.Item.DefaultCostPrice:N2} ← البيع {hit.Item.DefaultSellPrice:N2} ج.م{bc}",
+                        "F5",
+                        "nav",
+                        "catalog"));
+                }
+
+                ResultsList.ItemsSource = null;
+                ResultsList.ItemsSource = localMatches;
+                if (ResultsList.Items.Count > 0)
+                    ResultsList.SelectedIndex = 0;
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }
     }
 
     private void ExecuteCurrentSelection()

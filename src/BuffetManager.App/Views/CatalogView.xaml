@@ -298,6 +298,9 @@
                                         <DataTrigger Binding="{Binding IsHighWasteWarning}" Value="True">
                                             <Setter Property="Background" Value="#2AF59E0B" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSafeLandingStopBuy}" Value="True">
+                                            <Setter Property="Background" Value="#2506B6D4" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </DataGrid.RowStyle>

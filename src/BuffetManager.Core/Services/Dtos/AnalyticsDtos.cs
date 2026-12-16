@@ -72,6 +72,7 @@ public class ReorderSuggestionDto : System.ComponentModel.INotifyPropertyChanged
     public decimal TotalWasteInLookback { get; set; }
     public decimal WastePercent { get; set; }
     public bool IsHighWasteWarning { get; set; }
+    public bool IsSafeLandingStopBuy { get; set; }
     public bool HasInsufficientData { get; set; }
     public string StatusNote { get; set; } = string.Empty;
     public decimal UnitCostPrice { get; set; }

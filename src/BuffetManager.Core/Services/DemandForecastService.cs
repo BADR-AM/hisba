@@ -1,4 +1,5 @@
 using BuffetManager.Core.Data;
+using BuffetManager.Core.Intelligence;
 using BuffetManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ public class DemandForecastService
 
     public async Task<List<ReorderSuggestionDto>> GenerateReorderSuggestionsAsync(
         int targetCycleDays = 30,
-        int lookbackClosedCycles = 3)
+        int lookbackClosedCycles = 3,
+        bool? forceSafeLandingMode = null)
     {
         if (targetCycleDays <= 0) targetCycleDays = 30;
         lookbackClosedCycles = Math.Clamp(lookbackClosedCycles, 1, 6);
@@ -119,6 +121,13 @@ public class DemandForecastService
         int activeElapsedDays = activeCycle != null
             ? Math.Max(1, (DateTime.Today - activeCycle.StartDate.Date).Days + 1)
             : 0;
+        int avgClosedCycleDays = closedCycles.Count > 0
+            ? Math.Max(7, (int)Math.Round(closedCycles.Average(c => Math.Max(1, ((c.EndDate ?? DateTime.Today).Date - c.StartDate.Date).Days + 1))))
+            : 30;
+        int remainingCycleDays = Math.Max(1, avgClosedCycleDays - activeElapsedDays);
+        decimal activeProgressRatio = avgClosedCycleDays > 0 ? activeElapsedDays / (decimal)avgClosedCycleDays : 0m;
+        bool isSafeLandingActive = forceSafeLandingMode
+            ?? (activeCycle != null && activeProgressRatio >= 0.75m && (avgClosedCycleDays - activeElapsedDays) <= CyclePacingService.SafeLandingDaysThreshold);
 
         var suggestions = new List<ReorderSuggestionDto>();
 
@@ -228,13 +237,30 @@ public class DemandForecastService
             bool isBelowMinStock = item.MinStockQuantity > 0 && estimatedRemaining < item.MinStockQuantity;
 
             decimal safetyMultiplier = isHighWaste ? 0.90m : 1.10m;
-            decimal rawNeed = (avgDaily * targetCycleDays * safetyMultiplier) - estimatedRemaining;
-            if (isBelowMinStock)
+            bool isSafeLandingStopBuy = false;
+            decimal rawNeed;
+            if (isSafeLandingActive)
             {
-                var minReplenish = item.MinStockQuantity - estimatedRemaining;
-                rawNeed = Math.Max(rawNeed, minReplenish);
+                decimal safeLandingNeed = (avgDaily * remainingCycleDays * CyclePacingService.SafeLandingSlowdownFactor) - estimatedRemaining;
+                rawNeed = Math.Max(0m, safeLandingNeed);
+                isSafeLandingStopBuy = avgDaily > 0m && rawNeed <= 0m;
+            }
+            else
+            {
+                rawNeed = (avgDaily * targetCycleDays * safetyMultiplier) - estimatedRemaining;
+                if (isBelowMinStock)
+                {
+                    var minReplenish = item.MinStockQuantity - estimatedRemaining;
+                    rawNeed = Math.Max(rawNeed, minReplenish);
+                }
             }
             int suggestedQty = rawNeed > 0m ? (int)Math.Ceiling(rawNeed) : 0;
+
+            string statusNote = isSafeLandingStopBuy
+                ? "لا تشتري (الهبوط الآمن) — الرصيد يكفي حتى نهاية الدورة"
+                : isHighWaste
+                    ? $"هالك مرتفع ({wastePercent:N1}%) — يُنصح بتقليل الكمية"
+                    : (isBelowMinStock ? $"أقل من حد الأمان ({item.MinStockQuantity})" : "طلب متوازن");
 
             suggestions.Add(new ReorderSuggestionDto
             {
@@ -249,10 +275,9 @@ public class DemandForecastService
                 TotalWasteInLookback = totalWasteQty,
                 WastePercent = wastePercent,
                 IsHighWasteWarning = isHighWaste,
+                IsSafeLandingStopBuy = isSafeLandingStopBuy,
                 HasInsufficientData = false,
-                StatusNote = isHighWaste
-                    ? $"هالك مرتفع ({wastePercent:N1}%) — يُنصح بتقليل الكمية"
-                    : (isBelowMinStock ? $"أقل من حد الأمان ({item.MinStockQuantity})" : "طلب متوازن"),
+                StatusNote = statusNote,
                 UnitCostPrice = item.DefaultCostPrice,
                 SuggestedOrderQuantity = suggestedQty
             });

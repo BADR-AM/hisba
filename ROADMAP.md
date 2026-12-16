@@ -85,12 +85,12 @@
 
 ## المرحلة السابعة (`v3.4.0`) — «عقل حِسبة» (`CycleIntelligenceEngine`) والبحث الفائق
 
-- [ ] **#26 عقل حِسبة (`CycleIntelligenceEngine` — `MathNet.Numerics` + `Microsoft.ML.TimeSeries`):**
+- [x] **#26 عقل حِسبة (`CycleIntelligenceEngine` — `MathNet.Numerics` + `Microsoft.ML.TimeSeries`):**
   - `CycleRhythmProfiler` (منحنى الدورة التاريخي ومعاملات أيام الأسبوع).
   - `CyclePacingService` + `SafeLandingMode` (توقع نهاية الدورة ووضع التصفية الآمنة في `DemandForecastService`).
   - `PatternAndAnomalyDetector` + `GameyaCashOptimizer` (الزحف السعري، شذوذ الكاش، بصمة الهالك المتكرر، وأفضل سداد آمن للجمعية).
   - `DailyDecisionBrief` (أهم 3 قرارات يومية في `DashboardView`) و`WhatIfSimulatorService` (محاكاة الأثر الفوري + `ScottPlot`).
-- [ ] **#27 البحث الفائق والمطابقة الذكية (`SQLite FTS5 + Fuzzy`):** فهرس `CatalogFts` مع المرادفات لتسريع `Ctrl+K` ومطابقة بنود الفواتير.
+- [x] **#27 البحث الفائق والمطابقة الذكية (`SQLite FTS5 + Fuzzy`):** فهرس `CatalogFts` مع المرادفات لتسريع `Ctrl+K` ومطابقة بنود الفواتير.
 
 ---
 

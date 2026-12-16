@@ -1,5 +1,14 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v3.4.0] - 2026-12-16
+- **#26 «عقل حِسبة» (`CycleIntelligenceEngine` — `MathNet.Numerics` + `Microsoft.ML.TimeSeries`):**
+  - إضافة `CycleRhythmProfiler` لبناء المنحنى التاريخي المطبّع للدورات وحساب معاملات أيام الأسبوع.
+  - إضافة `CyclePacingService` وتفعيل **وضع الهبوط الآمن (`SafeLandingMode`)** في آخر 25% (≤ 10 أيام) من الدورة داخل `DemandForecastService` لمنع تكدس البضاعة قبل الإغلاق، مع تعامل آمن مع الدورة الأولى (`Cold-Start`).
+  - إضافة `PatternAndAnomalyDetector` و`GameyaCashOptimizer` لكشف الزحف الصامت للأسعار، وشذوذ نسبة الكاش اليومي عبر `Z-Score` + `ML.NET DetectIidSpike`، وبصمة الهالك المتكرر، وحساب أقصى سداد آمن للجمعية.
+  - إضافة بطاقة **«موجز حِسبة الذكي لليوم»** (أهم 3 قرارات مباشرة) في `DashboardView` وتبويب **«عقل حِسبة والمحاكي (What-If)»** في `ReportsView` مع رسوم `ScottPlot` التفاعلية.
+- **#27 البحث الفائق والمطابقة الذكية (`CatalogSearchService` — `SQLite FTS5 + Fuzzy`):**
+  - بناء جدول `CatalogFts` الظاهري المفهرس بالعربية المطبّعة والمرادفات والباركود لتسريع `Ctrl+K` وبحث الكتالوج الفوري.
+
 ## [v3.3.0] - 2026-12-16
 - **التنظيف التنظيمي قبل المرحلة السادسة (`Pre-v3.3`):**
   - فصل `CyclesAndSettingsViewModel.cs` إلى `CyclesViewModel.cs` (`F7`) و`SettingsViewModel.cs` (`F12`) مع تحديث التسجيل بالحقن و`ROADMAP.md` للمراحل السادسة والسابعة والثامنة.

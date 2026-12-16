@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
+using BuffetManager.Core.Intelligence;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -58,6 +59,19 @@ public partial class ReportsViewModel : ObservableObject
 
     [ObservableProperty] private string _statusMessage = string.Empty;
     private bool _isInitializing;
+    private decimal _activeWasteToDate;
+
+    // Tab 5: Cycle Intelligence & What-If Simulator (#26)
+    [ObservableProperty] private CycleIntelligenceSnapshot? _intelligenceSnapshot;
+    [ObservableProperty] private double _whatIfMarginDelta;
+    [ObservableProperty] private double _whatIfWasteReduction = 25d;
+    [ObservableProperty] private double _whatIfFinalWeekCut;
+    [ObservableProperty] private WhatIfScenarioResult? _whatIfResult;
+    [ObservableProperty] private string _intelligencePhaseSummary = "قيد التحليل...";
+
+    partial void OnWhatIfMarginDeltaChanged(double value) => RecomputeWhatIfInMemory();
+    partial void OnWhatIfWasteReductionChanged(double value) => RecomputeWhatIfInMemory();
+    partial void OnWhatIfFinalWeekCutChanged(double value) => RecomputeWhatIfInMemory();
 
     public List<int> AvailableYears { get; } = Enumerable.Range(DateTime.Today.Year - 2, 5).ToList();
     public List<int> AvailableMonths { get; } = Enumerable.Range(1, 12).ToList();
@@ -109,6 +123,47 @@ public partial class ReportsViewModel : ObservableObject
 
         await GenerateAllReportsAsync();
         await RunCycleComparisonAsync();
+        await LoadIntelligenceAsync();
+    }
+
+    [RelayCommand]
+    public async Task LoadIntelligenceAsync()
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var svc = new CycleIntelligenceService(db);
+            var snap = await svc.AnalyzeActiveCycleAsync(DateTime.Today);
+            _activeWasteToDate = await db.Returns
+                .Where(r => r.CycleId == snap.Projection.ActiveCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
+                .SumAsync(r => (decimal?)r.TotalCostReturned) ?? 0m;
+
+            IntelligenceSnapshot = snap;
+            IntelligencePhaseSummary = snap.Projection.IsColdStartLearning
+                ? $"الدورة الأولى (اليوم {snap.Projection.ElapsedDays}) — جاري تجميع بيانات المقارنة"
+                : $"{snap.Projection.SafeLandingSummary} • الربح المتوقع: {snap.Projection.ProjectedRealisticProfit:N0} ج.م";
+
+            RecomputeWhatIfInMemory();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("ReportsViewModel.LoadIntelligence", ex.Message);
+        }
+    }
+
+    private void RecomputeWhatIfInMemory()
+    {
+        if (IntelligenceSnapshot == null)
+            return;
+
+        WhatIfResult = WhatIfSimulatorService.Simulate(
+            IntelligenceSnapshot.Projection,
+            _activeWasteToDate,
+            IntelligenceSnapshot.GameyaCash.AvailableCashNow,
+            new WhatIfScenarioInput(
+                MarginAdjustmentPercent: (decimal)WhatIfMarginDelta,
+                WasteReductionPercent: (decimal)WhatIfWasteReduction,
+                FinalWeekPurchaseAdjustmentPercent: (decimal)WhatIfFinalWeekCut));
     }
 
     [RelayCommand]

@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Media.Imaging;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
+using BuffetManager.Core.Intelligence;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -102,6 +103,13 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _activeAlertsCount;
     [ObservableProperty] private bool _isAlertsExpanded = true;
     [ObservableProperty] private bool _isAlertsLoading;
+
+    // Cycle Intelligence Engine (#26 — موجز حِسبة الذكي لليوم)
+    [ObservableProperty] private ObservableCollection<DecisionBriefCard> _decisionBriefs = new();
+    [ObservableProperty] private bool _hasDecisionBriefs;
+    [ObservableProperty] private string _cyclePhaseBadgeText = string.Empty;
+    [ObservableProperty] private string _cycleProjectionRangeText = string.Empty;
+    [ObservableProperty] private bool _isSafeLandingActive;
 
     // Mobile Sync & Embedded Server
     [ObservableProperty] private string _serverBadgeText = "الخادم المحلي: غير نشط";
@@ -221,7 +229,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
             var summaryTask = acct.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
             var alertsTask = LoadAlertsParallelAsync(cycle.Id);
-            await Task.WhenAll(summaryTask, alertsTask);
+            var intelligenceTask = LoadIntelligenceParallelAsync();
+            await Task.WhenAll(summaryTask, alertsTask, intelligenceTask);
 
             Summary = summaryTask.Result;
             PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
@@ -316,6 +325,39 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 _pendingReload = false;
                 _ = LoadAsync();
             }
+        }
+    }
+
+    private async Task LoadIntelligenceParallelAsync()
+    {
+        try
+        {
+            await using var intelDb = await _dbFactory.CreateDbContextAsync();
+            var svc = new CycleIntelligenceService(intelDb);
+            var snap = await svc.AnalyzeActiveCycleAsync(DateTime.Today);
+
+            string phaseText = snap.Projection.Phase switch
+            {
+                CyclePhase.SetupFoundation => $"مرحلة التأسيس ({snap.Projection.ElapsedDays}/{snap.Projection.EstimatedTotalDays} يوم)",
+                CyclePhase.SafeLanding => $"الهبوط الآمن (متبقي {snap.Projection.RemainingDays} يوم)",
+                _ => $"الذروة والإيقاع ({snap.Projection.ElapsedDays}/{snap.Projection.EstimatedTotalDays} يوم)"
+            };
+            string rangeText = snap.Projection.IsColdStartLearning
+                ? "قيد التعلم (الدورة الأولى)"
+                : $"الربح المتوقع: {snap.Projection.ProjectedRealisticProfit:N0} ج.م ({snap.Projection.ProjectedConservativeProfit:N0}–{snap.Projection.ProjectedOptimisticProfit:N0})";
+
+            await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                CyclePhaseBadgeText = phaseText;
+                CycleProjectionRangeText = rangeText;
+                IsSafeLandingActive = snap.Projection.SafeLandingCutoffActive;
+                DecisionBriefs = new ObservableCollection<DecisionBriefCard>(snap.DecisionBriefs);
+                HasDecisionBriefs = snap.DecisionBriefs.Count > 0;
+            }).Task ?? Task.CompletedTask);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("DashboardViewModel.LoadIntelligence", ex.Message);
         }
     }
 
@@ -430,6 +472,13 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     {
         if (item == null) return;
         _appState.RequestNavigate(item.Alert.TargetViewKey, item.Alert.NavigationParameter);
+    }
+
+    [RelayCommand]
+    private void NavigateFromBrief(DecisionBriefCard? card)
+    {
+        if (card == null) return;
+        _appState.RequestNavigate(card.TargetViewKey, card.NavigationParameter);
     }
 
     [RelayCommand]

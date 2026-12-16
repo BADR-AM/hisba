@@ -29,7 +29,7 @@
             </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1">
+        <TabControl x:Name="ReportsTabControl" Grid.Row="1">
             <!-- تبويب 1: تقرير الإيراد اليومي الشهري -->
             <TabItem Header="تقرير الإيراد اليومي الشهري (الكاش المسحوب)">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
@@ -495,6 +495,161 @@
                                             <DataGridTextColumn Header="قيمة الهالك" Binding="{Binding WasteSellValue, StringFormat=N2}" Width="92" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                         </DataGrid.Columns>
                                     </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- تبويب 5: عقل حِسبة ومحاكي ماذا لو (#26 CycleIntelligenceEngine) -->
+            <TabItem Header="عقل حِسبة والمحاكي (What-If)">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,12" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="مسار الدورة الحالية وتوقعات الإغلاق" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                                    <TextBlock Text="{Binding IntelligencePhaseSummary}" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <ui:Button Grid.Column="1" Content="تحديث التحليل" Appearance="Primary" Height="34" Command="{Binding LoadIntelligenceCommand}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <!-- مؤشرات التوقّع + سيولة الجمعية الآمنة -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="التوقع المتحفظ" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding IntelligenceSnapshot.Projection.ProjectedConservativeProfit, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="الربح المتوقع (الواقعي)" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding IntelligenceSnapshot.Projection.ProjectedRealisticProfit, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="التوقع المتفائل" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding IntelligenceSnapshot.Projection.ProjectedOptimisticProfit, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="سداد الجمعية الآمن اليوم" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding IntelligenceSnapshot.GameyaCash.SuggestedSafePayment, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- منحنى الدورة التاريخي + محاكي ماذا لو -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="منحنى التراكم الفعلي للدورة مقابل المتوسط التاريخي (ScottPlot)" FontSize="14" FontWeight="Bold" Margin="0,0,0,8" />
+                                    <scott:WpfPlot x:Name="LifecycleCurvePlot" Height="235" FlowDirection="LeftToRight" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1.2">
+                                <StackPanel>
+                                    <TextBlock Text="محاكي «ماذا لو؟» التفاعلي" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,0,8" />
+
+                                    <TextBlock Text="{Binding WhatIfMarginDelta, StringFormat='تعديل هامش الربح المستهدف: {0:+#0.0;-#0.0;0.0}%'}" FontSize="12" Margin="0,2,0,2" />
+                                    <Slider Minimum="-5" Maximum="5" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding WhatIfMarginDelta, Mode=TwoWay}" Margin="0,0,0,8" FlowDirection="LeftToRight" />
+
+                                    <TextBlock Text="{Binding WhatIfWasteReduction, StringFormat='تخفيض نسبة الهالك بمقدار: {0:0}%'}" FontSize="12" Margin="0,2,0,2" />
+                                    <Slider Minimum="0" Maximum="80" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding WhatIfWasteReduction, Mode=TwoWay}" Margin="0,0,0,8" FlowDirection="LeftToRight" />
+
+                                    <TextBlock Text="{Binding WhatIfFinalWeekCut, StringFormat='تعديل شراء الأسبوع الأخير: {0:+#0;-#0;0}%'}" FontSize="12" Margin="0,2,0,2" />
+                                    <Slider Minimum="-60" Maximum="20" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding WhatIfFinalWeekCut, Mode=TwoWay}" Margin="0,0,0,10" FlowDirection="LeftToRight" />
+
+                                    <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="الأثر على الربح" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                <TextBlock Text="{Binding WhatIfResult.ProfitDelta, Converter={StaticResource CurrencyConverter}}" FontSize="15" FontWeight="Bold" Foreground="{Binding WhatIfResult.ProfitDelta, Converter={StaticResource PosNegBrush}}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="الأثر على الكاش" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                <TextBlock Text="{Binding WhatIfResult.CashDelta, Converter={StaticResource CurrencyConverter}}" FontSize="15" FontWeight="Bold" Foreground="{Binding WhatIfResult.CashDelta, Converter={StaticResource PosNegBrush}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <scott:WpfPlot x:Name="WhatIfSimulatorPlot" Height="130" FlowDirection="LeftToRight" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- الزحف السعري وشذوذ الكاش -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="تنبيهات الزحف الصامت للأسعار" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,8" />
+                                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding IntelligenceSnapshot.PriceCreeps}" IsReadOnly="True" MaxHeight="190">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="الصعود %" Binding="{Binding CostClimbPercent, StringFormat='+{0:N1}%'}" Width="80" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="الهامش الحالي" Binding="{Binding CurrentMarginPercent, StringFormat='{}{0:N1}%'}" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="البيع المقترح" Binding="{Binding SuggestedNewSellPrice, StringFormat=N2}" Width="90" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="بصمات الهالك وشذوذ السيولة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding IntelligenceSnapshot.CashAnomalies}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Explanation}" FontSize="12" Foreground="{DynamicResource AccentRedBrush}" TextWrapping="Wrap" Margin="0,0,0,5" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding IntelligenceSnapshot.WastagePatterns}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,5">
+                                                    <Run Text="{Binding ItemName}" FontWeight="Bold" />
+                                                    <Run Text=": " />
+                                                    <Run Text="{Binding Recommendation}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding IntelligenceSnapshot.GameyaCash.Explanation}" FontSize="12" Foreground="{DynamicResource AccentCyanBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                         </Grid>
