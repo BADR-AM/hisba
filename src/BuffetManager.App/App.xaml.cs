@@ -65,6 +65,25 @@ public partial class App : Application
             FrameworkElement.LanguageProperty.OverrideMetadata(
                 typeof(FrameworkElement),
                 new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+            System.Windows.Documents.TextElement.LanguageProperty.OverrideMetadata(
+                typeof(System.Windows.Documents.TextElement),
+                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+
+            var enUsCulture = CultureInfo.GetCultureInfo("en-US");
+            foreach (var targetType in new[]
+                     {
+                         typeof(System.Windows.Controls.TextBlock),
+                         typeof(System.Windows.Controls.Control),
+                         typeof(System.Windows.Documents.TextElement)
+                     })
+            {
+                System.Windows.Media.NumberSubstitution.CultureSourceProperty.OverrideMetadata(
+                    targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberCultureSource.Override));
+                System.Windows.Media.NumberSubstitution.CultureOverrideProperty.OverrideMetadata(
+                    targetType, new FrameworkPropertyMetadata(enUsCulture));
+                System.Windows.Media.NumberSubstitution.SubstitutionProperty.OverrideMetadata(
+                    targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberSubstitutionMethod.European));
+            }
 
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -94,7 +113,8 @@ public partial class App : Application
             services.AddTransient<ReturnsAndPaymentsView>();
             services.AddTransient<CatalogView>();
             services.AddTransient<ReportsView>();
-            services.AddTransient<CyclesAndSettingsView>();
+            services.AddTransient<CyclesView>();
+            services.AddTransient<SettingsView>();
             services.AddTransient<MainWindow>();
             services.AddTransient<LoginWindow>();
 

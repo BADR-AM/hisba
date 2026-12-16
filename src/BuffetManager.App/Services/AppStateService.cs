@@ -115,58 +115,30 @@ public class AppStateService
     {
         ApplicationThemeManager.Apply(isDark ? ApplicationTheme.Dark : ApplicationTheme.Light);
 
-        var res = Application.Current.Resources;
-        if (isDark)
+        if (Application.Current is null)
+            return;
+
+        var targetColorDictUri = new Uri(
+            isDark ? "Styles/Colors.Dark.xaml" : "Styles/Colors.Light.xaml",
+            UriKind.Relative);
+
+        var merged = Application.Current.Resources.MergedDictionaries;
+        var existingIndex = -1;
+        for (int i = 0; i < merged.Count; i++)
         {
-            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
-            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0E, 0x15, 0x24));
-            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27));
-            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0x17, 0x20, 0x33));
-            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
-            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
-            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
-            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x20));
-            res["SidebarFloorBrush"] = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
-            res["ErrorTextBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
-            res["AccentBlueBrush"] = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
-            res["AccentAmberBrush"] = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
-            res["AccentCyanBrush"] = new SolidColorBrush(Color.FromRgb(0x06, 0xB6, 0xD4));
-            res["AccentEmeraldBrush"] = new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
-            res["AccentGreenBrush"] = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
-            res["AccentRedBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
-            res["BlueKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0x25, 0x63, 0xEB), Color.FromArgb(0x14, 0x1E, 0x3A, 0x8A), new Point(0, 0), new Point(1, 1));
-            res["AmberKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0xF5, 0x9E, 0x0B), Color.FromArgb(0x14, 0x78, 0x35, 0x0F), new Point(0, 0), new Point(1, 1));
-            res["CyanKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0x06, 0xB6, 0xD4), Color.FromArgb(0x14, 0x16, 0x4E, 0x63), new Point(0, 0), new Point(1, 1));
-            res["GreenKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x42, 0x10, 0xB9, 0x81), Color.FromArgb(0x18, 0x06, 0x5F, 0x46), new Point(0, 0), new Point(1, 1));
-            res["ShortcutBadgeBgBrush"] = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
-            res["ShortcutBadgeTextBrush"] = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));
+            var src = merged[i].Source?.OriginalString ?? string.Empty;
+            if (src.Contains("Colors.Dark.xaml", StringComparison.OrdinalIgnoreCase) ||
+                src.Contains("Colors.Light.xaml", StringComparison.OrdinalIgnoreCase))
+            {
+                existingIndex = i;
+                break;
+            }
         }
+
+        var colorDictionary = new ResourceDictionary { Source = targetColorDictUri };
+        if (existingIndex >= 0)
+            merged[existingIndex] = colorDictionary;
         else
-        {
-            res["PageBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
-            res["SidebarBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            res["CardBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            res["CardAltBgBrush"] = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
-            res["CardHoverBrush"] = new SolidColorBrush(Color.FromRgb(0xEC, 0xFD, 0xF5));
-            res["CardBorderBrush"] = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
-            res["PrimaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
-            res["SecondaryTextBrush"] = new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
-            res["InputBgBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            res["SidebarFloorBrush"] = new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69));
-            res["ErrorTextBrush"] = new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26));
-            res["AccentBlueBrush"] = new SolidColorBrush(Color.FromRgb(0x02, 0x84, 0xC7));
-            res["AccentAmberBrush"] = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
-            res["AccentCyanBrush"] = new SolidColorBrush(Color.FromRgb(0x0E, 0x74, 0x90));
-            res["AccentEmeraldBrush"] = new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69));
-            res["AccentGreenBrush"] = new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57));
-            res["AccentRedBrush"] = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
-            res["BlueKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xEF, 0xF6, 0xFF), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
-            res["AmberKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFB, 0xEB), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
-            res["CyanKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xEC, 0xFE, 0xFF), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
-            res["GreenKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xEC, 0xFD, 0xF5), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
-            res["ShortcutBadgeBgBrush"] = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
-            res["ShortcutBadgeTextBrush"] = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
-        }
+            merged.Add(colorDictionary);
     }
 }

@@ -1,0 +1,57 @@
+<UserControl x:Class="BuffetManager.App.Controls.EmptyStateControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
+        <Border Background="{DynamicResource CardAltBgBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="28"
+                Width="56" Height="56"
+                HorizontalAlignment="Center"
+                Margin="0,0,0,12">
+            <ui:SymbolIcon Symbol="{Binding IconSymbol, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                           FontSize="26"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   FontSize="15.5"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource PrimaryTextBrush}"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center" />
+        <TextBlock Text="{Binding Subtitle, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   FontSize="12.5"
+                   Foreground="{DynamicResource SecondaryTextBrush}"
+                   Margin="0,4,0,12"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   MaxWidth="360" />
+        <ui:Button x:Name="ActionBtn"
+                   Content="{Binding ActionText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   Appearance="Primary"
+                   Padding="18,8"
+                   FontWeight="Bold"
+                   HorizontalAlignment="Center"
+                   Click="ActionBtn_Click">
+            <ui:Button.Style>
+                <Style TargetType="ui:Button">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ActionText, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ActionText, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ui:Button.Style>
+        </ui:Button>
+    </StackPanel>
+</UserControl>

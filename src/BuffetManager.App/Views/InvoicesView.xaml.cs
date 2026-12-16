@@ -82,6 +82,56 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
+    private async void InvoicesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        try
+        {
+            if (InvoicesDataGrid.SelectedItem is Invoice inv)
+            {
+                await _vm.EditInvoiceAsync(inv);
+                OpenWizardDialog(initialStep: 2);
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر فتح الفاتورة للتعديل: {ex.Message}", isError: true);
+        }
+    }
+
+    private void OpenInvoiceActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not Invoice inv)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل الفاتورة", Tag = inv };
+        editItem.Click += EditInvoiceWizard_Click;
+        menu.Items.Add(editItem);
+
+        var pdfItem = new MenuItem { Header = "تصدير PDF", Tag = inv };
+        pdfItem.Click += ExportInvoicePdf_Click;
+        menu.Items.Add(pdfItem);
+
+        var imageItem = new MenuItem
+        {
+            Header = "عرض صورة الفاتورة",
+            Tag = inv,
+            IsEnabled = !string.IsNullOrWhiteSpace(inv.ImagePath)
+        };
+        imageItem.Click += ViewImage_Click;
+        menu.Items.Add(imageItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem { Header = "حذف الفاتورة", Tag = inv };
+        deleteItem.Click += DeleteInvoiceConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
     private void OpenInboxInWizard_Click(object sender, RoutedEventArgs e)
     {
         try

@@ -59,3 +59,15 @@
   - تفكيك `AccountingService.cs` إلى `CoreLedgerService` و`FinancialReportingService` و`ExecutiveAlertService` و`AuditLogService` مع واجهة `AccountingService` المتوافقة.
 - [x] **#14 دمج `Velopack` مع `GitHub Actions`** (`P2 | devops, packaging`)
   - دمج `VelopackApp.Build().Run()` في `Program.cs` وخدمة `AppUpdateService` للتحديث التلقائي من GitHub Releases، وأتمتة إصدار `vpk pack` مع المثبت العربي `Inno Setup` في `.github/workflows/ci-release.yml`.
+
+---
+
+## ✅ المرحلة الخامسة: `v3.2.0` — صقل تجربة المستخدم والتدفق التشغيلي (منفّذة)
+
+- [x] **#15 الطي التلقائي للقائمة الجانبية:** التحول التلقائي لوضع الأيقونات المدمج (`68px`) تحت عرض `1366px` مع تلميحات الاختصارات.
+- [x] **#16 تنظيف كثافة الجداول (`InvoicesView` و`DailySettlementView`):** تقليص الأعمدة، دمج خلية المورد والبيان، ونقل الإجراءات الثانوية لقائمة `⋯` لتجربة سلسة على `1280×720`.
+- [x] **#17 تخفيف لوحة التحكم (`DashboardView`):** نقل بطاقة `MobileSyncBox` (QR والخادم) إلى Flyout تفاعلي من شارة الحالة العلوية وإبراز صندوق الوارد وآخر الحركات.
+- [x] **#18 الإدخال المتتالي للفواتير (`Ctrl+Shift+S`):** إضافة خيار «حفظ وإضافة أخرى» في `InvoiceWizardDialog` مع الاحتفاظ بآخر سياق إدخال.
+- [x] **#19 فصل الدورات والجرد عن إعدادات النظام:** تخصيص شاشة «الدورات والجرد» (`F7` — `CyclesView`) وتنظيم الإعدادات (`F12` — `SettingsView`) بقائمة رأسية من 5 أقسام (`Settings Rail`).
+- [x] **#20 تفكيك نظام التصميم وحالات الفراغ:** تقسيم `AppTheme.xaml` إلى `Colors.Dark/Light` و`Typography` و`Controls`، وإضافة `EmptyStateControl` موحد.
+- [x] **#21 لوحة الأوامر السريعة (`Ctrl+K`):** شريط أوامر وتنقل وبحث فوري بلوحة المفاتيح عبر `CommandPaletteDialog`.

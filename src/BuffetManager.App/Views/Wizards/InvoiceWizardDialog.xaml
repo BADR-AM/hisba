@@ -421,13 +421,13 @@
                     <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}">
                         <StackPanel>
                             <TextBlock Text="صافي ربح الفاتورة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Text="{Binding ProfitMargin, Converter={StaticResource CurrencyConverter}}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ProfitMargin, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}">
                         <StackPanel>
                             <TextBlock Text="دين الجمعية بعد الحفظ" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Text="{Binding DebtAfter, Converter={StaticResource CurrencyConverter}}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding DebtAfter, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -480,6 +480,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="NextBtn" Content="التالي: الأصناف" Appearance="Primary" Height="38" Padding="22,0" FontWeight="Bold" Click="Next_Click" />
+                    <ui:Button x:Name="SaveAddAnotherBtn" Content="حفظ وإضافة أخرى (Ctrl+Shift+S)" Appearance="Secondary" Height="38" Padding="14,0" Margin="0,0,8,0" Click="SaveAndAddAnother_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="SaveBtn" Content="حفظ الفاتورة" Appearance="Success" Height="38" Padding="22,0" FontWeight="Bold" Margin="0,0,8,0" Click="Save_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="SavePdfBtn" Content="حفظ وتصدير PDF" Appearance="Primary" Height="38" Padding="18,0" FontWeight="Bold" Click="SaveAndPdf_Click" Visibility="Collapsed" />
                 </StackPanel>

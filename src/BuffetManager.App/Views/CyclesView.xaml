@@ -1,0 +1,205 @@
+<UserControl x:Class="BuffetManager.App.Views.CyclesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:BuffetManager.App.Controls"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="إدارة الدورات التدريبية والجرد الفعلي" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                <TextBlock Text="تعديل أرصدة الدورة النشطة، اعتماد مسودات جرد الموبايل، وتقفيل الدورة الحالية وأرشفتها"
+                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+            </StackPanel>
+
+            <ui:Button Grid.Column="1" Background="#F59E0B" BorderBrush="#F59E0B" Foreground="#0F172A" Height="40" Padding="18,0"
+                       VerticalAlignment="Center" Click="OpenCycleCloseWizard_Click">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="LockClosed24" Foreground="#0F172A" Margin="0,0,7,0" />
+                    <TextBlock Text="معالج جرد وتقفيل الدورة" FontWeight="Bold" Foreground="#0F172A" />
+                </StackPanel>
+            </ui:Button>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Style="{StaticResource StatusBannerBorderStyle}"
+                Margin="0,0,0,10"
+                Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Style="{StaticResource StatusBannerTextStyle}" />
+        </Border>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- مسودات الجرد من الموبايل (تظهر عند وجودها فقط) -->
+                <Border Style="{StaticResource ModernCardStyle}" Padding="12" Margin="0,0,0,12" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1.4"
+                        Visibility="{Binding HasPendingAuditDrafts, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="مسودات الجرد الفعلي الواردة من تطبيق الموبايل (PWA)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
+                            <ui:Button Grid.Column="1" Content="فتح معالج التقفيل الآن" Appearance="Primary" Padding="14,5" Click="OpenCycleCloseWizard_Click" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding PendingAuditDrafts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource CompactCardStyle}" Margin="0,0,0,6">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock FontWeight="Bold" FontSize="13">
+                                                    <Run Text="الأرضية الفعلية المرصودة: " />
+                                                    <Run Text="{Binding ActualFloor, StringFormat=N2}" FlowDirection="LeftToRight" />
+                                                    <Run Text=" ج.م • " />
+                                                    <Run Text="{Binding Lines.Count, Mode=OneWay}" />
+                                                    <Run Text=" صنف" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Notes}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <ui:Button Content="تحميل ومعاينة البنود" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
+                                                           Command="{Binding DataContext.ApplyAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           CommandParameter="{Binding}" />
+                                                <ui:Button Content="تجاهل" Appearance="Danger" Padding="10,4"
+                                                           Command="{Binding DataContext.DismissAuditDraftCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Expander Header="بنود مسودة الجرد المحملة للمراجعة" Margin="0,8,0,0"
+                                  Visibility="{Binding HasPendingClosingAuditLines, Converter={StaticResource BoolToVis}}"
+                                  IsExpanded="True">
+                            <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding PendingClosingAuditLines}" IsReadOnly="True" MaxHeight="160" Margin="0,6,0,0">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" Width="1.5*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="الكمية المرصودة" Binding="{Binding ActualQty, StringFormat=0.##}" Width="90" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="سعر البيع" Binding="{Binding UnitSellValue, StringFormat=N2}" Width="90" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="إجمالي البند" Binding="{Binding VarianceAmount, StringFormat=N2}" Width="95" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- الأرصدة الافتتاحية + دعوة معالج التقفيل -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="تعديل اسم وأرصدة الدورة النشطة" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,0,12" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.3*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="اسم الدورة الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding ActiveCycle.Name, UpdateSourceTrigger=PropertyChanged}" Height="38" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="الأرضية الافتتاحية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding OpeningFloorInput, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="دين الجمعية الافتتاحي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ui:TextBox Text="{Binding OpeningGameyaDebtInput, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
+                                </StackPanel>
+                            </Grid>
+                            <ui:Button Content="حفظ تعديلات الدورة النشطة" Appearance="Primary" Height="38" Command="{Binding UpdateOpeningBalancesCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1.3">
+                        <StackPanel>
+                            <TextBlock Text="الجرد وتقفيل الدورة" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,10" />
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="الأرضية المتوقعة حالياً:" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ExpectedCurrentFloor, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
+                            </Grid>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="دين الجمعية الحالي:" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ExpectedGameyaDebt, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
+                            </Grid>
+                            <ui:Button Content="بدء معالج الجرد والتقفيل (3 خطوات)" Appearance="Primary" Height="40" HorizontalAlignment="Stretch" FontWeight="Bold" Click="OpenCycleCloseWizard_Click" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- أرشيف الدورات -->
+                <Border Style="{StaticResource ModernCardStyle}" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="أرشيف الدورات التدريبية" FontSize="15" FontWeight="Bold" Margin="0,0,0,8" />
+                        <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AllCycles}" IsReadOnly="True" MinHeight="240" MaxHeight="380">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="اسم الدورة" Binding="{Binding Name}" Width="1.4*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="تاريخ البدء" Binding="{Binding StartDate, StringFormat='yyyy-MM-dd'}" Width="0.95*" MinWidth="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="تاريخ الإغلاق" Binding="{Binding EndDate, StringFormat='yyyy-MM-dd', TargetNullValue='نشطة الآن'}" Width="0.95*" MinWidth="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="أرضية البداية" Binding="{Binding OpeningFloor, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="أرضية الإغلاق" Binding="{Binding ActualClosingFloor, StringFormat=N2}" Width="*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="فرق الجرد" Binding="{Binding InventoryVariance, StringFormat=N2}" Width="0.9*" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridCheckBoxColumn Header="مغلقة" Binding="{Binding IsClosed}" Width="70" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <controls:EmptyStateControl Grid.Row="1"
+                                                    IconSymbol="CalendarClock24"
+                                                    Title="لا توجد دورات مسجلة بعد"
+                                                    Subtitle="ستظهر هنا الدورة الحالية وكل الدورات المؤرشفة بعد تقفيلها">
+                            <controls:EmptyStateControl.Style>
+                                <Style TargetType="controls:EmptyStateControl">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AllCycles.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:EmptyStateControl.Style>
+                        </controls:EmptyStateControl>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

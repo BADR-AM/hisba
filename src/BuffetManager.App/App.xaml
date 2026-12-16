@@ -8,7 +8,9 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
-                <ResourceDictionary Source="Styles/AppTheme.xaml" />
+                <ResourceDictionary Source="Styles/Colors.Dark.xaml" />
+                <ResourceDictionary Source="Styles/Typography.xaml" />
+                <ResourceDictionary Source="Styles/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <conv:CurrencyConverter x:Key="CurrencyConverter" />

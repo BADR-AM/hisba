@@ -26,6 +26,7 @@ public partial class MainWindow : FluentWindow
     private string _currentTag = "dashboard";
     private int _navigationSeq;
     private bool _isSidebarCollapsed;
+    private bool? _manualCompactOverride;
     private CancellationTokenSource? _toastCts;
     private readonly Action<MobileInboxItem> _inboxHandler;
     private readonly Action<InventoryAudit> _auditDraftHandler;
@@ -68,9 +69,11 @@ public partial class MainWindow : FluentWindow
         _scanQueue.QueueChanged += _queueChangedHandler;
 
         Closed += MainWindow_Closed;
+        SizeChanged += MainWindow_SizeChanged;
 
         Loaded += async (_, _) =>
         {
+            ApplyResponsiveSidebarState();
             UpdateSidebarInfo();
             UpdateFooterStatus();
             await NavigateAsync("dashboard");
@@ -86,6 +89,7 @@ public partial class MainWindow : FluentWindow
         _syncServer.InboxItemReceived -= _inboxHandler;
         _syncServer.AuditDraftReceived -= _auditDraftHandler;
         _scanQueue.QueueChanged -= _queueChangedHandler;
+        SizeChanged -= MainWindow_SizeChanged;
         try { _toastCts?.Cancel(); } catch { }
         try { _toastCts?.Dispose(); } catch { }
         _toastCts = null;
@@ -155,12 +159,20 @@ public partial class MainWindow : FluentWindow
     {
         if (!CanExecuteWindowShortcut()) return;
 
+        if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            OpenCommandPalette();
+            e.Handled = true;
+            return;
+        }
+
         switch (e.Key)
         {
             case Key.F1: NavigateToTag("dashboard"); e.Handled = true; break;
             case Key.F4: NavigateToTag("returns"); e.Handled = true; break;
             case Key.F5: NavigateToTag("catalog"); e.Handled = true; break;
             case Key.F6: NavigateToTag("reports"); e.Handled = true; break;
+            case Key.F7: NavigateToTag("cycles"); e.Handled = true; break;
             case Key.F12: NavigateToTag("settings"); e.Handled = true; break;
         }
     }
@@ -294,7 +306,7 @@ public partial class MainWindow : FluentWindow
         {
             "daily" or "dailysettlement" => "settlement",
             "returnsandpayments" => "returns",
-            "cyclesandsettings" => "settings",
+            "cyclesandsettings" => "cycles",
             _ => tag.Trim().ToLowerInvariant()
         };
 
@@ -306,6 +318,7 @@ public partial class MainWindow : FluentWindow
             case "returns": NavReturns.IsChecked = true; break;
             case "catalog": NavCatalog.IsChecked = true; break;
             case "reports": NavReports.IsChecked = true; break;
+            case "cycles": NavCycles.IsChecked = true; break;
             case "settings": NavSettings.IsChecked = true; break;
         }
         _ = NavigateAsync(normalized);
@@ -322,7 +335,8 @@ public partial class MainWindow : FluentWindow
             "returns" => App.Services.GetRequiredService<ReturnsAndPaymentsView>(),
             "catalog" => App.Services.GetRequiredService<CatalogView>(),
             "reports" => App.Services.GetRequiredService<ReportsView>(),
-            "settings" => App.Services.GetRequiredService<CyclesAndSettingsView>(),
+            "cycles" => App.Services.GetRequiredService<CyclesView>(),
+            "settings" => App.Services.GetRequiredService<SettingsView>(),
             _ => App.Services.GetRequiredService<DashboardView>()
         };
 
@@ -370,12 +384,118 @@ public partial class MainWindow : FluentWindow
         PageSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, slide);
     }
 
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Math.Abs(e.PreviousSize.Width - e.NewSize.Width) > 1.0)
+            ApplyResponsiveSidebarState();
+    }
+
+    private void ApplyResponsiveSidebarState()
+    {
+        bool shouldCollapse = _manualCompactOverride ?? (ActualWidth > 0 && ActualWidth < 1366);
+        SetSidebarCompactState(shouldCollapse);
+    }
+
+    private void SetSidebarCompactState(bool isCompact)
+    {
+        _isSidebarCollapsed = isCompact;
+        SidebarColumn.Width = isCompact ? new GridLength(68) : new GridLength(260);
+        SidebarPanel.Padding = isCompact ? new Thickness(8, 12, 8, 12) : new Thickness(14, 16, 14, 16);
+
+        var textVis = isCompact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarBrandText.Visibility = textVis;
+        SidebarLogo.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarContextCard.Visibility = textVis;
+        NavSection1.Visibility = textVis;
+        NavSection2.Visibility = textVis;
+        NavSection3.Visibility = textVis;
+
+        NavLabelDashboard.Visibility = textVis;
+        NavShortcutDashboard.Visibility = textVis;
+        NavLabelInvoices.Visibility = textVis;
+        NavShortcutInvoices.Visibility = textVis;
+        NavLabelSettlement.Visibility = textVis;
+        NavShortcutSettlement.Visibility = textVis;
+        NavLabelReturns.Visibility = textVis;
+        NavShortcutReturns.Visibility = textVis;
+        NavLabelCatalog.Visibility = textVis;
+        NavShortcutCatalog.Visibility = textVis;
+        NavLabelReports.Visibility = textVis;
+        NavShortcutReports.Visibility = textVis;
+        NavLabelCycles.Visibility = textVis;
+        NavShortcutCycles.Visibility = textVis;
+        NavLabelSettings.Visibility = textVis;
+        NavShortcutSettings.Visibility = textVis;
+
+        CommandPaletteLabel.Visibility = textVis;
+        QuickBackupText.Visibility = textVis;
+        ThemeButtonText.Visibility = textVis;
+
+        var iconMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 10, 0);
+        var footerMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 8, 0);
+        NavIconDashboard.Margin = iconMargin;
+        NavIconInvoices.Margin = iconMargin;
+        NavIconSettlement.Margin = iconMargin;
+        NavIconReturns.Margin = iconMargin;
+        NavIconCatalog.Margin = iconMargin;
+        NavIconReports.Margin = iconMargin;
+        NavIconCycles.Margin = iconMargin;
+        NavIconSettings.Margin = iconMargin;
+        CommandPaletteIcon.Margin = footerMargin;
+        QuickBackupIcon.Margin = footerMargin;
+        ThemeToggleIcon.Margin = footerMargin;
+
+        CollapseSidebarIcon.Symbol = isCompact ? SymbolRegular.Navigation24 : SymbolRegular.PanelRightContract24;
+    }
+
     private void ToggleSidebarButton_Click(object sender, RoutedEventArgs e)
     {
-        _isSidebarCollapsed = !_isSidebarCollapsed;
-        SidebarColumn.Width = _isSidebarCollapsed ? new GridLength(0) : new GridLength(260);
-        SidebarPanel.Visibility = _isSidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        ExpandSidebarButton.Visibility = _isSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+        var nextCompact = !_isSidebarCollapsed;
+        _manualCompactOverride = nextCompact;
+        SetSidebarCompactState(nextCompact);
+    }
+
+    private void CommandPaletteButton_Click(object sender, RoutedEventArgs e) => OpenCommandPalette();
+
+    private void OpenCommandPalette()
+    {
+        if (_appState.IsModalDialogOpen) return;
+        _appState.IsModalDialogOpen = true;
+        Controls.CommandPaletteEntry? picked = null;
+        try
+        {
+            var dlg = new Controls.CommandPaletteDialog(_dbFactory) { Owner = this };
+            if (dlg.ShowDialog() == true)
+                picked = dlg.SelectedCommand;
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
+        }
+
+        if (picked == null) return;
+        switch (picked.ActionKey)
+        {
+            case "nav" when !string.IsNullOrWhiteSpace(picked.Payload):
+                var parts = picked.Payload.Split(':', 2);
+                if (parts.Length == 2)
+                    _appState.RequestNavigate(parts[0], parts[1]);
+                else
+                    NavigateToTag(parts[0]);
+                break;
+            case "theme":
+                ThemeToggleButton_Click(this, new RoutedEventArgs());
+                break;
+            case "server":
+                App.SetLocalSyncServerEnabled(!_syncServer.IsRunning);
+                UpdateSidebarInfo();
+                UpdateFooterStatus();
+                _appState.ShowToast(_syncServer.IsRunning ? "تم تشغيل خادم المزامنة المحلي." : "تم إيقاف خادم المزامنة المحلي.");
+                break;
+            case "backup":
+                QuickBackupButton_Click(this, new RoutedEventArgs());
+                break;
+        }
     }
 
     private async void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
@@ -383,7 +503,9 @@ public partial class MainWindow : FluentWindow
         try
         {
             await _appState.ToggleThemeAsync();
-            if (PageHost.Content is CyclesAndSettingsView { DataContext: CyclesAndSettingsViewModel settingsVm })
+            if (PageHost.Content is CyclesView { DataContext: CyclesAndSettingsViewModel cyclesVm })
+                cyclesVm.IsDarkTheme = _appState.IsDarkTheme;
+            else if (PageHost.Content is SettingsView { DataContext: CyclesAndSettingsViewModel settingsVm })
                 settingsVm.IsDarkTheme = _appState.IsDarkTheme;
         }
         catch (Exception ex)

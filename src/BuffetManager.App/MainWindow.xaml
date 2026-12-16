@@ -58,6 +58,10 @@
             </Setter>
         </Style>
 
+        <Style x:Key="CompactNavToggleStyle" TargetType="RadioButton" BasedOn="{StaticResource SidebarNavButtonStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="ShortcutBadgeStyle" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource ShortcutBadgeBgBrush}" />
             <Setter Property="CornerRadius" Value="5" />
@@ -96,30 +100,30 @@
                     </Grid.RowDefinitions>
 
                     <!-- BrandHeader: Brand v1.2 Logo -->
-                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <controls:HisbaBrandLogo Grid.Column="0" IconSize="44" Margin="0,0,10,0" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <controls:HisbaBrandLogo x:Name="SidebarLogo" Grid.Column="0" IconSize="40" Margin="0,0,8,0" />
+                        <StackPanel x:Name="SidebarBrandText" Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="حِسبة | HISBA" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                             <TextBlock Text="حِسبتك صح، وأرباحك أوضح" FontSize="11" Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="SemiBold" />
                         </StackPanel>
                         <ui:Button x:Name="CollapseSidebarButton"
                                    Grid.Column="2"
-                                   ToolTip="طي القائمة الجانبية"
+                                   ToolTip="طي / توسيع القائمة الجانبية"
                                    Appearance="Transparent"
-                                   Padding="6"
+                                   Padding="5"
                                    VerticalAlignment="Center"
                                    Click="ToggleSidebarButton_Click">
-                            <ui:SymbolIcon Symbol="PanelRightContract24" FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <ui:SymbolIcon x:Name="CollapseSidebarIcon" Symbol="PanelRightContract24" FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}" />
                         </ui:Button>
                     </Grid>
 
                     <!-- ContextBadge -->
-                    <Border Grid.Row="1" Margin="0,0,0,14" Padding="12" CornerRadius="12"
+                    <Border x:Name="SidebarContextCard" Grid.Row="1" Margin="0,0,0,14" Padding="12" CornerRadius="12"
                             Background="{DynamicResource CardBgBrush}"
                             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                         <StackPanel>
@@ -168,27 +172,27 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- NavMenu مع اختصارات F1 - F12 وتجميع منطقي -->
+                    <!-- NavMenu مع اختصارات F1 - F12 وتجميع منطقي (#15 وضع مدمج متجاوب) -->
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="التشغيل اليومي" Style="{StaticResource SectionLabelStyle}" Margin="8,0,8,4" />
+                            <TextBlock x:Name="NavSection1" Text="التشغيل اليومي" Style="{StaticResource SectionLabelStyle}" Margin="8,0,8,4" />
 
-                            <RadioButton x:Name="NavDashboard" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="True" Tag="dashboard" Click="NavButton_Click">
+                            <RadioButton x:Name="NavDashboard" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="True" Tag="dashboard" ToolTip="لوحة التحكم (F1)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="Home24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="لوحة التحكم" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <ui:SymbolIcon x:Name="NavIconDashboard" Grid.Column="0" Symbol="Home24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelDashboard" Grid.Column="1" Text="لوحة التحكم" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutDashboard" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F1" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <RadioButton x:Name="NavInvoices" Style="{StaticResource SidebarNavButtonStyle}" Tag="invoices" Click="NavButton_Click">
+                            <RadioButton x:Name="NavInvoices" Style="{StaticResource SidebarNavButtonStyle}" Tag="invoices" ToolTip="الفواتير والتربيح (F2)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -196,82 +200,82 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="Receipt24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="الفواتير والتربيح" VerticalAlignment="Center" />
-                                    <Border x:Name="InvoicesBadgeBorder" Grid.Column="2" Background="#EF4444" CornerRadius="10" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <ui:SymbolIcon x:Name="NavIconInvoices" Grid.Column="0" Symbol="Receipt24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelInvoices" Grid.Column="1" Text="الفواتير والتربيح" VerticalAlignment="Center" />
+                                    <Border x:Name="InvoicesBadgeBorder" Grid.Column="2" Background="#EF4444" CornerRadius="10" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
                                         <TextBlock x:Name="InvoicesBadgeText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="White" />
                                     </Border>
-                                    <Border Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <Border x:Name="NavShortcutInvoices" Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F2" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <RadioButton x:Name="NavSettlement" Style="{StaticResource SidebarNavButtonStyle}" Tag="settlement" Click="NavButton_Click">
+                            <RadioButton x:Name="NavSettlement" Style="{StaticResource SidebarNavButtonStyle}" Tag="settlement" ToolTip="التقفيل اليومي (F3)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="MoneyHand24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="التقفيل اليومي" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <ui:SymbolIcon x:Name="NavIconSettlement" Grid.Column="0" Symbol="MoneyHand24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelSettlement" Grid.Column="1" Text="التقفيل اليومي" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutSettlement" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F3" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <RadioButton x:Name="NavReturns" Style="{StaticResource SidebarNavButtonStyle}" Tag="returns" Click="NavButton_Click">
+                            <RadioButton x:Name="NavReturns" Style="{StaticResource SidebarNavButtonStyle}" Tag="returns" ToolTip="المرتجعات والجمعية (F4)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="ArrowUndo24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="المرتجعات والجمعية" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <ui:SymbolIcon x:Name="NavIconReturns" Grid.Column="0" Symbol="ArrowUndo24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelReturns" Grid.Column="1" Text="المرتجعات والجمعية" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutReturns" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F4" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <TextBlock Text="الإدارة والتحليل" Style="{StaticResource SectionLabelStyle}" />
+                            <TextBlock x:Name="NavSection2" Text="الإدارة والتحليل" Style="{StaticResource SectionLabelStyle}" />
 
-                            <RadioButton x:Name="NavCatalog" Style="{StaticResource SidebarNavButtonStyle}" Tag="catalog" Click="NavButton_Click">
+                            <RadioButton x:Name="NavCatalog" Style="{StaticResource SidebarNavButtonStyle}" Tag="catalog" ToolTip="الكتالوج وطلب الشراء (F5)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="Box24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="الكتالوج وطلب الشراء" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <ui:SymbolIcon x:Name="NavIconCatalog" Grid.Column="0" Symbol="Box24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelCatalog" Grid.Column="1" Text="الكتالوج وطلب الشراء" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutCatalog" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F5" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <RadioButton x:Name="NavReports" Style="{StaticResource SidebarNavButtonStyle}" Tag="reports" Click="NavButton_Click">
+                            <RadioButton x:Name="NavReports" Style="{StaticResource SidebarNavButtonStyle}" Tag="reports" ToolTip="التقارير والأرباح (F6)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="DocumentTable24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="التقارير والأرباح" VerticalAlignment="Center" />
-                                    <Border Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <ui:SymbolIcon x:Name="NavIconReports" Grid.Column="0" Symbol="DocumentTable24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelReports" Grid.Column="1" Text="التقارير والأرباح" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutReports" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F6" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
                             </RadioButton>
 
-                            <TextBlock Text="النظام والحوكمة" Style="{StaticResource SectionLabelStyle}" />
+                            <TextBlock x:Name="NavSection3" Text="النظام والحوكمة" Style="{StaticResource SectionLabelStyle}" />
 
-                            <RadioButton x:Name="NavSettings" Style="{StaticResource SidebarNavButtonStyle}" Tag="settings" Click="NavButton_Click">
+                            <RadioButton x:Name="NavCycles" Style="{StaticResource SidebarNavButtonStyle}" Tag="cycles" ToolTip="الدورات والجرد (F7)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -279,12 +283,27 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="Settings24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="1" Text="الدورات والإعدادات" VerticalAlignment="Center" />
-                                    <Border x:Name="SettingsBadgeBorder" Grid.Column="2" Background="#06B6D4" CornerRadius="10" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <ui:SymbolIcon x:Name="NavIconCycles" Grid.Column="0" Symbol="CalendarClock24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelCycles" Grid.Column="1" Text="الدورات والجرد" VerticalAlignment="Center" />
+                                    <Border x:Name="SettingsBadgeBorder" Grid.Column="2" Background="#06B6D4" CornerRadius="10" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
                                         <TextBlock x:Name="SettingsBadgeText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="White" />
                                     </Border>
-                                    <Border Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
+                                    <Border x:Name="NavShortcutCycles" Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
+                                        <TextBlock Text="F7" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
+                                    </Border>
+                                </Grid>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavSettings" Style="{StaticResource SidebarNavButtonStyle}" Tag="settings" ToolTip="إعدادات النظام (F12)" Click="NavButton_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon x:Name="NavIconSettings" Grid.Column="0" Symbol="Settings24" FontSize="18" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLabelSettings" Grid.Column="1" Text="إعدادات النظام" VerticalAlignment="Center" />
+                                    <Border x:Name="NavShortcutSettings" Grid.Column="2" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F12" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
                                     </Border>
                                 </Grid>
@@ -294,15 +313,29 @@
 
                     <!-- SidebarFooter -->
                     <StackPanel Grid.Row="3">
+                        <ui:Button x:Name="CommandPaletteButton"
+                                   HorizontalAlignment="Stretch"
+                                   Appearance="Secondary"
+                                   Click="CommandPaletteButton_Click"
+                                   ToolTip="لوحة الأوامر والبحث السريع (Ctrl+K)"
+                                   Height="34"
+                                   Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon x:Name="CommandPaletteIcon" Symbol="Search24" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,8,0" />
+                                <TextBlock x:Name="CommandPaletteLabel" Text="أوامر سريعة (Ctrl+K)" FontSize="12" />
+                            </StackPanel>
+                        </ui:Button>
+
                         <ui:Button x:Name="QuickBackupButton"
                                    HorizontalAlignment="Stretch"
                                    Appearance="Secondary"
                                    Click="QuickBackupButton_Click"
-                                   Height="38"
+                                   ToolTip="نسخ احتياطي سريع"
+                                   Height="36"
                                    Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
-                                <TextBlock Text="نسخ احتياطي سريع" />
+                                <ui:SymbolIcon x:Name="QuickBackupIcon" Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
+                                <TextBlock x:Name="QuickBackupText" Text="نسخ احتياطي سريع" />
                             </StackPanel>
                         </ui:Button>
 
@@ -310,9 +343,10 @@
                                    HorizontalAlignment="Stretch"
                                    Appearance="Secondary"
                                    Click="ThemeToggleButton_Click"
-                                   Height="38">
+                                   ToolTip="تبديل المظهر (ليلي / نهاري)"
+                                   Height="36">
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
+                                <ui:SymbolIcon x:Name="ThemeToggleIcon" Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
                                 <TextBlock x:Name="ThemeButtonText" Text="تبديل للوضع النهاري" />
                             </StackPanel>
                         </ui:Button>
@@ -323,34 +357,17 @@
             <!-- مساحة العمل اليسرى + إشعارات عائمة -->
             <Grid Grid.Column="1" Margin="18,12,18,14">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <ui:Button x:Name="ExpandSidebarButton"
-                           Grid.Row="0"
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Left"
-                           Padding="10,5"
-                           Margin="0,0,0,8"
-                           Visibility="Collapsed"
-                           ToolTip="إظهار القائمة الجانبية"
-                           Appearance="Secondary"
-                           Click="ToggleSidebarButton_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="Navigation24" FontSize="15" Margin="0,0,6,0" />
-                        <TextBlock Text="إظهار القائمة" FontSize="12" FontWeight="SemiBold" />
-                    </StackPanel>
-                </ui:Button>
-
-                <ContentControl x:Name="PageHost" Grid.Row="1" RenderTransformOrigin="0.5,0.5">
+                <ContentControl x:Name="PageHost" Grid.Row="0" RenderTransformOrigin="0.5,0.5">
                     <ContentControl.RenderTransform>
                         <TranslateTransform x:Name="PageSlideTransform" Y="0" />
                     </ContentControl.RenderTransform>
                 </ContentControl>
 
                 <Border x:Name="ToastBanner"
-                        Grid.Row="1"
+                        Grid.Row="0"
                         VerticalAlignment="Bottom"
                         HorizontalAlignment="Right"
                         Margin="8,0,8,8"

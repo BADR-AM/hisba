@@ -113,7 +113,12 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _pendingMobileInboxCount;
     [ObservableProperty] private bool _hasPendingMobileInbox;
     [ObservableProperty] private BitmapImage? _qrCodeImage;
+    [ObservableProperty] private bool _isSyncPopoverOpen;
     private string _lastQrUrl = string.Empty;
+
+    public string ToggleServerButtonText => IsServerRunning ? "إيقاف الخادم المحلي" : "تشغيل الخادم المحلي";
+
+    partial void OnIsServerRunningChanged(bool value) => OnPropertyChanged(nameof(ToggleServerButtonText));
 
     private void UpdateSyncUi()
     {
@@ -328,6 +333,31 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleAlertsPanel() => IsAlertsExpanded = !IsAlertsExpanded;
+
+    [RelayCommand]
+    private void ToggleSyncPopover()
+    {
+        UpdateSyncUi();
+        IsSyncPopoverOpen = !IsSyncPopoverOpen;
+    }
+
+    [RelayCommand]
+    private void ToggleLocalSyncServer()
+    {
+        var enable = !_syncServer.IsRunning;
+        App.SetLocalSyncServerEnabled(enable);
+        UpdateSyncUi();
+        _appState.ShowToast(enable ? "تم تشغيل الخادم المحلي للموبايل على منفذ 8080." : "تم إيقاف الخادم المحلي للموبايل.");
+    }
+
+    [RelayCommand]
+    private void RegenerateSyncToken()
+    {
+        _syncServer.RegenerateSessionToken();
+        _lastQrUrl = string.Empty;
+        UpdateSyncUi();
+        _appState.ShowToast("تم تجديد رمز الربط الأمني للموبايل.");
+    }
 
     [RelayCommand]
     private void NavigateFromAlert(DashboardAlertItem? item)

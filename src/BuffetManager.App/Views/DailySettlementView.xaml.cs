@@ -21,6 +21,15 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
 
     public Task LoadAsync() => _vm.LoadAsync();
 
+    private void ShowAllColsCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (ColReturns == null || ColExpenses == null || ColGameyaDebt == null) return;
+        var vis = ShowAllColsCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ColReturns.Visibility = vis;
+        ColExpenses.Visibility = vis;
+        ColGameyaDebt.Visibility = vis;
+    }
+
     public void FocusPrimaryInput(string? navigationParameter = null)
     {
         Dispatcher.BeginInvoke(() =>

@@ -1,0 +1,491 @@
+<UserControl x:Class="BuffetManager.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:BuffetManager.App.Controls"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="إعدادات النظام والأمان والحوكمة" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="ضبط الهوية والنسخ الاحتياطي، حدود التنبيهات، مزامنة الموبايل والـ AI، كلمة المرور وسجل التدقيق والتحديثات"
+                       FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Style="{StaticResource StatusBannerBorderStyle}"
+                Margin="0,0,0,10"
+                Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Style="{StaticResource StatusBannerTextStyle}" />
+        </Border>
+
+        <!-- #19 Settings Rail (210px) + Content Area -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- قائمة الإعدادات الرأسية (5 أقسام مركزة) -->
+            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}" Padding="10" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock Text="أقسام الإعدادات" Style="{StaticResource SectionLabelStyle}" Margin="6,2,6,8" />
+
+                    <RadioButton x:Name="RailGeneral" GroupName="SettingsRail" Tag="general" IsChecked="True"
+                                 Click="RailSection_Click" Margin="0,0,0,4" Cursor="Hand">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon Symbol="Database24" FontSize="17" Margin="0,0,9,0" />
+                                                    <TextBlock Text="عام والنسخ الاحتياطي" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </RadioButton.Style>
+                    </RadioButton>
+
+                    <RadioButton x:Name="RailAlerts" GroupName="SettingsRail" Tag="alerts"
+                                 Click="RailSection_Click" Margin="0,0,0,4" Cursor="Hand">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon Symbol="Alert24" FontSize="17" Margin="0,0,9,0" />
+                                                    <TextBlock Text="التنبيهات والصور" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </RadioButton.Style>
+                    </RadioButton>
+
+                    <RadioButton x:Name="RailMobileAi" GroupName="SettingsRail" Tag="mobileai"
+                                 Click="RailSection_Click" Margin="0,0,0,4" Cursor="Hand">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon Symbol="CameraSparkles24" FontSize="17" Margin="0,0,9,0" />
+                                                    <TextBlock Text="الموبايل والـ AI" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </RadioButton.Style>
+                    </RadioButton>
+
+                    <RadioButton x:Name="RailSecurity" GroupName="SettingsRail" Tag="security"
+                                 Click="RailSection_Click" Margin="0,0,0,4" Cursor="Hand">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon Symbol="ShieldKeyhole24" FontSize="17" Margin="0,0,9,0" />
+                                                    <TextBlock Text="الأمان وسجل التدقيق" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </RadioButton.Style>
+                    </RadioButton>
+
+                    <RadioButton x:Name="RailUpdates" GroupName="SettingsRail" Tag="updates"
+                                 Click="RailSection_Click" Cursor="Hand">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="RadioButton">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon Symbol="ArrowSyncCircle24" FontSize="17" Margin="0,0,9,0" />
+                                                    <TextBlock Text="التحديثات والتشخيص" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </RadioButton.Style>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+
+            <!-- محتوى القسم المختار -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <!-- القسم 1: عام والنسخ الاحتياطي -->
+                    <Border x:Name="SectionGeneral" Style="{StaticResource ModernCardStyle}" Visibility="Visible">
+                        <StackPanel>
+                            <TextBlock Text="الهوية ومسارات النسخ الاحتياطي" FontSize="16.5" FontWeight="Bold" Margin="0,0,0,12" />
+
+                            <TextBlock Text="اسم البوفيه / المركز (يظهر في التقارير)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,10" />
+
+                            <CheckBox Content="تفعيل الوضع الليلي المريح (Night Duty)" IsChecked="{Binding IsDarkTheme}" Margin="0,0,0,8" />
+                            <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج" IsChecked="{Binding AutoBackupEnabled}" Margin="0,0,0,12" />
+
+                            <TextBlock Text="مجلد حفظ النسخ الاحتياطية الأساسي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding BackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="38" />
+                                <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseBackupFolder_Click" />
+                            </Grid>
+
+                            <TextBlock Text="مجلد نسخ ثانوي إضافي (OneDrive / Google Drive / فلاشة)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding SecondaryBackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="اختياري — مسار مجلد سحابي أو فلاشة" Height="38" />
+                                <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseSecondaryBackupFolder_Click" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="150" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding LastBackupText}" FontSize="12" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="النسخ المحتفظ بها" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
+                                    <ui:TextBox Text="{Binding BackupRetentionCount, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="34" />
+                                </StackPanel>
+                            </Grid>
+
+                            <WrapPanel Orientation="Horizontal">
+                                <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,4" Command="{Binding SaveSettingsCommand}" />
+                                <ui:Button Content="نسخ احتياطي الآن" Appearance="Success" Height="38" Margin="0,0,8,4" Command="{Binding CreateBackupNowCommand}" />
+                                <ui:Button Content="استعادة نسخة" Appearance="Secondary" Height="38" Margin="0,0,0,4" Click="RestoreBackup_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- القسم 2: التنبيهات والصور -->
+                    <Border x:Name="SectionAlerts" Style="{StaticResource ModernCardStyle}" Visibility="Collapsed">
+                        <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                            <TextBlock Text="حدود التنبيهات الذكية والاحتفاظ بالصور" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,12" />
+
+                            <TextBlock Text="نسبة تنبيه الهالك العام في الدورة (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding WasteAlertThresholdPercent, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                            <TextBlock Text="نسبة تنبيه صنف عالي الهالك في مقترح الشراء (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding HighWasteItemThresholdPercent, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                            <TextBlock Text="سقف تنبيه مديونية الجمعية (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding GameyaDebtAlertLimit, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,12" />
+
+                            <TextBlock Text="أيام الاحتفاظ بصور مسح الذكاء الاصطناعي المكتملة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding CompletedScanImageRetentionDays, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="38" Margin="0,0,0,16" />
+
+                            <ui:Button Content="حفظ حدود التنبيهات" Appearance="Primary" Height="38" Command="{Binding SaveSettingsCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- القسم 3: الموبايل والذكاء الاصطناعي -->
+                    <StackPanel x:Name="SectionMobileAi" Visibility="Collapsed">
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1.3">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="القراءة الذكية للفواتير (Gemini AI)" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
+                                    <ui:Button Grid.Column="1" Content="إنشاء مفتاح مجاني من جوجل" Appearance="Primary" Height="34" Command="{Binding OpenGoogleAiStudioCommand}" />
+                                </Grid>
+
+                                <TextBlock Text="مفتاح Gemini API (مشفر محلياً via Windows DPAPI)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <ui:TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="AIzaSy..." Height="38" Margin="0,0,0,10" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Grid.Column="0"
+                                              ItemsSource="{Binding AvailableGeminiModels}"
+                                              Text="{Binding GeminiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              IsEditable="True"
+                                              FlowDirection="LeftToRight"
+                                              Height="38" />
+                                    <ui:Button Grid.Column="2" Content="تحديث الموديلات" Appearance="Secondary" Height="38" Padding="12,0"
+                                               IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
+                                               Command="{Binding RefreshGeminiModelsCommand}" />
+                                    <ui:Button Grid.Column="4" Content="حفظ واختبار المفتاح" Appearance="Success" Height="38" Padding="14,0"
+                                               IsEnabled="{Binding IsTestingGemini, Converter={StaticResource InvertBool}}"
+                                               Command="{Binding SaveAndTestGeminiKeyCommand}" />
+                                </Grid>
+                                <TextBlock Text="يمكنك الاختيار من القائمة أو كتابة اسم الموديل يدوياً، أو الضغط على «تحديث الموديلات» لجلب أحدث موديلات حسابك."
+                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+
+                                <TextBlock Text="{Binding GeminiTestStatus}"
+                                           Visibility="{Binding GeminiTestStatus, Converter={StaticResource NotEmptyToVis}}"
+                                           Foreground="{DynamicResource AccentCyanBrush}"
+                                           FontSize="12" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="خادم مزامنة الموبايل ورمز الجلسة (Session Token)" FontSize="15" FontWeight="Bold" Margin="0,0,0,4" />
+                                <TextBlock Text="يؤمّن الاتصال من الموبايل برمز جلسة متجدد مضمّن في الـ QR." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding SessionTokenDisplay}" FlowDirection="LeftToRight" Height="36" />
+                                    <ui:Button Grid.Column="2" Content="تحديث الرمز" Appearance="Secondary" Height="36" Command="{Binding RegenerateSessionTokenCommand}" />
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <ui:Button Content="{Binding LocalServerToggleText}" Appearance="Primary" Height="34" Margin="0,0,10,4" Command="{Binding ToggleLocalServerCommand}" />
+                                    <TextBlock VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                <Setter Property="Text" Value="حالة الخادم: متوقف" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLocalServerRunning}" Value="True">
+                                                        <Setter Property="Text" Value="حالة الخادم: نشط (المنفذ 8080)" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </WrapPanel>
+                                <TextBlock Text="تأكد من السماح للمنفذ 8080 في جدار الحماية (Windows Firewall) ليتمكن الموبايل من الاتصال على نفس شبكة الـ Wi‑Fi."
+                                           FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- القسم 4: الأمان وسجل التدقيق المالي -->
+                    <StackPanel x:Name="SectionSecurityAudit" Visibility="Collapsed">
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="كلمة مرور الدخول" FontSize="16" FontWeight="Bold" Margin="0,0,0,12" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="كلمة المرور الحالية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:PasswordBox x:Name="CurrentPwdBox" PasswordChanged="Pwd_Changed" Height="38" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="كلمة المرور الجديدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:PasswordBox x:Name="NewPwdBox" PasswordChanged="Pwd_Changed" Height="38" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="تأكيد كلمة المرور" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                        <ui:PasswordBox x:Name="ConfirmPwdBox" PasswordChanged="Pwd_Changed" Height="38" />
+                                    </StackPanel>
+                                </Grid>
+                                <ui:Button Content="تغيير كلمة المرور" Appearance="Primary" Height="38" Command="{Binding ChangePasswordCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource ModernCardStyle}" Padding="14" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1.2">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="165" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="220" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="سجل التدقيق المالي غير القابل للتعديل (Append-Only)" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
+                                        <TextBlock Text="توثيق آلي وتلقائي لجميع العمليات المالية والأمنية وتقفيل الدورات" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableAuditEntityTypes}" SelectedItem="{Binding AuditEntityFilter}" FlowDirection="RightToLeft" Height="36" />
+                                    <ui:TextBox Grid.Column="3" Text="{Binding AuditSearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث في السجل..." Height="36" />
+                                    <ui:Button Grid.Column="5" Content="تحديث السجل" Appearance="Secondary" Height="36" Command="{Binding RefreshAuditLogsCommand}" />
+                                </Grid>
+
+                                <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AuditLogs}" IsReadOnly="True" MinHeight="260" MaxHeight="380">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="التوقيت" Binding="{Binding LocalTimeText}" Width="145" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionLabel}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="النطاق" Binding="{Binding EntityType}" Width="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="المنفّذ" Binding="{Binding Actor}" Width="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                                        <DataGridTextColumn Header="التفاصيل" Binding="{Binding Summary}" Width="*" MinWidth="160" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <controls:EmptyStateControl Grid.Row="1"
+                                                            IconSymbol="ShieldKeyhole24"
+                                                            Title="لا توجد أحداث مطابقة للبحث في سجل التدقيق المالي"
+                                                            Subtitle="غيّر مرشح البحث أو اضغط «تحديث السجل» لعرض أحدث العمليات">
+                                    <controls:EmptyStateControl.Style>
+                                        <Style TargetType="controls:EmptyStateControl">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding AuditLogs.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </controls:EmptyStateControl.Style>
+                                </controls:EmptyStateControl>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- القسم 5: التحديثات والتشخيص -->
+                    <Border x:Name="SectionUpdatesDiagnostics" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.3" Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج وحزمة التشخيص" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <ui:Button Content="فحص التحديثات الآن" Appearance="Primary" Height="38" Margin="0,0,8,6"
+                                           IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
+                                           Command="{Binding CheckForUpdatesCommand}" />
+                                <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="38" Margin="0,0,8,6"
+                                           Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
+                                           Command="{Binding ApplyPendingUpdateCommand}" />
+                                <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="38" Margin="0,0,8,6"
+                                           Command="{Binding OpenReleasesPageCommand}" />
+                                <ui:Button Content="تصدير حزمة تشخيص (ZIP)" Appearance="Secondary" Height="38" Margin="0,0,0,6"
+                                           Click="ExportDiagnostics_Click" />
+                            </WrapPanel>
+
+                            <TextBlock Text="{Binding UpdateStatusText}"
+                                       Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                       FontSize="12.5" Foreground="{DynamicResource AccentCyanBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

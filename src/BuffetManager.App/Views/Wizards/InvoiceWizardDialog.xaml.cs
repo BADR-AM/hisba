@@ -59,6 +59,7 @@ public partial class InvoiceWizardDialog : FluentWindow
         NextBtn.Visibility = _step < 3 ? Visibility.Visible : Visibility.Collapsed;
         SaveBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
         SavePdfBtn.Visibility = _step == 3 ? Visibility.Visible : Visibility.Collapsed;
+        SaveAddAnotherBtn.Visibility = _step == 3 && _vm.EditingInvoiceId == 0 ? Visibility.Visible : Visibility.Collapsed;
         NextBtn.Content = _step == 1 ? "التالي: الأصناف" : "التالي: المراجعة";
 
         UpdateStepCircle(Step1Circle, null, _step >= 1);
@@ -190,6 +191,7 @@ public partial class InvoiceWizardDialog : FluentWindow
         _isSaving = true;
         SaveBtn.IsEnabled = false;
         SavePdfBtn.IsEnabled = false;
+        SaveAddAnotherBtn.IsEnabled = false;
         try
         {
             if (!await ConfirmIfPotentialDuplicateAsync())
@@ -214,6 +216,51 @@ public partial class InvoiceWizardDialog : FluentWindow
             _isSaving = false;
             SaveBtn.IsEnabled = true;
             SavePdfBtn.IsEnabled = true;
+            SaveAddAnotherBtn.IsEnabled = true;
+        }
+    }
+
+    private async void SaveAndAddAnother_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isSaving || _vm.EditingInvoiceId > 0) return;
+        _isSaving = true;
+        SaveBtn.IsEnabled = false;
+        SavePdfBtn.IsEnabled = false;
+        SaveAddAnotherBtn.IsEnabled = false;
+        try
+        {
+            if (!await ConfirmIfPotentialDuplicateAsync())
+                return;
+
+            var lastDate = _vm.InvoiceDate;
+            var lastType = _vm.SourceType;
+            var saved = await _vm.SaveInvoiceCoreAsync();
+            if (saved == null)
+            {
+                WizardErrorText.Text = _vm.StatusMessage;
+                return;
+            }
+
+            _vm.ClearForm();
+            _vm.InvoiceDate = lastDate;
+            _vm.SourceType = lastType;
+            SyncSourceCards();
+            SyncPricingCards();
+            GoToStep(1);
+            WizardErrorText.Text = string.Empty;
+            _appState.ShowToast("تم حفظ الفاتورة — جاهز لإدخال الفاتورة التالية.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("InvoiceWizard.SaveAndAddAnother", "Failed saving invoice in sequential mode", ex);
+            WizardErrorText.Text = $"تعذر حفظ الفاتورة: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            SaveBtn.IsEnabled = true;
+            SavePdfBtn.IsEnabled = true;
+            SaveAddAnotherBtn.IsEnabled = true;
         }
     }
 
@@ -223,6 +270,7 @@ public partial class InvoiceWizardDialog : FluentWindow
         _isSaving = true;
         SaveBtn.IsEnabled = false;
         SavePdfBtn.IsEnabled = false;
+        SaveAddAnotherBtn.IsEnabled = false;
         try
         {
             if (!await ConfirmIfPotentialDuplicateAsync())
@@ -266,11 +314,24 @@ public partial class InvoiceWizardDialog : FluentWindow
             _isSaving = false;
             SaveBtn.IsEnabled = true;
             SavePdfBtn.IsEnabled = true;
+            SaveAddAnotherBtn.IsEnabled = true;
         }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        if (_vm.Lines.Count > 0 && _vm.EditingInvoiceId == 0)
+        {
+            var res = System.Windows.MessageBox.Show(
+                "توجد أصناف مضافة في هذه الفاتورة لم تُحفظ بعد. هل تريد إغلاق المعالج وتجاهلها؟",
+                "تأكيد الإغلاق",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Question,
+                System.Windows.MessageBoxResult.No,
+                System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
+            if (res != System.Windows.MessageBoxResult.Yes)
+                return;
+        }
         DialogResult = false;
         Close();
     }
@@ -280,6 +341,15 @@ public partial class InvoiceWizardDialog : FluentWindow
         if (e.Key == Key.Escape)
         {
             Cancel_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.S &&
+                 (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (_step == 3 && _vm.EditingInvoiceId == 0)
+                SaveAndAddAnother_Click(sender, e);
+            else
+                Next_Click(sender, e);
             e.Handled = true;
         }
         else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
