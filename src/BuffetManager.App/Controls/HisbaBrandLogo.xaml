@@ -4,61 +4,53 @@
     <Border x:Name="LogoBadge"
             Width="44"
             Height="44"
-            CornerRadius="12"
-            BorderBrush="#334155"
+            CornerRadius="11"
+            BorderBrush="#24324B"
             BorderThickness="1">
         <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#1A2640" Offset="0" />
-                <GradientStop Color="#0B1221" Offset="1" />
+            <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
+                <GradientStop Color="#1B2942" Offset="0" />
+                <GradientStop Color="#0E1728" Offset="0.55" />
+                <GradientStop Color="#080F1D" Offset="1" />
             </LinearGradientBrush>
         </Border.Background>
-        <Viewbox x:Name="LogoViewbox" Margin="5">
+        <Viewbox x:Name="LogoViewbox" Margin="4">
             <Canvas Width="128" Height="128">
-                <!-- Lower 'ح' bowl -->
-                <Path Data="M 74,34 C 60,45 33,58 31,79 C 29,98 50,109 76,103 C 86,100 92,94 95,87"
-                      StrokeThickness="12.4"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      StrokeLineJoin="Round">
-                    <Path.Stroke>
-                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                            <GradientStop Color="#047857" Offset="0" />
-                            <GradientStop Color="#10B981" Offset="1" />
+                <!-- القوس السفلي المتداخل لحرف الحاء (تظليل عميق مطابق للهوية v1.2) -->
+                <Path Data="M 48,91 C 55,96 63,97 71,96 C 83,93 90,82 91,66 L 101,75 C 99,92 89,105 70,108 C 59,109 49,106 42,100 Z">
+                    <Path.Fill>
+                        <LinearGradientBrush StartPoint="0,0.8" EndPoint="1,0.2">
+                            <GradientStop Color="#043D30" Offset="0" />
+                            <GradientStop Color="#0B6359" Offset="0.5" />
+                            <GradientStop Color="#128C7E" Offset="1" />
                         </LinearGradientBrush>
-                    </Path.Stroke>
+                    </Path.Fill>
                 </Path>
-                <!-- Upper 'ح' brow -->
-                <Path Data="M 34,42 C 43,25 65,25 74,34"
-                      StrokeThickness="12.6"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round">
-                    <Path.Stroke>
-                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                            <GradientStop Color="#10B981" Offset="0" />
-                            <GradientStop Color="#34D399" Offset="1" />
+                <!-- جسم الحاء الهندسي المنحوت -->
+                <Path Data="M 24,52 C 25,28 38,20 55,24 C 66,27 76,28 83,27 L 75,41 C 66,41 56,43 47,50 C 37,59 35,76 42,89 C 47,98 57,106 70,108 C 46,109 29,98 25,80 C 21,64 31,47 49,38 C 40,39 34,44 32,52 Z">
+                    <Path.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.75,1">
+                            <GradientStop Color="#34D399" Offset="0" />
+                            <GradientStop Color="#10B981" Offset="0.55" />
+                            <GradientStop Color="#059669" Offset="1" />
                         </LinearGradientBrush>
-                    </Path.Stroke>
+                    </Path.Fill>
                 </Path>
-                <!-- Subtle separation shadow behind checkmark -->
-                <Path Data="M 51,59 L 64,74 L 97,25"
-                      Stroke="#99090E1C"
-                      StrokeThickness="15.5"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      StrokeLineJoin="Round" />
-                <!-- Foreground emerald checkmark -->
-                <Path Data="M 51,59 L 64,74 L 97,25"
-                      StrokeThickness="12.4"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      StrokeLineJoin="Round">
-                    <Path.Stroke>
+                <!-- ظل فصل عمق علامة الصح -->
+                <Path Data="M 46,68 L 55,59 L 65,69 L 104,23 L 104,41 L 65,86 Z" Fill="#88060B15">
+                    <Path.RenderTransform>
+                        <TranslateTransform X="-2" Y="3" />
+                    </Path.RenderTransform>
+                </Path>
+                <!-- علامة الصح الهندسية بزاوية حادة وشطفة علوية -->
+                <Path Data="M 46,68 L 55,59 L 65,69 L 104,23 L 104,41 L 65,86 Z">
+                    <Path.Fill>
                         <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
                             <GradientStop Color="#10B981" Offset="0" />
-                            <GradientStop Color="#38E0A2" Offset="1" />
+                            <GradientStop Color="#34D399" Offset="0.6" />
+                            <GradientStop Color="#6EE7B7" Offset="1" />
                         </LinearGradientBrush>
-                    </Path.Stroke>
+                    </Path.Fill>
                 </Path>
             </Canvas>
         </Viewbox>
