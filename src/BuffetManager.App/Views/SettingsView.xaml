@@ -349,7 +349,8 @@
                                 </Grid>
 
                                 <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <ui:Button Content="{Binding LocalServerToggleText}" Appearance="Primary" Height="34" Margin="0,0,10,4" Command="{Binding ToggleLocalServerCommand}" />
+                                    <ui:Button Content="{Binding LocalServerToggleText}" Appearance="Primary" Height="34" Margin="0,0,8,4" Command="{Binding ToggleLocalServerCommand}" />
+                                    <ui:Button Content="فتح المنفذ 8080 في الجدار الناري" Appearance="Secondary" Height="34" Margin="0,0,10,4" Command="{Binding OpenFirewallForSyncCommand}" />
                                     <TextBlock VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">

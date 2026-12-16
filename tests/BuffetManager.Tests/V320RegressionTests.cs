@@ -222,4 +222,35 @@ public class V320RegressionTests : IDisposable
             SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
         }
     }
+
+    [Fact]
+    public async Task LocalSync_CandidateLanIps_ExcludesLinkLocal_And_SetLocalIpUpdatesQrUrl()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaV320Ip_{Guid.NewGuid():N}.db");
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(initDb);
+            }
+
+            var candidates = LocalSyncServerService.DetectCandidateLanIps();
+            Assert.NotEmpty(candidates);
+            Assert.DoesNotContain(candidates, ip => ip.StartsWith("169.254.", StringComparison.Ordinal));
+
+            using var server = new LocalSyncServerService(factory);
+            server.Start(0);
+            server.SetLocalIpAddress("192.168.8.126");
+            Assert.StartsWith("http://192.168.8.126:", server.SyncPageUrl, StringComparison.Ordinal);
+
+            server.SetLocalIpAddress("invalid-ip");
+            Assert.Equal("192.168.8.126", server.LocalIpAddress);
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+        }
+    }
 }

@@ -114,7 +114,21 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasPendingMobileInbox;
     [ObservableProperty] private BitmapImage? _qrCodeImage;
     [ObservableProperty] private bool _isSyncPopoverOpen;
+    [ObservableProperty] private ObservableCollection<string> _availableLanIps = new();
+    [ObservableProperty] private string _selectedLanIp = string.Empty;
+    [ObservableProperty] private bool _isFirewallAllowed;
+    [ObservableProperty] private string _firewallStatusText = string.Empty;
     private string _lastQrUrl = string.Empty;
+
+    partial void OnSelectedLanIpChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && _syncServer.IsRunning && !string.Equals(_syncServer.LocalIpAddress, value, StringComparison.Ordinal))
+        {
+            _syncServer.SetLocalIpAddress(value);
+            _lastQrUrl = string.Empty;
+            UpdateSyncUi();
+        }
+    }
 
     public string ToggleServerButtonText => IsServerRunning ? "إيقاف الخادم المحلي" : "تشغيل الخادم المحلي";
 
@@ -145,7 +159,25 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             MobileStatusText = IsMobileConnected
                 ? $"جوال الكاشير • متصل ({_syncServer.ConnectedClientsCount})"
                 : "جاهز للمسح بكاميرا الموبايل";
+
+            RefreshNetworkAndFirewallIndicators();
         });
+    }
+
+    private void RefreshNetworkAndFirewallIndicators()
+    {
+        var ips = LocalSyncServerService.DetectCandidateLanIps();
+        if (AvailableLanIps.Count != ips.Count || !AvailableLanIps.SequenceEqual(ips))
+            AvailableLanIps = new ObservableCollection<string>(ips);
+
+        if (!string.Equals(SelectedLanIp, _syncServer.LocalIpAddress, StringComparison.Ordinal))
+            SelectedLanIp = _syncServer.LocalIpAddress;
+
+        int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
+        IsFirewallAllowed = FirewallHelper.IsPortAllowed(port);
+        FirewallStatusText = IsFirewallAllowed
+            ? $"الجدار الناري مفتوح (منفذ {port})"
+            : $"قد يمنع جدار الحماية اتصال الموبايل على منفذ {port}";
     }
 
     private void BuildQrCode(string url)
@@ -357,6 +389,40 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _lastQrUrl = string.Empty;
         UpdateSyncUi();
         _appState.ShowToast("تم تجديد رمز الربط الأمني للموبايل.");
+    }
+
+    [RelayCommand]
+    private void RefreshNetworkIps()
+    {
+        var bestIp = LocalSyncServerService.DetectLanIpAddress();
+        if (_syncServer.IsRunning)
+            _syncServer.SetLocalIpAddress(bestIp);
+        _lastQrUrl = string.Empty;
+        UpdateSyncUi();
+        _appState.ShowToast($"تم تحديث عنوان الشبكة المحلية: {_syncServer.LocalIpAddress}");
+    }
+
+    [RelayCommand]
+    private void CopySyncUrl()
+    {
+        if (string.IsNullOrWhiteSpace(SyncPageUrl)) return;
+        System.Windows.Clipboard.SetText(SyncPageUrl);
+        _appState.ShowToast("تم نسخ رابط المزامنة — يمكنك إرساله للموبايل مباشرة.");
+    }
+
+    [RelayCommand]
+    private void OpenFirewallPort()
+    {
+        int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
+        if (FirewallHelper.TryOpenFirewallWithElevation(port, out var err))
+        {
+            RefreshNetworkAndFirewallIndicators();
+            _appState.ShowToast($"تم السماح للموبايل بالاتصال عبر الجدار الناري (منفذ {port}).");
+        }
+        else if (!string.IsNullOrWhiteSpace(err))
+        {
+            _appState.ShowToast(err, isError: true);
+        }
     }
 
     [RelayCommand]

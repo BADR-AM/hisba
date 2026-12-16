@@ -87,51 +87,118 @@ public class LocalSyncServerService : IDisposable
                desc.Contains("Pseudo", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static string DetectLanIpAddress()
+    public static IReadOnlyList<string> DetectCandidateLanIps()
     {
+        var withGateway192 = new List<string>();
+        var withGatewayOther = new List<string>();
+        var noGateway192 = new List<string>();
+        var noGatewayOther = new List<string>();
+        var fallback = new List<string>();
+
         try
         {
-            var candidates192 = new List<string>();
-            var candidates10 = new List<string>();
-            var candidates172 = new List<string>();
-
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (ni.OperationalStatus != OperationalStatus.Up) continue;
                 if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
                 if (IsVirtualOrTunnelAdapter(ni)) continue;
 
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                var ipProps = ni.GetIPProperties();
+                bool hasIpv4Gateway = ipProps.GatewayAddresses.Any(g =>
+                    g.Address.AddressFamily == AddressFamily.InterNetwork &&
+                    !IPAddress.IsLoopback(g.Address) &&
+                    !g.Address.Equals(IPAddress.Any));
+                bool isWifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+
+                foreach (var ua in ipProps.UnicastAddresses)
                 {
-                    if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address))
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ua.Address))
+                        continue;
+
+                    var bytes = ua.Address.GetAddressBytes();
+                    if (bytes[0] == 169 && bytes[1] == 254)
+                        continue; // Ignore APIPA link-local addresses
+
+                    var ip = ua.Address.ToString();
+                    bool is192 = bytes[0] == 192 && bytes[1] == 168;
+                    bool isPrivate = is192 || bytes[0] == 10 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31);
+
+                    if (hasIpv4Gateway && is192)
                     {
-                        var bytes = ua.Address.GetAddressBytes();
-                        var ip = ua.Address.ToString();
-                        if (bytes[0] == 192 && bytes[1] == 168)
-                            candidates192.Add(ip);
-                        else if (bytes[0] == 10)
-                            candidates10.Add(ip);
-                        else if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                            candidates172.Add(ip);
+                        if (isWifi) withGateway192.Insert(0, ip);
+                        else withGateway192.Add(ip);
+                    }
+                    else if (hasIpv4Gateway && isPrivate)
+                    {
+                        if (isWifi) withGatewayOther.Insert(0, ip);
+                        else withGatewayOther.Add(ip);
+                    }
+                    else if (is192)
+                    {
+                        noGateway192.Add(ip);
+                    }
+                    else if (isPrivate)
+                    {
+                        noGatewayOther.Add(ip);
+                    }
+                    else
+                    {
+                        fallback.Add(ip);
                     }
                 }
-            }
-
-            if (candidates192.Count > 0) return candidates192[0];
-            if (candidates10.Count > 0) return candidates10[0];
-            if (candidates172.Count > 0) return candidates172[0];
-
-            foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
-            {
-                if (addr.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(addr))
-                    return addr.ToString();
             }
         }
         catch
         {
             // Fallback below
         }
-        return "127.0.0.1";
+
+        var ordered = withGateway192
+            .Concat(withGatewayOther)
+            .Concat(noGateway192)
+            .Concat(noGatewayOther)
+            .Concat(fallback)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (ordered.Count == 0)
+        {
+            try
+            {
+                foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
+                {
+                    if (addr.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(addr))
+                    {
+                        var bytes = addr.GetAddressBytes();
+                        if (!(bytes[0] == 169 && bytes[1] == 254))
+                            ordered.Add(addr.ToString());
+                    }
+                }
+            }
+            catch { }
+        }
+
+        if (ordered.Count == 0)
+            ordered.Add("127.0.0.1");
+
+        return ordered;
+    }
+
+    public static string DetectLanIpAddress() =>
+        DetectCandidateLanIps().FirstOrDefault() ?? "127.0.0.1";
+
+    public void SetLocalIpAddress(string ipAddress)
+    {
+        if (string.IsNullOrWhiteSpace(ipAddress)) return;
+        if (!IPAddress.TryParse(ipAddress.Trim(), out var parsed) || parsed.AddressFamily != AddressFamily.InterNetwork)
+            return;
+
+        var normalized = parsed.ToString();
+        if (string.Equals(LocalIpAddress, normalized, StringComparison.Ordinal))
+            return;
+
+        LocalIpAddress = normalized;
+        StatusChanged?.Invoke();
     }
 
     public void Start(int preferredPort = 8080)

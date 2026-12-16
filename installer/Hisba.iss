@@ -52,4 +52,10 @@ Name: "{group}\حِسبة (Hisba)"; Filename: "{app}\Hisba.exe"; IconFilename: "
 Name: "{group}\إلغاء تثبيت حِسبة"; Filename: "{uninstallexe}"
 
 [Run]
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""Hisba Local Sync"" dir=in action=allow program=""{app}\Hisba.exe"" enable=yes profile=any"; Flags: runhidden; Check: IsAdminInstallMode
+Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""Hisba Local Sync Port 8080"" dir=in action=allow protocol=TCP localport=8080 enable=yes profile=any"; Flags: runhidden; Check: IsAdminInstallMode
 Filename: "{app}\Hisba.exe"; Description: "{cm:LaunchProgram,حِسبة}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Hisba Local Sync"""; Flags: runhidden; Check: IsAdminInstallMode; RunOnceId: "RemoveHisbaFwApp"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Hisba Local Sync Port 8080"""; Flags: runhidden; Check: IsAdminInstallMode; RunOnceId: "RemoveHisbaFwPort"

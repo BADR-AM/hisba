@@ -532,6 +532,22 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void OpenFirewallForSync()
+    {
+        int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
+        if (FirewallHelper.TryOpenFirewallWithElevation(port, out var err))
+        {
+            StatusMessage = $"تم فتح المنفذ {port} في جدار الحماية بنجاح — يمكنك مسح الـ QR من الموبايل الآن.";
+            _appState.ShowToast(StatusMessage);
+        }
+        else if (!string.IsNullOrWhiteSpace(err))
+        {
+            StatusMessage = err;
+            _appState.ShowToast(err, isError: true);
+        }
+    }
+
+    [RelayCommand]
     private async Task UpdateOpeningBalancesAsync()
     {
         if (string.IsNullOrWhiteSpace(ActiveCycle.Name))
