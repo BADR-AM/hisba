@@ -154,7 +154,9 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         int? pendingJobId = null,
         int? mobileInboxItemId = null,
         bool isCatalogImportMode = false,
-        IReadOnlyList<ItemCategory>? categories = null)
+        IReadOnlyList<ItemCategory>? categories = null,
+        IReadOnlyList<Supplier>? suppliers = null,
+        InvoiceSourceType initialSourceType = InvoiceSourceType.Gameya)
     {
         _dbFactory = dbFactory;
         ImagePath = imagePath;
@@ -163,7 +165,21 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         IsCatalogImportMode = isCatalogImportMode;
         CatalogItems = new ObservableCollection<CatalogItem>(catalogItems);
         Categories = new ObservableCollection<ItemCategory>(categories ?? Array.Empty<ItemCategory>());
+        AvailableSuppliers = new ObservableCollection<Supplier>(suppliers ?? Array.Empty<Supplier>());
         SelectedDefaultCategory = Categories.FirstOrDefault();
+        _sourceType = initialSourceType;
+        if (!string.IsNullOrWhiteSpace(parsed.SuggestedSupplierName) && AvailableSuppliers.Count > 0)
+        {
+            var normSup = GeminiInvoiceScannerService.NormalizeArabic(parsed.SuggestedSupplierName);
+            SelectedSupplier = AvailableSuppliers.FirstOrDefault(s =>
+            {
+                var sn = GeminiInvoiceScannerService.NormalizeArabic(s.Name);
+                return sn == normSup || (!string.IsNullOrEmpty(normSup) && (sn.Contains(normSup, StringComparison.Ordinal) || normSup.Contains(sn, StringComparison.Ordinal)));
+            });
+        }
+        SelectedSupplier ??= initialSourceType == InvoiceSourceType.Gameya
+            ? AvailableSuppliers.FirstOrDefault(s => s.IsGameya) ?? AvailableSuppliers.FirstOrDefault()
+            : AvailableSuppliers.FirstOrDefault(s => !s.IsGameya) ?? AvailableSuppliers.FirstOrDefault();
 
         StatementNumber = parsed.StatementNumber ?? string.Empty;
         ReceiptNumber = parsed.ReceiptNumber ?? string.Empty;
@@ -259,7 +275,37 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
     [ObservableProperty] private ObservableCollection<ItemCategory> _categories = new();
+    [ObservableProperty] private ObservableCollection<Supplier> _availableSuppliers = new();
+    [ObservableProperty] private Supplier? _selectedSupplier;
+    [ObservableProperty] private InvoiceSourceType _sourceType = InvoiceSourceType.Gameya;
     [ObservableProperty] private ItemCategory? _selectedDefaultCategory;
+
+    public IReadOnlyList<InvoiceSourceType> AvailableSourceTypes { get; } = new[]
+    {
+        InvoiceSourceType.Gameya,
+        InvoiceSourceType.ExternalGoods,
+        InvoiceSourceType.ExternalExpense
+    };
+
+    partial void OnSourceTypeChanged(InvoiceSourceType value)
+    {
+        if (AvailableSuppliers.Count > 0)
+        {
+            SelectedSupplier = value == InvoiceSourceType.Gameya
+                ? AvailableSuppliers.FirstOrDefault(s => s.IsGameya) ?? AvailableSuppliers.FirstOrDefault()
+                : AvailableSuppliers.FirstOrDefault(s => !s.IsGameya) ?? AvailableSuppliers.FirstOrDefault();
+        }
+        if (value == InvoiceSourceType.ExternalExpense)
+        {
+            foreach (var l in Lines)
+            {
+                l.PricingMode = PricingMode.ConsumableZero;
+                l.UnitsPerPack = 1;
+                l.UnitSellPrice = 0m;
+                l.Recalculate();
+            }
+        }
+    }
     [ObservableProperty] private bool _updateExistingPricesInCatalog;
     [ObservableProperty] private bool _autoAddNewItemsToCatalog = true;
     [ObservableProperty] private ObservableCollection<ScanReviewLineVm> _lines = new();

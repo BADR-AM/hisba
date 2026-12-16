@@ -38,10 +38,23 @@ public static class BackupService
         return dir;
     }
 
-    public static string SaveAttachmentCopy(string sourceFilePath)
+    private static readonly HashSet<string> AllowedAttachmentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".pdf"
+    };
+
+    private static string SanitizeMediaExtension(string sourceFilePath)
     {
         var ext = Path.GetExtension(sourceFilePath);
-        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+        return AllowedAttachmentExtensions.Contains(ext) ? ext.ToLowerInvariant() : ".jpg";
+    }
+
+    public static string SaveAttachmentCopy(string sourceFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(sourceFilePath) || !File.Exists(sourceFilePath))
+            throw new FileNotFoundException("ملف الفاتورة المحدد غير موجود.", sourceFilePath);
+
+        var ext = SanitizeMediaExtension(sourceFilePath);
         var fileName = $"inv_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
         var destPath = Path.Combine(GetAttachmentsDirectory(), fileName);
         if (!string.Equals(Path.GetFullPath(sourceFilePath), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
@@ -51,8 +64,10 @@ public static class BackupService
 
     public static string SaveScanQueueCopy(string sourceFilePath)
     {
-        var ext = Path.GetExtension(sourceFilePath);
-        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+        if (string.IsNullOrWhiteSpace(sourceFilePath) || !File.Exists(sourceFilePath))
+            throw new FileNotFoundException("ملف المسح المحدد غير موجود.", sourceFilePath);
+
+        var ext = SanitizeMediaExtension(sourceFilePath);
         var fileName = $"scan_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
         var destPath = Path.Combine(GetScanQueueDirectory(), fileName);
         if (!string.Equals(Path.GetFullPath(sourceFilePath), Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase))
@@ -72,7 +87,7 @@ public static class BackupService
         var fileName = $"BuffetBackup_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db";
         var backupFile = Path.Combine(folder, fileName);
 
-        using (var sourceConn = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        using (var sourceConn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False"))
         using (var destConn = new SqliteConnection($"Data Source={backupFile};Pooling=False"))
         {
             sourceConn.Open();
@@ -94,9 +109,9 @@ public static class BackupService
                 if (retentionCount > 0)
                     PruneOldBackups(secondaryFolder, retentionCount);
             }
-            catch
+            catch (Exception ex)
             {
-                // Secondary path (e.g. disconnected USB) should not fail primary backup
+                AppLogger.LogWarning("BackupService.SecondaryBackup", "Secondary backup copy failed", ex);
             }
         }
 
@@ -122,9 +137,9 @@ public static class BackupService
                 old.Delete();
                 deleted++;
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore locked files
+                AppLogger.LogWarning("BackupService.PruneOldBackups", "Could not delete old backup file", ex);
             }
         }
         return deleted;
@@ -135,9 +150,36 @@ public static class BackupService
         if (!File.Exists(backupFilePath))
             throw new FileNotFoundException("ملف النسخة الاحتياطية غير موجود.", backupFilePath);
 
+        if (new FileInfo(backupFilePath).Length < 4096)
+            throw new InvalidOperationException("ملف النسخة الاحتياطية تالف أو غير صالح.");
+
+        // Validate SQLite integrity and required schema before overwriting the live DB
+        using (var checkConn = new SqliteConnection($"Data Source={backupFilePath};Mode=ReadOnly;Pooling=False"))
+        {
+            checkConn.Open();
+            using var checkCmd = checkConn.CreateCommand();
+            checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('TrainingCycles','AppSettings');";
+            var tablesFound = Convert.ToInt32(checkCmd.ExecuteScalar());
+            if (tablesFound < 2)
+                throw new InvalidOperationException("الملف المحدد لا يطابق قاعدة بيانات صالحة لنظام حِسبة.");
+        }
+
+        // Create pre-restore safety snapshot when live DB exists
+        if (File.Exists(dbPath) && new FileInfo(dbPath).Length > 0)
+        {
+            try
+            {
+                CreateBackup(dbPath, targetFolder: Path.Combine(GetDefaultBackupDirectory(), "PreRestore"));
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogWarning("BackupService.RestoreBackup", "Pre-restore safety backup failed", ex);
+            }
+        }
+
         SqliteConnection.ClearAllPools();
 
-        using var sourceConn = new SqliteConnection($"Data Source={backupFilePath};Pooling=False");
+        using var sourceConn = new SqliteConnection($"Data Source={backupFilePath};Mode=ReadOnly;Pooling=False");
         using var destConn = new SqliteConnection($"Data Source={dbPath};Pooling=False");
         sourceConn.Open();
         destConn.Open();

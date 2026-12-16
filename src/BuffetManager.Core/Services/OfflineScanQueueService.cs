@@ -16,6 +16,8 @@ public sealed class OfflineScanQueueService : IDisposable
     private readonly GeminiInvoiceScannerService _scanner;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _activeJobTokens = new();
+    private readonly ConcurrentDictionary<int, byte> _cancelledJobIds = new();
+    private readonly object _workerSync = new();
     private CancellationTokenSource? _workerCts;
 
     public OfflineScanQueueService(
@@ -30,15 +32,28 @@ public sealed class OfflineScanQueueService : IDisposable
 
     public void StartBackgroundWorker()
     {
-        if (_workerCts != null) return;
-        _workerCts = new CancellationTokenSource();
-        _ = Task.Run(() => WorkerLoopAsync(_workerCts.Token));
+        lock (_workerSync)
+        {
+            if (_workerCts != null) return;
+            _workerCts = new CancellationTokenSource();
+            var token = _workerCts.Token;
+            _ = Task.Run(() => WorkerLoopAsync(token));
+        }
     }
 
     public void Stop()
     {
-        try { _workerCts?.Cancel(); } catch { }
-        _workerCts = null;
+        CancellationTokenSource? cts;
+        lock (_workerSync)
+        {
+            cts = _workerCts;
+            _workerCts = null;
+        }
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch { }
+            try { cts.Dispose(); } catch { }
+        }
     }
 
     private async Task WorkerLoopAsync(CancellationToken ct)
@@ -80,22 +95,35 @@ public sealed class OfflineScanQueueService : IDisposable
         int? mobileInboxItemId = null)
     {
         var localCopy = BackupService.SaveScanQueueCopy(sourceImagePath);
-        var job = new PendingScanJob
+        try
         {
-            ImageFilePath = localCopy,
-            CreatedAtUtc = DateTime.UtcNow,
-            Status = PendingScanStatus.Queued,
-            SourceTypeHint = sourceTypeHint,
-            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
-            MobileInboxItemId = mobileInboxItemId
-        };
+            var job = new PendingScanJob
+            {
+                ImageFilePath = localCopy,
+                CreatedAtUtc = DateTime.UtcNow,
+                Status = PendingScanStatus.Queued,
+                SourceTypeHint = sourceTypeHint,
+                Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                MobileInboxItemId = mobileInboxItemId
+            };
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        db.PendingScanJobs.Add(job);
-        await db.SaveChangesAsync();
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            db.PendingScanJobs.Add(job);
+            await db.SaveChangesAsync();
 
-        QueueChanged?.Invoke();
-        return job;
+            QueueChanged?.Invoke();
+            return job;
+        }
+        catch
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(localCopy) && File.Exists(localCopy))
+                    File.Delete(localCopy);
+            }
+            catch { }
+            throw;
+        }
     }
 
     public async Task<int> GetActionableCountAsync()
@@ -137,6 +165,7 @@ public sealed class OfflineScanQueueService : IDisposable
             return 0;
 
         int processedCount = 0;
+        bool anyStateChanged = false;
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -150,6 +179,7 @@ public sealed class OfflineScanQueueService : IDisposable
                 foreach (var orphan in staleProcessing)
                     orphan.Status = PendingScanStatus.Queued;
                 await db.SaveChangesAsync(ct);
+                anyStateChanged = true;
             }
 
             var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
@@ -167,8 +197,12 @@ public sealed class OfflineScanQueueService : IDisposable
             {
                 if (ct.IsCancellationRequested) break;
                 var updated = await ProcessJobCoreAsync(jobId, ct);
-                if (updated?.Status == PendingScanStatus.NeedsReview)
-                    processedCount++;
+                if (updated != null)
+                {
+                    anyStateChanged = true;
+                    if (updated.Status == PendingScanStatus.NeedsReview)
+                        processedCount++;
+                }
             }
 
             await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
@@ -176,7 +210,7 @@ public sealed class OfflineScanQueueService : IDisposable
         finally
         {
             _gate.Release();
-            if (processedCount > 0)
+            if (anyStateChanged)
                 QueueChanged?.Invoke();
         }
 
@@ -230,9 +264,9 @@ public sealed class OfflineScanQueueService : IDisposable
                 job.ErrorMessage = null;
                 return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
             }
-            catch (OperationCanceledException ex) when (ex is not TaskCanceledException && jobCts.IsCancellationRequested && !ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (_cancelledJobIds.TryRemove(jobId, out _) || (jobCts.IsCancellationRequested && !ct.IsCancellationRequested))
             {
-                // Job was cancelled/deleted mid-flight by user
+                // Job was cancelled/deleted mid-flight by user (including HttpClient TaskCanceledException)
                 return null;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -244,7 +278,15 @@ public sealed class OfflineScanQueueService : IDisposable
             catch (Exception ex) when (IsTransientOrNetworkException(ex))
             {
                 job.Status = PendingScanStatus.Failed;
-                job.RetryCount++;
+                if (ex is HttpRequestException { StatusCode: null })
+                {
+                    // Offline LAN / unreachable network: cap retries at 14 so job auto-recovers once internet returns
+                    job.RetryCount = Math.Min(job.RetryCount + 1, 14);
+                }
+                else
+                {
+                    job.RetryCount++;
+                }
                 job.ErrorMessage = $"بانتظار تحسن الاتصال بالإنترنت/الخدمة: {ex.Message}";
                 return await TrySaveJobAsync(db, job, CancellationToken.None) ? job : null;
             }
@@ -305,6 +347,7 @@ public sealed class OfflineScanQueueService : IDisposable
 
     public async Task DeleteJobAsync(int jobId)
     {
+        _cancelledJobIds[jobId] = 0;
         if (_activeJobTokens.TryGetValue(jobId, out var activeCts))
         {
             try { activeCts.Cancel(); } catch { }

@@ -41,7 +41,14 @@ public partial class CatalogViewModel : ObservableObject
     [ObservableProperty] private decimal _defaultCostPrice;
     [ObservableProperty] private decimal _defaultSellPrice;
     [ObservableProperty] private ItemCategory? _selectedCategory;
+    [ObservableProperty] private Supplier? _preferredSupplier;
+    [ObservableProperty] private decimal _minStockQuantity;
     [ObservableProperty] private bool _itemIsActive = true;
+    [ObservableProperty] private bool _showOnlyPriceSpike;
+    [ObservableProperty] private ObservableCollection<CatalogPriceHistory> _editingItemPriceHistory = new();
+    [ObservableProperty] private ObservableCollection<CatalogItemAlias> _editingItemAliases = new();
+    public bool IsEditingItem => EditingItemId > 0;
+    partial void OnEditingItemIdChanged(int value) => OnPropertyChanged(nameof(IsEditingItem));
 
     // Smart Purchase Reorder Suggestions (#11)
     [ObservableProperty] private int _targetCycleDays = 30;
@@ -51,15 +58,20 @@ public partial class CatalogViewModel : ObservableObject
     public bool HasHighWasteItems => HighWasteItemsCount > 0;
     partial void OnHighWasteItemsCountChanged(int value) => OnPropertyChanged(nameof(HasHighWasteItems));
 
-    // New Category / Group
+    // New / Edit Category / Group
+    [ObservableProperty] private ItemCategory? _editingCategory;
     [ObservableProperty] private string _newCategoryName = string.Empty;
     [ObservableProperty] private bool _newCategoryIsProfitGroup = true;
+    public string CategorySubmitText => EditingCategory != null ? "حفظ تعديل المجموعة" : "+ إضافة";
 
-    // New Supplier
+    // New / Edit Supplier
+    [ObservableProperty] private Supplier? _editingSupplier;
     [ObservableProperty] private string _newSupplierName = string.Empty;
     [ObservableProperty] private bool _newSupplierIsGameya;
+    public string SupplierSubmitText => EditingSupplier != null ? "حفظ تعديل المورد" : "+ إضافة";
 
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private bool _isScanningInvoice;
 
     public bool IsUnitBased => PricingMode == PricingMode.UnitBased;
@@ -147,18 +159,55 @@ public partial class CatalogViewModel : ObservableObject
         EstimatedOrderTotalCost = ReorderSuggestions.Sum(s => s.EstimatedOrderCost);
     }
 
+    partial void OnShowOnlyPriceSpikeChanged(bool value) => _ = LoadItemsOnlyAsync();
+
     private async Task LoadItemsOnlyAsync(CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var query = db.CatalogItems.Include(c => c.Category).AsQueryable();
+        var all = await db.CatalogItems
+            .Include(c => c.Category)
+            .Include(c => c.PreferredSupplier)
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .ToListAsync(ct);
+
+        IEnumerable<CatalogItem> filtered = all;
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            var t = SearchText.Trim();
-            query = query.Where(c => c.Name.Contains(t));
+            var norm = GeminiInvoiceScannerService.NormalizeArabic(SearchText);
+            var tokens = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            filtered = filtered.Where(c =>
+            {
+                var cNorm = string.IsNullOrWhiteSpace(c.NormalizedName)
+                    ? GeminiInvoiceScannerService.NormalizeArabic(c.Name)
+                    : c.NormalizedName;
+                return cNorm.Contains(norm, StringComparison.Ordinal) ||
+                       (tokens.Length > 0 && tokens.All(t => cNorm.Contains(t, StringComparison.Ordinal)));
+            });
         }
-        var items = await query.OrderBy(c => c.Name).ToListAsync(ct);
+
+        if (ShowOnlyPriceSpike)
+        {
+            var spikeCutoff = DateTime.Now.AddDays(-60);
+            var recentHistories = await db.CatalogPriceHistories
+                .AsNoTracking()
+                .Where(h => h.RecordedAt >= spikeCutoff)
+                .OrderByDescending(h => h.RecordedAt)
+                .ThenByDescending(h => h.Id)
+                .ToListAsync(ct);
+
+            var spikedIds = new HashSet<int>();
+            foreach (var grp in recentHistories.GroupBy(h => h.CatalogItemId))
+            {
+                var arr = grp.Take(2).ToList();
+                if (arr.Count == 2 && arr[1].CostPrice > 0m && arr[0].CostPrice > arr[1].CostPrice)
+                    spikedIds.Add(grp.Key);
+            }
+            filtered = filtered.Where(c => spikedIds.Contains(c.Id));
+        }
+
         if (!ct.IsCancellationRequested)
-            Items = new ObservableCollection<CatalogItem>(items);
+            Items = new ObservableCollection<CatalogItem>(filtered);
     }
 
     [RelayCommand]
@@ -168,13 +217,15 @@ public partial class CatalogViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ItemName))
         {
+            IsStatusError = true;
             StatusMessage = "يرجى إدخال اسم الصنف.";
             _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
-        if (DefaultCostPrice < 0m || DefaultUnitSellPrice < 0m)
+        if (DefaultCostPrice < 0m || DefaultUnitSellPrice < 0m || MinStockQuantity < 0m)
         {
-            StatusMessage = "أسعار التكلفة والبيع لا يمكن أن تكون سالبة.";
+            IsStatusError = true;
+            StatusMessage = "أسعار التكلفة والبيع والحد الأدنى لا يمكن أن تكون سالبة.";
             _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
@@ -189,6 +240,7 @@ public partial class CatalogViewModel : ObservableObject
                 (string.IsNullOrEmpty(c.NormalizedName) ? GeminiInvoiceScannerService.NormalizeArabic(c.Name) : c.NormalizedName) == normName);
         if (duplicate != null)
         {
+            IsStatusError = true;
             StatusMessage = $"يوجد صنف مسجل مسبقاً بنفس الاسم ({duplicate.Name}).";
             _appState.ShowToast(StatusMessage, isError: true);
             return false;
@@ -207,6 +259,8 @@ public partial class CatalogViewModel : ObservableObject
                 DefaultCostPrice = DefaultCostPrice,
                 DefaultSellPrice = DefaultSellPrice,
                 CategoryId = SelectedCategory?.Id,
+                SupplierId = PreferredSupplier?.Id,
+                MinStockQuantity = MinStockQuantity,
                 IsActive = ItemIsActive,
                 UpdatedAt = DateTime.Now
             });
@@ -224,6 +278,8 @@ public partial class CatalogViewModel : ObservableObject
                 existing.DefaultCostPrice = DefaultCostPrice;
                 existing.DefaultSellPrice = DefaultSellPrice;
                 existing.CategoryId = SelectedCategory?.Id;
+                existing.SupplierId = PreferredSupplier?.Id;
+                existing.MinStockQuantity = MinStockQuantity;
                 existing.IsActive = ItemIsActive;
                 existing.UpdatedAt = DateTime.Now;
             }
@@ -233,6 +289,7 @@ public partial class CatalogViewModel : ObservableObject
         ClearItemForm();
         await LoadItemsOnlyAsync();
         await ComputeReorderSuggestionsAsync();
+        IsStatusError = false;
         StatusMessage = isEdit ? "تم تحديث الصنف بنجاح." : "تم حفظ الصنف في الكتالوج الذكي بنجاح.";
         _appState.ShowToast(StatusMessage);
         return true;
@@ -250,7 +307,63 @@ public partial class CatalogViewModel : ObservableObject
         DefaultCostPrice = item.DefaultCostPrice;
         DefaultSellPrice = item.DefaultSellPrice;
         SelectedCategory = Categories.FirstOrDefault(c => c.Id == item.CategoryId);
+        PreferredSupplier = Suppliers.FirstOrDefault(s => s.Id == item.SupplierId);
+        MinStockQuantity = item.MinStockQuantity;
         ItemIsActive = item.IsActive;
+        _ = LoadEditingItemDetailsAsync(item.Id);
+    }
+
+    public async Task LoadEditingItemDetailsAsync(int catalogItemId)
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var histories = await db.CatalogPriceHistories
+                .Include(h => h.Supplier)
+                .AsNoTracking()
+                .Where(h => h.CatalogItemId == catalogItemId)
+                .OrderByDescending(h => h.RecordedAt)
+                .ThenByDescending(h => h.Id)
+                .Take(20)
+                .ToListAsync();
+            EditingItemPriceHistory = new ObservableCollection<CatalogPriceHistory>(histories);
+
+            var aliases = await db.CatalogItemAliases
+                .AsNoTracking()
+                .Where(a => a.CatalogItemId == catalogItemId)
+                .OrderByDescending(a => a.UsageCount)
+                .ThenByDescending(a => a.LastUsedAtUtc)
+                .ToListAsync();
+            EditingItemAliases = new ObservableCollection<CatalogItemAlias>(aliases);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CatalogViewModel.LoadItemDetails", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAliasAsync(CatalogItemAlias? alias)
+    {
+        if (alias == null) return;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var entity = await db.CatalogItemAliases.FindAsync(alias.Id);
+            if (entity != null)
+            {
+                db.CatalogItemAliases.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            EditingItemAliases.Remove(alias);
+            _appState.ShowToast("تم حذف المرادف.");
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر حذف المرادف: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
@@ -269,11 +382,13 @@ public partial class CatalogViewModel : ObservableObject
             if (EditingItemId == item.Id) ClearItemForm();
             await LoadItemsOnlyAsync();
             await ComputeReorderSuggestionsAsync();
+            IsStatusError = false;
             StatusMessage = "تم حذف الصنف من الكتالوج.";
             _appState.ShowToast(StatusMessage);
         }
         catch (Exception ex)
         {
+            IsStatusError = true;
             StatusMessage = $"تعذر حذف الصنف: {ex.Message}";
             _appState.ShowToast(StatusMessage, isError: true);
         }
@@ -290,47 +405,216 @@ public partial class CatalogViewModel : ObservableObject
         DefaultCostPrice = 0m;
         DefaultSellPrice = 0m;
         SelectedCategory = Categories.FirstOrDefault();
+        PreferredSupplier = null;
+        MinStockQuantity = 0m;
         ItemIsActive = true;
+        EditingItemPriceHistory.Clear();
+        EditingItemAliases.Clear();
+        IsStatusError = false;
         StatusMessage = string.Empty;
         NotifyMarginChanged();
+    }
+
+    [RelayCommand]
+    private void BeginEditCategory(ItemCategory? category)
+    {
+        if (category == null) return;
+        EditingCategory = category;
+        NewCategoryName = category.Name;
+        NewCategoryIsProfitGroup = category.IsProfitGroup;
+        OnPropertyChanged(nameof(CategorySubmitText));
+    }
+
+    [RelayCommand]
+    private void CancelEditCategory()
+    {
+        EditingCategory = null;
+        NewCategoryName = string.Empty;
+        NewCategoryIsProfitGroup = true;
+        OnPropertyChanged(nameof(CategorySubmitText));
     }
 
     [RelayCommand]
     private async Task AddCategoryAsync()
     {
         if (string.IsNullOrWhiteSpace(NewCategoryName)) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var cat = new ItemCategory
+        try
         {
-            Name = NewCategoryName.Trim(),
-            IsProfitGroup = NewCategoryIsProfitGroup,
-            ColorHex = NewCategoryIsProfitGroup ? "#10B981" : "#3B82F6"
-        };
-        db.ItemCategories.Add(cat);
-        await db.SaveChangesAsync();
-        NewCategoryName = string.Empty;
-        Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
-        SelectedCategory = Categories.FirstOrDefault(c => c.Id == cat.Id);
-        StatusMessage = "تمت إضافة المجموعة / الفئة بنجاح.";
-        _appState.ShowToast(StatusMessage);
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            ItemCategory? savedCat = null;
+            if (EditingCategory != null)
+            {
+                savedCat = await db.ItemCategories.FindAsync(EditingCategory.Id);
+                if (savedCat != null)
+                {
+                    savedCat.Name = NewCategoryName.Trim();
+                    savedCat.IsProfitGroup = NewCategoryIsProfitGroup;
+                    savedCat.ColorHex = NewCategoryIsProfitGroup ? "#047857" : "#3B82F6";
+                }
+            }
+            else
+            {
+                savedCat = new ItemCategory
+                {
+                    Name = NewCategoryName.Trim(),
+                    IsProfitGroup = NewCategoryIsProfitGroup,
+                    ColorHex = NewCategoryIsProfitGroup ? "#047857" : "#3B82F6"
+                };
+                db.ItemCategories.Add(savedCat);
+            }
+            await db.SaveChangesAsync();
+            var wasEdit = EditingCategory != null;
+            EditingCategory = null;
+            NewCategoryName = string.Empty;
+            OnPropertyChanged(nameof(CategorySubmitText));
+            Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
+            if (savedCat != null)
+                SelectedCategory = Categories.FirstOrDefault(c => c.Id == savedCat.Id);
+            await LoadItemsOnlyAsync();
+            IsStatusError = false;
+            StatusMessage = wasEdit ? "تم تحديث المجموعة بنجاح." : "تمت إضافة المجموعة / الفئة بنجاح.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر حفظ المجموعة: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteCategoryAsync(ItemCategory? category)
+    {
+        if (category == null) return;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            bool inUse = await db.CatalogItems.AnyAsync(c => c.CategoryId == category.Id) ||
+                         await db.InvoiceLines.AnyAsync(l => l.CategoryId == category.Id);
+            if (inUse)
+            {
+                IsStatusError = true;
+                StatusMessage = $"لا يمكن حذف المجموعة «{category.Name}» لأنها مستخدمة في أصناف أو فواتير حالية.";
+                _appState.ShowToast(StatusMessage, isError: true);
+                return;
+            }
+            var entity = await db.ItemCategories.FindAsync(category.Id);
+            if (entity != null)
+            {
+                db.ItemCategories.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            if (EditingCategory?.Id == category.Id) CancelEditCategory();
+            Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
+            IsStatusError = false;
+            StatusMessage = "تم حذف المجموعة بنجاح.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر حذف المجموعة: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private void BeginEditSupplier(Supplier? supplier)
+    {
+        if (supplier == null) return;
+        EditingSupplier = supplier;
+        NewSupplierName = supplier.Name;
+        NewSupplierIsGameya = supplier.IsGameya;
+        OnPropertyChanged(nameof(SupplierSubmitText));
+    }
+
+    [RelayCommand]
+    private void CancelEditSupplier()
+    {
+        EditingSupplier = null;
+        NewSupplierName = string.Empty;
+        NewSupplierIsGameya = false;
+        OnPropertyChanged(nameof(SupplierSubmitText));
     }
 
     [RelayCommand]
     private async Task AddSupplierAsync()
     {
         if (string.IsNullOrWhiteSpace(NewSupplierName)) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        db.Suppliers.Add(new Supplier
+        try
         {
-            Name = NewSupplierName.Trim(),
-            IsGameya = NewSupplierIsGameya
-        });
-        await db.SaveChangesAsync();
-        NewSupplierName = string.Empty;
-        NewSupplierIsGameya = false;
-        await LoadAsync();
-        StatusMessage = "تمت إضافة المورد بنجاح.";
-        _appState.ShowToast(StatusMessage);
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            bool wasEdit = EditingSupplier != null;
+            if (EditingSupplier != null)
+            {
+                var existing = await db.Suppliers.FindAsync(EditingSupplier.Id);
+                if (existing != null)
+                {
+                    existing.Name = NewSupplierName.Trim();
+                    existing.IsGameya = NewSupplierIsGameya;
+                }
+            }
+            else
+            {
+                db.Suppliers.Add(new Supplier
+                {
+                    Name = NewSupplierName.Trim(),
+                    IsGameya = NewSupplierIsGameya
+                });
+            }
+            await db.SaveChangesAsync();
+            EditingSupplier = null;
+            NewSupplierName = string.Empty;
+            NewSupplierIsGameya = false;
+            OnPropertyChanged(nameof(SupplierSubmitText));
+            await LoadAsync();
+            IsStatusError = false;
+            StatusMessage = wasEdit ? "تم تحديث بيانات المورد بنجاح." : "تمت إضافة المورد بنجاح.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر حفظ المورد: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteSupplierAsync(Supplier? supplier)
+    {
+        if (supplier == null) return;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            bool inUse = await db.Invoices.AnyAsync(i => i.SupplierId == supplier.Id) ||
+                         await db.Returns.AnyAsync(r => r.SupplierId == supplier.Id);
+            if (inUse)
+            {
+                IsStatusError = true;
+                StatusMessage = $"لا يمكن حذف المورد «{supplier.Name}» لارتباطه بفواتير أو مرتجعات مسجلة.";
+                _appState.ShowToast(StatusMessage, isError: true);
+                return;
+            }
+            var entity = await db.Suppliers.FindAsync(supplier.Id);
+            if (entity != null)
+            {
+                db.Suppliers.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+            if (EditingSupplier?.Id == supplier.Id) CancelEditSupplier();
+            await LoadAsync();
+            IsStatusError = false;
+            StatusMessage = "تم حذف المورد بنجاح.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            IsStatusError = true;
+            StatusMessage = $"تعذر حذف المورد: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     public async Task<(bool Ok, bool MissingKey, InvoiceScanReviewViewModel? ReviewVm, string Message)> PrepareCatalogImportFromInvoiceAsync(

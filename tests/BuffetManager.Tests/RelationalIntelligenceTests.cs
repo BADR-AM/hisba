@@ -213,13 +213,7 @@ public class RelationalIntelligenceTests : IDisposable
             EndDate = DateTime.Today.AddDays(-1),
             IsClosed = false
         };
-        var activeCycle = new TrainingCycle
-        {
-            Name = "دورة حالية",
-            StartDate = DateTime.Today.AddDays(-3),
-            IsClosed = false
-        };
-        _db.TrainingCycles.AddRange(closedCycle, activeCycle);
+        _db.TrainingCycles.Add(closedCycle);
         await _db.SaveChangesAsync();
 
         // 30 packs across 30 days = 1.0/day average daily consumption
@@ -245,6 +239,15 @@ public class RelationalIntelligenceTests : IDisposable
             }
         });
         closedCycle.IsClosed = true;
+        await _db.SaveChangesAsync();
+
+        var activeCycle = new TrainingCycle
+        {
+            Name = "دورة حالية",
+            StartDate = DateTime.Today.AddDays(-3),
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(activeCycle);
         await _db.SaveChangesAsync();
 
         // Physical audit yesterday recorded 18 packs remaining; today we bought 4 more packs
@@ -642,13 +645,7 @@ public class RelationalIntelligenceTests : IDisposable
             EndDate = DateTime.Today.AddDays(-10),
             IsClosed = false
         };
-        var active = new TrainingCycle
-        {
-            Name = "دورة حالية",
-            StartDate = DateTime.Today.AddDays(-2),
-            IsClosed = false
-        };
-        _db.TrainingCycles.AddRange(c1, c2, active);
+        _db.TrainingCycles.AddRange(c1, c2);
         await _db.SaveChangesAsync();
 
         await _service.SaveInvoiceAsync(new Invoice
@@ -685,6 +682,15 @@ public class RelationalIntelligenceTests : IDisposable
         });
 
         c2.IsClosed = true;
+        await _db.SaveChangesAsync();
+
+        var active = new TrainingCycle
+        {
+            Name = "دورة حالية",
+            StartDate = DateTime.Today.AddDays(-2),
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(active);
         await _db.SaveChangesAsync();
 
         var forecast = new DemandForecastService(_db);

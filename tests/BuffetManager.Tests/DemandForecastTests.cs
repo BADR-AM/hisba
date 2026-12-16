@@ -45,21 +45,6 @@ public class DemandForecastTests : IDisposable
         c1.StartDate = new DateTime(2026, 10, 1);
         c1.EndDate = new DateTime(2026, 10, 10);
         c1.IsClosed = false;
-
-        var c2 = new TrainingCycle
-        {
-            Name = "دورة مغلقة 2",
-            StartDate = new DateTime(2026, 10, 11),
-            EndDate = new DateTime(2026, 10, 20),
-            IsClosed = false
-        };
-        var active = new TrainingCycle
-        {
-            Name = "الدورة النشطة",
-            StartDate = DateTime.Today,
-            IsClosed = false
-        };
-        _db.TrainingCycles.AddRange(c2, active);
         await _db.SaveChangesAsync();
 
         var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
@@ -74,6 +59,19 @@ public class DemandForecastTests : IDisposable
                 new() { CatalogItemId = juice.Id, ItemName = juice.Name, Quantity = 20m, UnitCostPrice = 180m, PricingMode = PricingMode.UnitBased, UnitsPerPack = 27, UnitSellPrice = 10m }
             }
         }, false);
+
+        c1.IsClosed = true;
+        await _db.SaveChangesAsync();
+
+        var c2 = new TrainingCycle
+        {
+            Name = "دورة مغلقة 2",
+            StartDate = new DateTime(2026, 10, 11),
+            EndDate = new DateTime(2026, 10, 20),
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(c2);
+        await _db.SaveChangesAsync();
 
         await _acct.SaveInvoiceAsync(new Invoice
         {
@@ -96,8 +94,16 @@ public class DemandForecastTests : IDisposable
             }
         });
 
-        c1.IsClosed = true;
         c2.IsClosed = true;
+        await _db.SaveChangesAsync();
+
+        var active = new TrainingCycle
+        {
+            Name = "الدورة النشطة",
+            StartDate = DateTime.Today,
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(active);
         await _db.SaveChangesAsync();
 
         var list = await _forecast.GenerateReorderSuggestionsAsync(targetCycleDays: 10, lookbackClosedCycles: 3);

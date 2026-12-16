@@ -167,15 +167,20 @@ public class LocalSyncServerService : IDisposable
 
     public void Stop()
     {
-        if (!IsRunning) return;
+        if (!IsRunning && _cts == null && _listener == null) return;
         IsRunning = false;
         try { _cts?.Cancel(); } catch { }
+        try { _cts?.Dispose(); } catch { }
+        _cts = null;
         try { _listener?.Stop(); } catch { }
-        foreach (var kv in _wsClients)
+        _listener = null;
+        foreach (var kv in _wsClients.ToArray())
         {
-            try { kv.Value.Dispose(); } catch { }
+            if (_wsClients.TryRemove(kv.Key, out var removed))
+            {
+                try { removed.Dispose(); } catch { }
+            }
         }
-        _wsClients.Clear();
         StatusChanged?.Invoke();
     }
 
@@ -238,31 +243,51 @@ public class LocalSyncServerService : IDisposable
     {
         using (client)
         {
-            client.ReceiveTimeout = 15000;
-            client.SendTimeout = 15000;
-            using var stream = client.GetStream();
-
-            var req = await ReadHttpRequestAsync(stream, ct);
-            if (req == null) return;
-
-            if (req.Method == "OPTIONS")
+            try
             {
-                await WriteHttpResponseAsync(stream, 204, "text/plain", Array.Empty<byte>());
-                return;
-            }
+                client.ReceiveTimeout = 15000;
+                client.SendTimeout = 15000;
+                using var stream = client.GetStream();
+                using var reqTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                reqTimeoutCts.CancelAfter(TimeSpan.FromSeconds(20));
 
-            // WebSocket upgrade on /ws (requires ?token=... or X-Hisba-Token)
-            if (req.Path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase) &&
-                req.Headers.TryGetValue("sec-websocket-key", out var wsKey))
-            {
-                if (!IsTokenValid(req, allowQueryToken: true))
+                SimpleHttpRequest? req;
+                try
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    req = await ReadHttpRequestAsync(stream, reqTimeoutCts.Token);
+                }
+                catch (InvalidOperationException ex) when (ex.Message == "PayloadTooLarge")
+                {
+                    await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الطلب يتجاوز الحد الأقصى المسموح\"}"));
                     return;
                 }
-                await HandleWebSocketClientAsync(stream, wsKey, ct);
-                return;
-            }
+                catch (FormatException)
+                {
+                    await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"طلب HTTP غير صالح\"}"));
+                    return;
+                }
+                if (req == null) return;
+
+                if (req.Method == "OPTIONS")
+                {
+                    await WriteHttpResponseAsync(stream, 204, "text/plain", Array.Empty<byte>());
+                    return;
+                }
+
+                // WebSocket upgrade on /ws (requires ?token=... or X-Hisba-Token)
+                if (req.Path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase) &&
+                    req.Headers.TryGetValue("sec-websocket-key", out var wsKey))
+                {
+                    if (!IsTokenValid(req, allowQueryToken: true))
+                    {
+                        await WriteUnauthorizedAsync(stream);
+                        return;
+                    }
+                    await HandleWebSocketClientAsync(stream, wsKey, ct);
+                    return;
+                }
 
             if (req.Path.Equals("/hisba-sync/manifest.json", StringComparison.OrdinalIgnoreCase))
             {
@@ -460,7 +485,16 @@ public class LocalSyncServerService : IDisposable
                 return;
             }
 
-            await WriteHttpResponseAsync(stream, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"error\":\"Not Found\"}"));
+                await WriteHttpResponseAsync(stream, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"error\":\"Not Found\"}"));
+            }
+            catch (OperationCanceledException)
+            {
+                // Server shutting down or request timed out
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogWarning("LocalSyncServer.HandleClient", ex.Message);
+            }
         }
     }
 
@@ -534,10 +568,11 @@ public class LocalSyncServerService : IDisposable
                 if (opcode == 8) break;
                 if (opcode == 9)
                 {
+                    byte[] pongFrame = BuildWsPongFrame(buf, read);
                     await entry.WriteLock.WaitAsync(ct);
                     try
                     {
-                        await stream.WriteAsync(new byte[] { 0x8A, 0x00 }, ct);
+                        await stream.WriteAsync(pongFrame, ct);
                     }
                     finally
                     {
@@ -699,6 +734,8 @@ public class LocalSyncServerService : IDisposable
         string? countedBy = root.TryGetProperty("countedBy", out var cbEl) ? cbEl.GetString() : "جوال الكاشير";
 
         await using var db = await _dbFactory.CreateDbContextAsync();
+        var actor = string.IsNullOrWhiteSpace(countedBy) ? "جوال الكاشير" : countedBy.Trim();
+        using var _auditActorScope = db.BeginAuditActorScope(actor);
         var acct = new AccountingService(db);
         var cycle = await acct.GetOrCreateActiveCycleAsync();
         var expectedFloor = await acct.ComputeFloorBalanceAsync(cycle.Id);
@@ -797,32 +834,91 @@ public class LocalSyncServerService : IDisposable
             var imgBytes = Convert.FromBase64String(rawB64);
             if (imgBytes.Length > MaxUploadedImageBytes)
                 throw new InvalidOperationException("حجم الصورة يتجاوز الحد الأقصى المسموح (5 MB).");
-            var fileName = $"mobile_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..5]}.jpg";
+            var ext = DetectSupportedImageExtension(imgBytes);
+            if (ext == null)
+                throw new FormatException("صيغة الصورة غير مدعومة (يُسمح بـ JPG أو PNG أو WEBP فقط).");
+            var fileName = $"mobile_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..5]}{ext}";
             savedImagePath = Path.Combine(BackupService.GetAttachmentsDirectory(), fileName);
             await File.WriteAllBytesAsync(savedImagePath, imgBytes);
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var activeCycleId = await db.TrainingCycles
-            .Where(c => !c.IsClosed)
-            .OrderByDescending(c => c.Id)
-            .Select(c => (int?)c.Id)
-            .FirstOrDefaultAsync();
-
-        var item = new MobileInboxItem
+        try
         {
-            ReceivedAt = DateTime.Now,
-            CycleId = activeCycleId,
-            SenderLabel = string.IsNullOrWhiteSpace(sender) ? "جوال الكاشير" : sender.Trim(),
-            SourceTypeHint = Enum.IsDefined(typeof(InvoiceSourceType), srcType) ? (InvoiceSourceType)srcType : InvoiceSourceType.Gameya,
-            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
-            ImagePath = savedImagePath,
-            IsProcessed = false
-        };
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var actor = string.IsNullOrWhiteSpace(sender) ? "جوال الكاشير" : sender.Trim();
+            using var _auditActorScope = db.BeginAuditActorScope(actor);
+            var activeCycleId = await db.TrainingCycles
+                .Where(c => !c.IsClosed)
+                .OrderByDescending(c => c.Id)
+                .Select(c => (int?)c.Id)
+                .FirstOrDefaultAsync();
 
-        db.MobileInboxItems.Add(item);
-        await db.SaveChangesAsync();
-        return item;
+            var item = new MobileInboxItem
+            {
+                ReceivedAt = DateTime.Now,
+                CycleId = activeCycleId,
+                SenderLabel = actor,
+                SourceTypeHint = Enum.IsDefined(typeof(InvoiceSourceType), srcType) ? (InvoiceSourceType)srcType : InvoiceSourceType.Gameya,
+                Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+                ImagePath = savedImagePath,
+                IsProcessed = false
+            };
+
+            db.MobileInboxItems.Add(item);
+            await db.SaveChangesAsync();
+            return item;
+        }
+        catch
+        {
+            if (!string.IsNullOrWhiteSpace(savedImagePath) && File.Exists(savedImagePath))
+            {
+                try { File.Delete(savedImagePath); } catch { }
+            }
+            throw;
+        }
+    }
+
+    private static string? DetectSupportedImageExtension(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+            return ".jpg";
+        if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
+            return ".png";
+        if (bytes.Length >= 12 &&
+            bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' &&
+            bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P')
+            return ".webp";
+        return null;
+    }
+
+    private static byte[] BuildWsPongFrame(byte[] frameBytes, int bytesRead)
+    {
+        if (bytesRead < 2)
+            return new byte[] { 0x8A, 0x00 };
+
+        bool masked = (frameBytes[1] & 0x80) != 0;
+        int len = frameBytes[1] & 0x7F;
+        int offset = 2;
+        if (len > 125 || bytesRead < offset + (masked ? 4 : 0))
+            return new byte[] { 0x8A, 0x00 };
+
+        int availablePayload = Math.Min(len, Math.Max(0, bytesRead - offset - (masked ? 4 : 0)));
+        var pong = new byte[2 + availablePayload];
+        pong[0] = 0x8A;
+        pong[1] = (byte)availablePayload;
+        if (availablePayload > 0)
+        {
+            if (masked)
+            {
+                for (int i = 0; i < availablePayload; i++)
+                    pong[2 + i] = (byte)(frameBytes[offset + 4 + i] ^ frameBytes[offset + (i % 4)]);
+            }
+            else
+            {
+                Buffer.BlockCopy(frameBytes, offset, pong, 2, availablePayload);
+            }
+        }
+        return pong;
     }
 
     private static byte[] BuildWsTextFrame(string message)
@@ -864,33 +960,55 @@ public class LocalSyncServerService : IDisposable
     private static async Task<SimpleHttpRequest?> ReadHttpRequestAsync(NetworkStream stream, CancellationToken ct)
     {
         using var headerMs = new MemoryStream();
-        var buf = new byte[1];
+        var chunk = new byte[4096];
+        int headerEndOffset = -1;
+        int lastRead = 0;
         int match = 0;
+
         while (headerMs.Length < 16384)
         {
-            int n = await stream.ReadAsync(buf, 0, 1, ct);
+            int n = await stream.ReadAsync(chunk, 0, Math.Min(chunk.Length, 16384 - (int)headerMs.Length), ct);
             if (n <= 0) return null;
-            headerMs.WriteByte(buf[0]);
-            if ((match == 0 && buf[0] == '\r') ||
-                (match == 1 && buf[0] == '\n') ||
-                (match == 2 && buf[0] == '\r') ||
-                (match == 3 && buf[0] == '\n'))
+            lastRead = n;
+
+            for (int i = 0; i < n; i++)
             {
-                match++;
-                if (match == 4) break;
+                byte b = chunk[i];
+                if ((match == 0 && b == '\r') ||
+                    (match == 1 && b == '\n') ||
+                    (match == 2 && b == '\r') ||
+                    (match == 3 && b == '\n'))
+                {
+                    match++;
+                    if (match == 4)
+                    {
+                        headerEndOffset = i + 1;
+                        break;
+                    }
+                }
+                else
+                {
+                    match = b == '\r' ? 1 : 0;
+                }
             }
-            else
+
+            if (headerEndOffset >= 0)
             {
-                match = buf[0] == '\r' ? 1 : 0;
+                headerMs.Write(chunk, 0, headerEndOffset);
+                break;
             }
+            headerMs.Write(chunk, 0, n);
         }
+
+        if (headerEndOffset < 0)
+            return null;
 
         var headerText = Encoding.UTF8.GetString(headerMs.ToArray());
         var lines = headerText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0) return null;
 
-        var firstParts = lines[0].Split(' ');
-        if (firstParts.Length < 2) return null;
+        var firstParts = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (firstParts.Length < 3) throw new FormatException("Invalid HTTP request line");
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 1; i < lines.Length; i++)
@@ -904,9 +1022,13 @@ public class LocalSyncServerService : IDisposable
         if (headers.TryGetValue("content-length", out var lenStr) && int.TryParse(lenStr, out var contentLen) && contentLen > 0)
         {
             const int maxBody = 12 * 1024 * 1024;
-            if (contentLen > maxBody) return null;
+            if (contentLen > maxBody) throw new InvalidOperationException("PayloadTooLarge");
             body = new byte[contentLen];
-            int offset = 0;
+            int leftover = Math.Max(0, lastRead - headerEndOffset);
+            int offset = Math.Min(leftover, contentLen);
+            if (offset > 0)
+                Buffer.BlockCopy(chunk, headerEndOffset, body, 0, offset);
+
             while (offset < contentLen)
             {
                 int r = await stream.ReadAsync(body, offset, contentLen - offset, ct);
@@ -929,7 +1051,15 @@ public class LocalSyncServerService : IDisposable
                 if (eq > 0)
                 {
                     var key = part[..eq];
-                    var val = Uri.UnescapeDataString(part[(eq + 1)..]);
+                    string val;
+                    try
+                    {
+                        val = Uri.UnescapeDataString(part[(eq + 1)..]);
+                    }
+                    catch (UriFormatException ex)
+                    {
+                        throw new FormatException("Malformed URL query escape sequence", ex);
+                    }
                     if (key.Equals("token", StringComparison.OrdinalIgnoreCase))
                         queryToken = val;
                     else if (key.Equals("q", StringComparison.OrdinalIgnoreCase))

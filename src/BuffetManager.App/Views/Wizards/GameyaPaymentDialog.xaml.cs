@@ -8,6 +8,7 @@ namespace BuffetManager.App.Views.Wizards;
 public partial class GameyaPaymentDialog : FluentWindow
 {
     private readonly ReturnsAndPaymentsViewModel _vm;
+    private bool _isSaving;
 
     public GameyaPaymentDialog(ReturnsAndPaymentsViewModel vm)
     {
@@ -28,6 +29,10 @@ public partial class GameyaPaymentDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
+        _isSaving = true;
+        if (sender is UIElement btn) btn.IsEnabled = false;
+        FlushInputBindings();
         try
         {
             if (await _vm.SavePaymentCoreAsync())
@@ -42,8 +47,21 @@ public partial class GameyaPaymentDialog : FluentWindow
         }
         catch (Exception ex)
         {
+            BuffetManager.Core.Services.AppLogger.LogError("GameyaPaymentDialog.Save", "Failed saving Gameya payment", ex);
             ErrorText.Text = $"تعذر حفظ السداد: {ex.Message}";
         }
+        finally
+        {
+            _isSaving = false;
+            if (sender is UIElement btn2) btn2.IsEnabled = true;
+        }
+    }
+
+    private void FlushInputBindings()
+    {
+        AmountBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        if (Keyboard.FocusedElement is FrameworkElement focused)
+            focused.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -62,6 +80,7 @@ public partial class GameyaPaymentDialog : FluentWindow
         else if (e.Key == Key.Enter && e.OriginalSource is FrameworkElement fe &&
                  (fe == AmountBox || fe.Name == "ReceiptRefBox"))
         {
+            FlushInputBindings();
             Save_Click(sender, e);
             e.Handled = true;
         }

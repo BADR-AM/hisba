@@ -192,12 +192,17 @@ public partial class InvoicesViewModel : ObservableObject
     [ObservableProperty] private decimal _debtAfter;
 
     // Filters & status
+    [ObservableProperty] private ObservableCollection<TrainingCycle> _historyCycles = new();
+    [ObservableProperty] private TrainingCycle? _selectedHistoryCycle;
     [ObservableProperty] private string _historySearchText = string.Empty;
     [ObservableProperty] private string _historySourceFilter = "الكل";
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private bool _updateCatalogOnSave = true;
     [ObservableProperty] private bool _isScanningImage;
     [ObservableProperty] private InvoiceLineVm? _editingLine;
+    private bool _isLoadingCycles;
+    private CancellationTokenSource? _historySearchCts;
 
     public List<string> AvailableSourceFilters { get; } = new()
     {
@@ -227,6 +232,30 @@ public partial class InvoicesViewModel : ObservableObject
     public bool IsGameya => SourceType == InvoiceSourceType.Gameya;
 
     partial void OnHistorySourceFilterChanged(string value) => _ = LoadHistoryAsync();
+
+    partial void OnSelectedHistoryCycleChanged(TrainingCycle? value)
+    {
+        if (!_isLoadingCycles)
+            _ = LoadHistoryAsync();
+    }
+
+    partial void OnHistorySearchTextChanged(string value)
+    {
+        _historySearchCts?.Cancel();
+        var cts = _historySearchCts = new CancellationTokenSource();
+        _ = DebouncedHistorySearchAsync(cts.Token);
+    }
+
+    private async Task DebouncedHistorySearchAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(220, ct);
+            if (!ct.IsCancellationRequested)
+                await LoadHistoryAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
 
     partial void OnEditingLineChanged(InvoiceLineVm? value) => OnPropertyChanged(nameof(IsEditingLine));
 
@@ -305,9 +334,26 @@ public partial class InvoicesViewModel : ObservableObject
     public async Task LoadAsync()
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
+        var acct = new AccountingService(db);
+        var active = await acct.GetOrCreateActiveCycleAsync();
         Suppliers = new ObservableCollection<Supplier>(await db.Suppliers.OrderByDescending(s => s.IsGameya).ToListAsync());
         CatalogItems = new ObservableCollection<CatalogItem>(await db.CatalogItems.Include(c => c.Category).OrderBy(c => c.Name).ToListAsync());
         Categories = new ObservableCollection<ItemCategory>(await db.ItemCategories.OrderBy(c => c.Id).ToListAsync());
+
+        _isLoadingCycles = true;
+        try
+        {
+            var prevCycleId = SelectedHistoryCycle?.Id;
+            var cyclesList = await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync();
+            HistoryCycles = new ObservableCollection<TrainingCycle>(cyclesList);
+            SelectedHistoryCycle = (prevCycleId.HasValue ? cyclesList.FirstOrDefault(c => c.Id == prevCycleId.Value) : null)
+                ?? cyclesList.FirstOrDefault(c => c.Id == active.Id)
+                ?? cyclesList.FirstOrDefault();
+        }
+        finally
+        {
+            _isLoadingCycles = false;
+        }
 
         if (SelectedSupplier == null && Suppliers.Any())
         {
@@ -325,12 +371,13 @@ public partial class InvoicesViewModel : ObservableObject
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
-        var cycle = await acct.GetOrCreateActiveCycleAsync();
+        var activeCycle = await acct.GetOrCreateActiveCycleAsync();
+        int targetCycleId = SelectedHistoryCycle?.Id ?? activeCycle.Id;
 
         var query = db.Invoices
             .Include(i => i.Supplier)
             .Include(i => i.Lines)
-            .Where(i => i.CycleId == cycle.Id);
+            .Where(i => i.CycleId == targetCycleId);
 
         if (HistorySourceFilter == "جمعية (آجل)")
             query = query.Where(i => i.SourceType == InvoiceSourceType.Gameya);
@@ -932,6 +979,7 @@ public partial class InvoicesViewModel : ObservableObject
         var catalogList = await db.CatalogItems.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
         var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
         var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+        var suppliers = await db.Suppliers.AsNoTracking().OrderByDescending(s => s.IsGameya).ToListAsync();
         CatalogItems = new ObservableCollection<CatalogItem>(catalogList);
         var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(job.RawJsonResult, catalogList, aliases, categories);
         return new InvoiceScanReviewViewModel(
@@ -939,27 +987,32 @@ public partial class InvoicesViewModel : ObservableObject
             job.ImageFilePath,
             parsed,
             catalogList,
-            IsExpenseOnly,
+            job.SourceTypeHint == InvoiceSourceType.ExternalExpense || IsExpenseOnly,
             job.Id,
             job.MobileInboxItemId,
             isCatalogImportMode: false,
-            categories: categories);
+            categories: categories,
+            suppliers: suppliers,
+            initialSourceType: job.SourceTypeHint);
     }
 
-    public async Task ApplyReviewedScanAsync(InvoiceScanReviewViewModel reviewVm)
+    public async Task ApplyReviewedScanAsync(InvoiceScanReviewViewModel reviewVm, bool replaceExistingLines = true)
     {
         if (reviewVm.AutoAddNewItemsToCatalog)
             await reviewVm.EnsureUnmatchedLinesInCatalogAsync();
 
         _pendingSourceJobId = reviewVm.PendingJobId;
         _pendingSourceInboxId = reviewVm.MobileInboxItemId;
+        SourceType = reviewVm.SourceType;
+        if (reviewVm.SelectedSupplier != null)
+            SelectedSupplier = Suppliers.FirstOrDefault(s => s.Id == reviewVm.SelectedSupplier.Id) ?? SelectedSupplier;
         StatementNumber = reviewVm.StatementNumber;
         ReceiptNumber = reviewVm.ReceiptNumber;
         InvoiceDate = reviewVm.InvoiceDate;
         if (!string.IsNullOrWhiteSpace(reviewVm.ImagePath) && File.Exists(reviewVm.ImagePath))
             ImagePath = BackupService.SaveAttachmentCopy(reviewVm.ImagePath);
 
-        if (EditingInvoiceId == 0 && !string.IsNullOrWhiteSpace(reviewVm.SuggestedSupplierName))
+        if (EditingInvoiceId == 0 && SelectedSupplier == null && !string.IsNullOrWhiteSpace(reviewVm.SuggestedSupplierName))
         {
             var normSup = GeminiInvoiceScannerService.NormalizeArabic(reviewVm.SuggestedSupplierName);
             var matchedSup = Suppliers.FirstOrDefault(s =>
@@ -977,7 +1030,8 @@ public partial class InvoicesViewModel : ObservableObject
             CatalogItems = new ObservableCollection<CatalogItem>(await db.CatalogItems.Include(c => c.Category).OrderBy(c => c.Name).ToListAsync());
         }
 
-        Lines.Clear();
+        if (replaceExistingLines)
+            Lines.Clear();
         foreach (var r in reviewVm.Lines)
         {
             var line = new InvoiceLineVm
@@ -999,7 +1053,48 @@ public partial class InvoicesViewModel : ObservableObject
         RecalculateInvoiceSummary();
 
         // Keep PendingJobId & MobileInboxItemId pending until SaveInvoiceCoreAsync persists the invoice
+        IsStatusError = false;
         StatusMessage = $"تم اعتماد مراجعة {Lines.Count} صنفاً وترحيلها لنموذج الفاتورة! راجع الإجماليات ثم اضغط «حفظ الفاتورة» (Ctrl+S).";
+    }
+
+    public void PopulateFromReorderSuggestions(IEnumerable<ReorderSuggestionDto> suggestions)
+    {
+        EditingInvoiceId = 0;
+        _pendingSourceJobId = null;
+        _pendingSourceInboxId = null;
+        SourceType = InvoiceSourceType.Gameya;
+        SelectedSupplier = Suppliers.FirstOrDefault(s => s.IsGameya) ?? Suppliers.FirstOrDefault();
+        InvoiceDate = DateTime.Today;
+        Notes = $"طلبية مقترحة بناءً على معدل السحب ({DateTime.Today:yyyy-MM-dd})";
+        Lines.Clear();
+
+        var catById = CatalogItems.ToDictionary(c => c.Id);
+        foreach (var s in suggestions.Where(x => x.SuggestedOrderQuantity > 0))
+        {
+            var catItem = catById.TryGetValue(s.CatalogItemId, out var found) ? found : null;
+            var line = new InvoiceLineVm
+            {
+                CatalogItemId = s.CatalogItemId,
+                ItemName = catItem?.Name ?? s.ItemName,
+                CategoryId = catItem?.CategoryId,
+                Quantity = s.SuggestedOrderQuantity,
+                UnitCostPrice = catItem?.DefaultCostPrice ?? s.UnitCostPrice,
+                PricingMode = catItem?.PricingMode ?? PricingMode.UnitBased,
+                UnitsPerPack = Math.Max(1, catItem?.UnitsPerPack ?? 1),
+                UnitSellPrice = catItem != null
+                    ? (catItem.PricingMode == PricingMode.DirectPrice ? catItem.DefaultSellPrice : catItem.DefaultUnitSellPrice)
+                    : 0m,
+                TotalsChanged = RecalculateInvoiceSummary
+            };
+            line.RecalculateFromUnitInputs();
+            Lines.Add(line);
+        }
+
+        RecalculateInvoiceSummary();
+        IsStatusError = false;
+        StatusMessage = Lines.Count > 0
+            ? $"تم تحويل {Lines.Count} صنفاً من مقترح الشراء إلى مسودة الفاتورة."
+            : "لا توجد أصناف بكميات مقترحة أكبر من صفر.";
     }
 
     public async Task<(bool Ok, bool MissingKey, string Message)> ScanInvoiceFromImageAsync(string sourceFilePath)

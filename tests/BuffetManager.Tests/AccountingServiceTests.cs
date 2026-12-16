@@ -302,6 +302,7 @@ public class AccountingServiceTests : IDisposable
         zeroCycle.StartDate = new DateTime(2026, 10, 1);
         zeroCycle.EndDate = new DateTime(2026, 10, 1); // 1 day, zero sales
         zeroCycle.IsClosed = true;
+        await _db.SaveChangesAsync();
 
         var cycleA = new TrainingCycle
         {
@@ -311,15 +312,7 @@ public class AccountingServiceTests : IDisposable
             OpeningFloor = 20_000m,
             IsClosed = false
         };
-        var cycleB = new TrainingCycle
-        {
-            Name = "دورة نوفمبر 5 أيام",
-            StartDate = new DateTime(2026, 11, 1),
-            EndDate = new DateTime(2026, 11, 5), // 5 days
-            OpeningFloor = 20_000m,
-            IsClosed = false
-        };
-        _db.TrainingCycles.AddRange(cycleA, cycleB);
+        _db.TrainingCycles.Add(cycleA);
         await _db.SaveChangesAsync();
 
         var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
@@ -335,6 +328,17 @@ public class AccountingServiceTests : IDisposable
         await _service.RecordDailySettlementAsync(cycleA.Id, new DateTime(2026, 10, 5), 4_000m);
 
         cycleA.IsClosed = true;
+        await _db.SaveChangesAsync();
+
+        var cycleB = new TrainingCycle
+        {
+            Name = "دورة نوفمبر 5 أيام",
+            StartDate = new DateTime(2026, 11, 1),
+            EndDate = new DateTime(2026, 11, 5), // 5 days
+            OpeningFloor = 20_000m,
+            IsClosed = false
+        };
+        _db.TrainingCycles.Add(cycleB);
         await _db.SaveChangesAsync();
 
         await _service.SaveInvoiceAsync(new Invoice

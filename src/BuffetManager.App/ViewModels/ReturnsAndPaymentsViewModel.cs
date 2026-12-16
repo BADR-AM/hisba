@@ -32,7 +32,13 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     [ObservableProperty] private CatalogItem? _selectedReturnCatalogItem;
     [ObservableProperty] private decimal _returnQuantity = 1m;
     [ObservableProperty] private ObservableCollection<CatalogItem> _catalogItems = new();
+    [ObservableProperty] private ObservableCollection<Supplier> _externalSuppliers = new();
+    [ObservableProperty] private Supplier? _selectedReturnSupplier;
+    [ObservableProperty] private ObservableCollection<Invoice> _cycleInvoices = new();
+    [ObservableProperty] private Invoice? _selectedOriginalInvoice;
+    [ObservableProperty] private ObservableCollection<ReturnLine> _returnLines = new();
     [ObservableProperty] private ObservableCollection<ReturnRecord> _returnsHistory = new();
+    public bool HasReturnLines => ReturnLines.Count > 0;
 
     // Gameya Payments & Statement (Add / Edit via GameyaPaymentDialog)
     [ObservableProperty] private int _editingPaymentId;
@@ -46,6 +52,7 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     [ObservableProperty] private GameyaStatementReport _statement = new();
 
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
 
     private decimal _editingPaymentOriginalAmount;
     private int? _editingReturnSupplierId;
@@ -103,8 +110,18 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         CatalogItems = new ObservableCollection<CatalogItem>(
             await db.CatalogItems.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync());
 
+        ExternalSuppliers = new ObservableCollection<Supplier>(
+            await db.Suppliers.Where(s => !s.IsGameya).OrderBy(s => s.Name).ToListAsync());
+
+        CycleInvoices = new ObservableCollection<Invoice>(
+            await db.Invoices.Include(i => i.Supplier)
+                .Where(i => i.CycleId == cycle.Id && i.SourceType != InvoiceSourceType.ExternalExpense)
+                .OrderByDescending(i => i.InvoiceDate)
+                .ThenByDescending(i => i.Id)
+                .ToListAsync());
+
         ReturnsHistory = new ObservableCollection<ReturnRecord>(
-            await db.Returns.Include(r => r.Supplier)
+            await db.Returns.Include(r => r.Supplier).Include(r => r.Lines).Include(r => r.OriginalInvoice)
                 .Where(r => r.CycleId == cycle.Id)
                 .OrderByDescending(r => r.ReturnDate)
                 .ThenByDescending(r => r.Id)
@@ -125,12 +142,17 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         ReturnSourceType = initialType;
         ReturnDate = DateTime.Today;
         SelectedReturnCatalogItem = null;
+        SelectedReturnSupplier = ExternalSuppliers.FirstOrDefault();
+        SelectedOriginalInvoice = null;
         ReturnQuantity = 1m;
+        ReturnLines.Clear();
+        OnPropertyChanged(nameof(HasReturnLines));
         ReturnDescription = string.Empty;
         ReturnCost = 0m;
         ReturnSellValue = 0m;
         ReturnCashRefunded = 0m;
         ReturnNotes = string.Empty;
+        IsStatusError = false;
         StatusMessage = string.Empty;
     }
 
@@ -141,13 +163,78 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         ReturnSourceType = record.SourceType;
         ReturnDate = record.ReturnDate;
         SelectedReturnCatalogItem = null;
+        SelectedReturnSupplier = record.SupplierId.HasValue
+            ? ExternalSuppliers.FirstOrDefault(s => s.Id == record.SupplierId.Value)
+            : null;
+        SelectedOriginalInvoice = record.OriginalInvoiceId.HasValue
+            ? CycleInvoices.FirstOrDefault(i => i.Id == record.OriginalInvoiceId.Value)
+            : null;
         ReturnQuantity = 1m;
+        ReturnLines = new ObservableCollection<ReturnLine>(record.Lines.Select(l => new ReturnLine
+        {
+            CatalogItemId = l.CatalogItemId,
+            ItemName = l.ItemName,
+            Quantity = l.Quantity,
+            UnitCostPrice = l.UnitCostPrice,
+            TotalCost = l.TotalCost,
+            UnitSellPrice = l.UnitSellPrice,
+            TotalSellValue = l.TotalSellValue
+        }));
+        OnPropertyChanged(nameof(HasReturnLines));
         ReturnDescription = record.Description;
         ReturnCost = record.TotalCostReturned;
         ReturnSellValue = record.TotalSellReturned;
         ReturnCashRefunded = record.CashRefunded;
         ReturnNotes = record.Notes ?? string.Empty;
+        IsStatusError = false;
         StatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void AddReturnLine()
+    {
+        if (SelectedReturnCatalogItem == null)
+        {
+            StatusMessage = "اختر صنفاً من الكتالوج أولاً لإضافته لبنود المرتجع.";
+            return;
+        }
+        var qty = Math.Max(0.1m, ReturnQuantity);
+        var unitCost = SelectedReturnCatalogItem.DefaultCostPrice;
+        var unitSell = SelectedReturnCatalogItem.DefaultSellPrice;
+        ReturnLines.Add(new ReturnLine
+        {
+            CatalogItemId = SelectedReturnCatalogItem.Id,
+            ItemName = SelectedReturnCatalogItem.Name,
+            Quantity = qty,
+            UnitCostPrice = unitCost,
+            TotalCost = Math.Round(qty * unitCost, 2),
+            UnitSellPrice = unitSell,
+            TotalSellValue = Math.Round(qty * unitSell, 2)
+        });
+        OnPropertyChanged(nameof(HasReturnLines));
+        SyncTotalsFromReturnLines();
+        SelectedReturnCatalogItem = null;
+        ReturnQuantity = 1m;
+        StatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void RemoveReturnLine(ReturnLine? line)
+    {
+        if (line == null) return;
+        ReturnLines.Remove(line);
+        OnPropertyChanged(nameof(HasReturnLines));
+        SyncTotalsFromReturnLines();
+    }
+
+    private void SyncTotalsFromReturnLines()
+    {
+        if (ReturnLines.Count == 0) return;
+        ReturnCost = ReturnLines.Sum(l => l.TotalCost);
+        ReturnSellValue = ReturnLines.Sum(l => l.TotalSellValue);
+        if (IsExternalReturn)
+            ReturnCashRefunded = ReturnCost;
+        ReturnDescription = string.Join(" + ", ReturnLines.Select(l => $"{l.ItemName} ({l.Quantity:0.##})"));
     }
 
     public void BeginNewPayment()
@@ -204,7 +291,13 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
             if (ReturnSourceType == ReturnSourceType.Gameya)
                 supplierId = (await db.Suppliers.FirstOrDefaultAsync(s => s.IsGameya))?.Id;
             else if (ReturnSourceType == ReturnSourceType.External)
-                supplierId = _editingReturnSupplierId ?? (await db.Suppliers.FirstOrDefaultAsync(s => !s.IsGameya))?.Id;
+                supplierId = SelectedReturnSupplier?.Id ?? _editingReturnSupplierId ?? (await db.Suppliers.FirstOrDefaultAsync(s => !s.IsGameya))?.Id;
+
+            if (ReturnLines.Count > 0)
+            {
+                ReturnCost = ReturnLines.Sum(l => l.TotalCost);
+                ReturnSellValue = ReturnLines.Sum(l => l.TotalSellValue);
+            }
 
             var record = new ReturnRecord
             {
@@ -213,11 +306,22 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
                 ReturnDate = ReturnDate.Date,
                 SourceType = ReturnSourceType,
                 SupplierId = supplierId,
+                OriginalInvoiceId = SelectedOriginalInvoice?.Id,
                 Description = ReturnDescription.Trim(),
                 TotalCostReturned = ReturnCost,
                 TotalSellReturned = ReturnSellValue,
                 CashRefunded = ReturnSourceType == ReturnSourceType.External ? ReturnCashRefunded : 0m,
-                Notes = string.IsNullOrWhiteSpace(ReturnNotes) ? null : ReturnNotes.Trim()
+                Notes = string.IsNullOrWhiteSpace(ReturnNotes) ? null : ReturnNotes.Trim(),
+                Lines = ReturnLines.Select(l => new ReturnLine
+                {
+                    CatalogItemId = l.CatalogItemId,
+                    ItemName = l.ItemName,
+                    Quantity = l.Quantity,
+                    UnitCostPrice = l.UnitCostPrice,
+                    TotalCost = l.TotalCost,
+                    UnitSellPrice = l.UnitSellPrice,
+                    TotalSellValue = l.TotalSellValue
+                }).ToList()
             };
 
             await acct.RecordReturnAsync(record);
@@ -252,6 +356,8 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("ReturnsAndPayments.DeleteReturn", "Failed deleting return record", ex);
+            IsStatusError = true;
             StatusMessage = $"تعذر حذف المرتجع: {ex.Message}";
             _appState.ShowToast(StatusMessage, isError: true);
         }
@@ -306,11 +412,23 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
     private async Task DeletePaymentAsync(GameyaPayment? payment)
     {
         if (payment == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        await acct.DeleteGameyaPaymentAsync(payment.Id);
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        _appState.ShowToast("تم حذف دفعة السداد وإعادة احتساب دين الجمعية.");
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            await acct.DeleteGameyaPaymentAsync(payment.Id);
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            IsStatusError = false;
+            StatusMessage = "تم حذف دفعة السداد وإعادة احتساب دين الجمعية.";
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("ReturnsAndPayments.DeletePayment", "Failed deleting Gameya payment", ex);
+            IsStatusError = true;
+            StatusMessage = $"تعذر حذف دفعة السداد: {ex.Message}";
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 }

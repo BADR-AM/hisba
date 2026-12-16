@@ -10,6 +10,7 @@ public partial class CycleCloseWizardDialog : FluentWindow
 {
     private readonly CyclesAndSettingsViewModel _vm;
     private int _step = 1;
+    private bool _isSubmitting;
 
     public CycleCloseWizardDialog(CyclesAndSettingsViewModel vm)
     {
@@ -44,18 +45,30 @@ public partial class CycleCloseWizardDialog : FluentWindow
 
     private static void UpdateStepCircle(System.Windows.Controls.Border circle, System.Windows.Controls.TextBlock label, bool active)
     {
-        circle.Background = active ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)) : Brushes.Transparent;
+        circle.Background = active ? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57)) : Brushes.Transparent;
         label.Foreground = active ? Brushes.White : (Brush)Application.Current.Resources["PrimaryTextBrush"];
     }
 
-    private void Step1Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(1);
-    private void Step2Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(2);
-    private void Step3Header_Click(object sender, MouseButtonEventArgs e) => GoToStep(3);
-    private void Prev_Click(object sender, RoutedEventArgs e) => GoToStep(_step - 1);
-    private void Next_Click(object sender, RoutedEventArgs e) => GoToStep(_step + 1);
+    private void FlushBindings()
+    {
+        ActualFloorBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        NewCycleNameBox.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        if (Keyboard.FocusedElement is FrameworkElement focused)
+            focused.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+    }
+
+    private void Step1Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(1); }
+    private void Step2Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(2); }
+    private void Step3Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(3); }
+    private void Prev_Click(object sender, RoutedEventArgs e) { FlushBindings(); GoToStep(_step - 1); }
+    private void Next_Click(object sender, RoutedEventArgs e) { FlushBindings(); GoToStep(_step + 1); }
 
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSubmitting) return;
+        _isSubmitting = true;
+        ConfirmBtn.IsEnabled = false;
+        FlushBindings();
         try
         {
             if (await _vm.CloseCycleAndStartNewCoreAsync())
@@ -70,7 +83,13 @@ public partial class CycleCloseWizardDialog : FluentWindow
         }
         catch (Exception ex)
         {
+            BuffetManager.Core.Services.AppLogger.LogError("CycleCloseWizard.Confirm", "Failed closing cycle", ex);
             ErrorText.Text = $"تعذر تقفيل الدورة: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            ConfirmBtn.IsEnabled = true;
         }
     }
 

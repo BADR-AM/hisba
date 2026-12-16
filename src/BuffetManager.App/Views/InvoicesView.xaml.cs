@@ -18,6 +18,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 {
     private readonly InvoicesViewModel _vm;
     private readonly AppStateService _appState;
+    private PendingScanJob? _deferredBackgroundJob;
 
     public InvoicesView(InvoicesViewModel vm, AppStateService appState)
     {
@@ -98,7 +99,7 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
-    private void OpenWizardDialog(int initialStep)
+    private async void OpenWizardDialog(int initialStep)
     {
         if (_appState.IsModalDialogOpen) return;
         _appState.IsModalDialogOpen = true;
@@ -113,6 +114,13 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         finally
         {
             _appState.IsModalDialogOpen = false;
+        }
+
+        if (_deferredBackgroundJob != null)
+        {
+            var job = _deferredBackgroundJob;
+            _deferredBackgroundJob = null;
+            await OpenReviewDialogForJobAsync(job);
         }
     }
 
@@ -134,7 +142,8 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                     };
                     if (reviewDlg.ShowDialog() == true)
                     {
-                        await _vm.ApplyReviewedScanAsync(reviewVm);
+                        bool replace = ConfirmReplaceOrAppendIfLinesExist();
+                        await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
                         return true;
                     }
                 }
@@ -266,12 +275,31 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
+    private bool ConfirmReplaceOrAppendIfLinesExist()
+    {
+        if (_vm.Lines.Count == 0) return true;
+        var res = System.Windows.MessageBox.Show(
+            $"توجد {_vm.Lines.Count} بنود حالية في مسودة الفاتورة.\n• نعم: استبدال البنود الحالية ببنود الصورة الممسوحة.\n• لا: إضافة بنود الصورة إلى البنود الحالية.",
+            "مسودة فاتورة مفتوحة",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes,
+            MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        return res == MessageBoxResult.Yes;
+    }
+
     private async Task OpenReviewDialogForJobAsync(PendingScanJob job)
     {
-        if (_appState.IsModalDialogOpen) return;
+        if (_appState.IsModalDialogOpen)
+        {
+            _deferredBackgroundJob = job;
+            _appState.ShowToast($"اكتملت قراءة الفاتورة (#{job.Id}) وستُفتح للمراجعة فور إغلاق النافذة الحالية.");
+            return;
+        }
         var reviewVm = await _vm.CreateReviewViewModelAsync(job);
         if (reviewVm == null) return;
 
+        bool openWizardAfter = false;
         _appState.IsModalDialogOpen = true;
         try
         {
@@ -281,18 +309,19 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             };
             if (dlg.ShowDialog() == true)
             {
-                await _vm.ApplyReviewedScanAsync(reviewVm);
-                // Open step 3 of the wizard right away so the operator confirms impact and clicks Save
-                var wiz = new InvoiceWizardDialog(_vm, _appState, initialStep: 3, ScanFromWizardAsync)
-                {
-                    Owner = Window.GetWindow(this)
-                };
-                wiz.ShowDialog();
+                bool replace = ConfirmReplaceOrAppendIfLinesExist();
+                await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
+                openWizardAfter = true;
             }
         }
         finally
         {
             _appState.IsModalDialogOpen = false;
+        }
+
+        if (openWizardAfter)
+        {
+            OpenWizardDialog(initialStep: 3);
         }
     }
 

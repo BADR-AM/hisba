@@ -203,6 +203,7 @@ public partial class App : Application
 
     private static void LogCrashException(string source, Exception ex)
     {
+        AppLogger.LogError($"App.{source}", "Unhandled application exception", ex);
         try
         {
             var logPath = Path.Combine(BackupService.GetDefaultDataDirectory(), "crash.log");
@@ -241,9 +242,9 @@ public partial class App : Application
                 }).Wait(TimeSpan.FromSeconds(5));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore backup errors on shutdown
+            AppLogger.LogError("App.OnExit", "Failed auto-backup on exit", ex);
         }
         base.OnExit(e);
     }

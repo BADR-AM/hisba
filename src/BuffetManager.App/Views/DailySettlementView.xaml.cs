@@ -30,14 +30,29 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
         });
     }
 
-    public async Task ExecuteSaveShortcutAsync()
-    {
-        SaveSettlementConfirm_Click(this, new RoutedEventArgs());
-        await Task.CompletedTask;
-    }
+    public Task ExecuteSaveShortcutAsync() => SaveSettlementConfirmCoreAsync();
 
     public void ExecuteCancelOrEscape()
     {
+        if (_vm.FloorSalesDeducted > 0m || !string.IsNullOrWhiteSpace(_vm.Notes))
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var res = MessageBox.Show(
+                    "هل تريد مسح حقول التسوية الحالية؟",
+                    "تأكيد المسح",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                if (res != MessageBoxResult.Yes) return;
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
         _vm.FloorSalesDeducted = 0m;
         _vm.Notes = string.Empty;
         FloorSalesBox.Focus();
@@ -88,8 +103,18 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
         }
     }
 
-    private void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
+    private async void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
     {
+        await SaveSettlementConfirmCoreAsync();
+    }
+
+    private async Task SaveSettlementConfirmCoreAsync()
+    {
+        FloorSalesBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        SettlementNotesBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        if (Keyboard.FocusedElement is FrameworkElement focused)
+            focused.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+
         if (_vm.FloorSalesDeducted < 0m)
         {
             _appState.ShowToast("قيمة المبيعات المخصومة لا يمكن أن تكون سالبة.", isError: true);
@@ -114,7 +139,7 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
 
             if (confirm == MessageBoxResult.Yes)
             {
-                _vm.SaveSettlementCommand.Execute(null);
+                await _vm.SaveSettlementCommand.ExecuteAsync(null);
             }
         }
         finally

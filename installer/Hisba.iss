@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "3.1.0"
+  #define MyAppVersion "3.2.0"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\publish\win-x64-sc"
@@ -40,11 +40,14 @@ ShowLanguageDialog=auto
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autodesktop}\حِسبة (Hisba)"; Filename: "{app}\Hisba.exe"; IconFilename: "{app}\Hisba.exe"; Comment: "نظام حِسبة لإدارة الحسابات والتربيح"
+Name: "{autodesktop}\حِسبة (Hisba)"; Filename: "{app}\Hisba.exe"; IconFilename: "{app}\Hisba.exe"; Comment: "نظام حِسبة لإدارة الحسابات والتربيح"; Tasks: desktopicon
 Name: "{group}\حِسبة (Hisba)"; Filename: "{app}\Hisba.exe"; IconFilename: "{app}\Hisba.exe"
 Name: "{group}\إلغاء تثبيت حِسبة"; Filename: "{uninstallexe}"
 

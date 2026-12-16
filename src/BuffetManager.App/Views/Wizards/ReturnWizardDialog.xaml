@@ -4,10 +4,10 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="معالج المرتجعات والهالك — حِسبة"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="760"
-                 Height="580"
-                 MinWidth="680"
-                 MinHeight="520"
+                 Width="800"
+                 Height="620"
+                 MinWidth="700"
+                 MinHeight="540"
                  WindowStartupLocation="CenterOwner"
                  ShowInTaskbar="False"
                  FontFamily="{StaticResource AppFontFamily}"
@@ -33,14 +33,14 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
-                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#10B981" HorizontalAlignment="Center">
+                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#047857" HorizontalAlignment="Center">
                         <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="نوع الحركة والبيان" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step2Header_Click">
-                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step2CircleText" Text="2" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="القيم والأثر المالي" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
@@ -86,28 +86,79 @@
 
                     <Border Style="{StaticResource ModernCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="حاسبة سريعة من الكتالوج (اختياري — لحساب التكلفة والمتربح تلقائياً)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,10" />
-                            <Grid Margin="0,0,0,12">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="0.8*" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="12" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Visibility="{Binding IsExternalReturn, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="المورد الخارجي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding ExternalSuppliers}" SelectedItem="{Binding SelectedReturnSupplier}" DisplayMemberPath="Name" Height="38" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="الفاتورة الأصلية المرتبطة (اختياري)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding CycleInvoices}" SelectedItem="{Binding SelectedOriginalInvoice}" Height="38">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock>
+                                                    <Run Text="{Binding StatementNumber, TargetNullValue='بدون بيان'}" />
+                                                    <Run Text=" • " />
+                                                    <Run Text="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" FlowDirection="LeftToRight" />
+                                                    <Run Text=" (" />
+                                                    <Run Text="{Binding TotalCost, StringFormat=N2}" FlowDirection="LeftToRight" />
+                                                    <Run Text=" ج)" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="بنود المرتجع من الكتالوج (اختياري — لحساب التكلفة والمتربح تلقائياً)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,8" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.8*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="0.7*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="صنف من الكتالوج (اختياري)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock Text="صنف من الكتالوج" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding CatalogItems}" SelectedItem="{Binding SelectedReturnCatalogItem}" DisplayMemberPath="Name" Height="38" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="الكمية المرتجعة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock Text="الكمية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                     <ui:TextBox Text="{Binding ReturnQuantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="4">
+                                <ui:Button Grid.Column="4" Content="+ إضافة بند" Appearance="Primary" Height="38" VerticalAlignment="Bottom" Command="{Binding AddReturnLineCommand}" />
+                                <StackPanel Grid.Column="6">
                                     <TextBlock Text="تاريخ الحركة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                     <DatePicker SelectedDate="{Binding ReturnDate}" Height="38" FlowDirection="LeftToRight" />
                                 </StackPanel>
                             </Grid>
+
+                            <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding ReturnLines}" IsReadOnly="True" MaxHeight="130" Margin="0,0,0,10"
+                                      Visibility="{Binding HasReturnLines, Converter={StaticResource BoolToVis}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" Width="1.5*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="الكمية" Binding="{Binding Quantity, StringFormat=0.##}" Width="65" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTemplateColumn Header="" Width="60">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ui:Button Content="حذف" Appearance="Danger" Padding="6,2" FontSize="11"
+                                                           Command="{Binding DataContext.RemoveReturnLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                           CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
 
                             <TextBlock Text="البيان / الوصف الواضح" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                             <ui:TextBox x:Name="DescBox" Text="{Binding ReturnDescription, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="مثلاً: مرتجع 2 كرتونة عصير منتهي الصلاحية" Height="38" />

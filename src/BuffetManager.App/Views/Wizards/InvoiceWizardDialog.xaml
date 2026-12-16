@@ -5,10 +5,10 @@
                  xmlns:helpers="clr-namespace:BuffetManager.App.Helpers"
                  Title="معالج الفاتورة الذكي — حِسبة"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="980"
-                 Height="700"
-                 MinWidth="860"
-                 MinHeight="600"
+                 Width="920"
+                 Height="640"
+                 MinWidth="820"
+                 MinHeight="560"
                  WindowStartupLocation="CenterOwner"
                  ShowInTaskbar="False"
                  FontFamily="{StaticResource AppFontFamily}"
@@ -35,21 +35,21 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
-                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#10B981" HorizontalAlignment="Center">
+                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#047857" HorizontalAlignment="Center">
                         <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="نوع الفاتورة والبيانات" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step2Header_Click">
-                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step2CircleText" Text="2" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="الأصناف والأسعار" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step3Header_Click">
-                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step3CircleText" Text="3" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="المراجعة والأثر المالي" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
@@ -89,7 +89,7 @@
 
                         <RadioButton x:Name="CardExtExp" Grid.Column="4" GroupName="WizInvType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="ExternalExpense" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="مصروف تشغيلي (بدون بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AccentRedBrush}" />
+                                <TextBlock Text="مصروف تشغيلي (بدون بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" />
                                 <TextBlock Text="مصاريف مثل النقل أو الإيجار أو الصيانة — تُخصم من الكاش والربح فقط." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
                         </RadioButton>
@@ -165,11 +165,12 @@
             </ScrollViewer>
 
             <!-- STEP 2: Simple Line Editor + Clean List -->
-            <Grid x:Name="Step2Panel" Visibility="Collapsed">
+            <ScrollViewer x:Name="Step2Panel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="12" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" MinHeight="190" />
                 </Grid.RowDefinitions>
 
                 <!-- Quick Line Builder Card -->
@@ -383,6 +384,7 @@
                     </Grid>
                 </Border>
             </Grid>
+            </ScrollViewer>
 
             <!-- STEP 3: Final Impact Review -->
             <Grid x:Name="Step3Panel" Visibility="Collapsed">
@@ -419,7 +421,7 @@
                     <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}">
                         <StackPanel>
                             <TextBlock Text="صافي ربح الفاتورة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Text="{Binding ProfitMargin, Converter={StaticResource CurrencyConverter}}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource AccentGreenBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ProfitMargin, Converter={StaticResource CurrencyConverter}}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}">

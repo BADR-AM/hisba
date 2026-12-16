@@ -26,11 +26,11 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
+                <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
                            Click="NewItemWizard_Click">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
-                        <TextBlock Text="+ إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
+                        <TextBlock Text="إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
                     </StackPanel>
                 </ui:Button>
 
@@ -55,18 +55,11 @@
         </Border>
 
         <Border Grid.Row="2"
-                Background="#1E10B981"
-                BorderBrush="{DynamicResource AccentEmeraldBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,8"
+                Style="{StaticResource StatusBannerBorderStyle}"
                 Margin="0,0,0,10"
                 Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
             <TextBlock Text="{Binding StatusMessage}"
-                       Foreground="{DynamicResource AccentEmeraldBrush}"
-                       FontSize="12.5"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
         <TabControl x:Name="CatalogTabs" Grid.Row="3">
@@ -82,22 +75,27 @@
                         <Grid Grid.Row="0" Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="290" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding Items.Count, StringFormat='عدد الأصناف المعروضة: {0}'}"
                                        FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
-                            <ui:TextBox Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث سريع باسم الصنف..." Height="38" />
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox Content="ارتفاع التكلفة فقط" IsChecked="{Binding ShowOnlyPriceSpike}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ui:TextBox Width="260" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث سريع باسم الصنف..." Height="38" />
+                            </WrapPanel>
                         </Grid>
 
                         <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Items}" IsReadOnly="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="المجموعة" Binding="{Binding Category.Name}" Width="1.2*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="150" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="التكلفة" Binding="{Binding DefaultCostPrice, StringFormat=N2}" Width="95" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="البيع المتربح" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="110" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="56" />
+                                <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="1.8*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="المجموعة" Binding="{Binding Category.Name}" Width="1.05*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="المورد المفضل" Binding="{Binding PreferredSupplier.Name, TargetNullValue='—'}" Width="*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="125" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="58" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="التكلفة" Binding="{Binding DefaultCostPrice, StringFormat=N2}" Width="82" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="البيع" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="86" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="حد الطلب" Binding="{Binding MinStockQuantity, StringFormat=0.#}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="50" />
                                 <DataGridTemplateColumn Header="إجراءات" Width="140">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -149,22 +147,31 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="مجموعات الربح والفئات (مثل ركن الشاي والإندومي)" FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
-                            <Grid Grid.Row="1" Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ui:TextBox Grid.Column="0" Text="{Binding NewCategoryName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="اسم المجموعة الجديدة..." Height="38" />
-                                <CheckBox Grid.Column="2" Content="مجموعة مشروبات/وجبات" IsChecked="{Binding NewCategoryIsProfitGroup}" VerticalAlignment="Center" />
-                                <ui:Button Grid.Column="4" Content="+ إضافة" Appearance="Primary" Height="38" Command="{Binding AddCategoryCommand}" />
-                            </Grid>
+                            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+                                <ui:TextBox Width="190" Text="{Binding NewCategoryName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="اسم المجموعة..." Height="38" Margin="0,0,8,4" />
+                                <CheckBox Content="مجموعة مشروبات/وجبات" IsChecked="{Binding NewCategoryIsProfitGroup}" VerticalAlignment="Center" Margin="0,0,8,4" />
+                                <ui:Button Content="{Binding CategorySubmitText}" Appearance="Primary" Height="38" Margin="0,0,6,4" Command="{Binding AddCategoryCommand}" />
+                                <ui:Button Content="إلغاء" Appearance="Secondary" Height="38" Margin="0,0,0,4"
+                                           Visibility="{Binding EditingCategory, Converter={StaticResource NotEmptyToVis}}"
+                                           Command="{Binding CancelEditCategoryCommand}" />
+                            </WrapPanel>
                             <DataGrid Grid.Row="2" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Categories}" IsReadOnly="True">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="اسم المجموعة" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridCheckBoxColumn Header="مجموعة ربح مدمجة" Binding="{Binding IsProfitGroup}" Width="145" />
+                                    <DataGridTextColumn Header="اسم المجموعة" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridCheckBoxColumn Header="مجموعة ربح مدمجة" Binding="{Binding IsProfitGroup}" Width="135" />
+                                    <DataGridTemplateColumn Header="إجراءات" Width="125">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                    <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                                               Command="{Binding DataContext.BeginEditCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
+                                                               Tag="{Binding}" Click="DeleteCategoryConfirm_Click" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -178,22 +185,31 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="الموردون (الجمعية والموردون الخارجيون)" FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
-                            <Grid Grid.Row="1" Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ui:TextBox Grid.Column="0" Text="{Binding NewSupplierName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="اسم المورد الجديد..." Height="38" />
-                                <CheckBox Grid.Column="2" Content="آجل (جمعية)" IsChecked="{Binding NewSupplierIsGameya}" VerticalAlignment="Center" />
-                                <ui:Button Grid.Column="4" Content="+ إضافة" Appearance="Primary" Height="38" Command="{Binding AddSupplierCommand}" />
-                            </Grid>
+                            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+                                <ui:TextBox Width="190" Text="{Binding NewSupplierName, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="اسم المورد..." Height="38" Margin="0,0,8,4" />
+                                <CheckBox Content="آجل (جمعية)" IsChecked="{Binding NewSupplierIsGameya}" VerticalAlignment="Center" Margin="0,0,8,4" />
+                                <ui:Button Content="{Binding SupplierSubmitText}" Appearance="Primary" Height="38" Margin="0,0,6,4" Command="{Binding AddSupplierCommand}" />
+                                <ui:Button Content="إلغاء" Appearance="Secondary" Height="38" Margin="0,0,0,4"
+                                           Visibility="{Binding EditingSupplier, Converter={StaticResource NotEmptyToVis}}"
+                                           Command="{Binding CancelEditSupplierCommand}" />
+                            </WrapPanel>
                             <DataGrid Grid.Row="2" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Suppliers}" IsReadOnly="True">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="اسم المورد" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridCheckBoxColumn Header="الجمعية (آجل)" Binding="{Binding IsGameya}" Width="120" />
+                                    <DataGridTextColumn Header="اسم المورد" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridCheckBoxColumn Header="الجمعية (آجل)" Binding="{Binding IsGameya}" Width="110" />
+                                    <DataGridTemplateColumn Header="إجراءات" Width="125">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                    <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                                               Command="{Binding DataContext.BeginEditSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               CommandParameter="{Binding}" />
+                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
+                                                               Tag="{Binding}" Click="DeleteSupplierConfirm_Click" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -231,6 +247,7 @@
                                 </Border>
                             </WrapPanel>
                             <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:Button Content="تحويل لمسودة فاتورة" Appearance="Primary" Height="36" Margin="0,0,8,4" Click="CreateInvoiceDraftFromReorder_Click" />
                                 <ui:Button Content="تصدير طلبية الجمعية PDF" Appearance="Success" Height="36" Margin="0,0,8,4" Click="ExportGameyaOrderPdf_Click" />
                                 <ui:Button Content="تصدير Excel" Appearance="Secondary" Height="36" Margin="0,0,0,4" Click="ExportGameyaOrderExcel_Click" />
                             </WrapPanel>
@@ -251,14 +268,15 @@
                                 </Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" IsReadOnly="True" Width="1.7*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="السحب اليومي" Binding="{Binding AverageDailyConsumption, StringFormat=N2}" IsReadOnly="True" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="المتبقي التقديري" Binding="{Binding EstimatedCurrentRemainingQty, StringFormat=N1}" IsReadOnly="True" Width="98" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="نسبة الهالك %" Binding="{Binding WastePercent, StringFormat='{}{0:N1}%'}" IsReadOnly="True" Width="88" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="الكمية المقترحة (قابل للتعديل)" Binding="{Binding SuggestedOrderQuantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="125" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedOrderCost, StringFormat=N2}" IsReadOnly="True" Width="110" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="الملاحظة / التحذير" Binding="{Binding StatusNote}" IsReadOnly="True" Width="1.4*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" IsReadOnly="True" Width="1.6*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="المجموعة" Binding="{Binding CategoryName}" IsReadOnly="True" Width="0.9*" MinWidth="80" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="السحب اليومي" Binding="{Binding AverageDailyConsumption, StringFormat=N2}" IsReadOnly="True" Width="88" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="المتبقي" Binding="{Binding EstimatedCurrentRemainingQty, StringFormat=N1}" IsReadOnly="True" Width="76" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="أيام الكفاية" Binding="{Binding DaysOfSupplyRemaining, StringFormat=N1, TargetNullValue='—'}" IsReadOnly="True" Width="80" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الهالك %" Binding="{Binding WastePercent, StringFormat='{}{0:N1}%'}" IsReadOnly="True" Width="76" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الكمية المقترحة (تعديل)" Binding="{Binding SuggestedOrderQuantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="118" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                                <DataGridTextColumn Header="التكلفة التقديرية" Binding="{Binding EstimatedOrderCost, StringFormat=N2}" IsReadOnly="True" Width="105" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الملاحظة / التحذير" Binding="{Binding StatusNote}" IsReadOnly="True" Width="1.3*" MinWidth="110" ElementStyle="{StaticResource RtlCellStyle}" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>

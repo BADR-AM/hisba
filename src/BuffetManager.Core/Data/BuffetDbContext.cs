@@ -16,7 +16,7 @@ public sealed class SqliteWalInterceptor : DbConnectionInterceptor
         "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
 
     private const string ReadWritePragmasSql =
-        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+        "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;";
 
     private static string GetPragmasForConnection(DbConnection connection)
     {
@@ -99,8 +99,21 @@ public class BuffetDbContext : DbContext
 
     private int _auditSuppressDepth;
     private bool _isWritingAuditLogs;
+    private readonly AsyncLocal<string?> _auditActorOverride = new();
+    private string _defaultAuditActor = "الضابط المسؤول";
 
-    public string CurrentAuditActor { get; set; } = "الضابط المسؤول";
+    public string CurrentAuditActor
+    {
+        get => _auditActorOverride.Value ?? _defaultAuditActor;
+        set => _defaultAuditActor = string.IsNullOrWhiteSpace(value) ? "الضابط المسؤول" : value.Trim();
+    }
+
+    public IDisposable BeginAuditActorScope(string actor)
+    {
+        var previous = _auditActorOverride.Value;
+        _auditActorOverride.Value = string.IsNullOrWhiteSpace(actor) ? _defaultAuditActor : actor.Trim();
+        return new AuditScope(() => _auditActorOverride.Value = previous);
+    }
 
     public IDisposable BeginAuditSuppressedScope()
     {
@@ -125,7 +138,9 @@ public class BuffetDbContext : DbContext
 
         modelBuilder.Entity<TrainingCycle>(e =>
         {
-            e.HasIndex(x => x.IsClosed);
+            e.HasIndex(x => x.IsClosed)
+             .IsUnique()
+             .HasFilter("[IsClosed] = 0");
         });
 
         modelBuilder.Entity<Supplier>(e =>
@@ -319,13 +334,13 @@ public class BuffetDbContext : DbContext
         {
             var res = base.SaveChanges(acceptAllChangesOnSuccess);
             if (pending.Count > 0)
-                PersistAuditEntries(pending);
+                PersistAuditEntries(pending, acceptAllChangesOnSuccess);
             return res;
         }
 
         using var tx = Database.BeginTransaction();
         var result = base.SaveChanges(acceptAllChangesOnSuccess);
-        PersistAuditEntries(pending);
+        PersistAuditEntries(pending, acceptAllChangesOnSuccess);
         tx.Commit();
         return result;
     }
@@ -340,13 +355,13 @@ public class BuffetDbContext : DbContext
         {
             var res = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             if (pending.Count > 0)
-                await PersistAuditEntriesAsync(pending, cancellationToken);
+                await PersistAuditEntriesAsync(pending, acceptAllChangesOnSuccess, cancellationToken);
             return res;
         }
 
         await using var tx = await Database.BeginTransactionAsync(cancellationToken);
         var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        await PersistAuditEntriesAsync(pending, cancellationToken);
+        await PersistAuditEntriesAsync(pending, acceptAllChangesOnSuccess, cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return result;
     }
@@ -442,7 +457,7 @@ public class BuffetDbContext : DbContext
         return list;
     }
 
-    private void PersistAuditEntries(List<PendingAuditSnapshot> pending)
+    private void PersistAuditEntries(List<PendingAuditSnapshot> pending, bool acceptAllChangesOnSuccess)
     {
         _isWritingAuditLogs = true;
         try
@@ -453,7 +468,7 @@ public class BuffetDbContext : DbContext
                 item.Log.CycleId ??= TryGetCycleId(item.Entry);
                 AuditLogs.Add(item.Log);
             }
-            base.SaveChanges(acceptAllChangesOnSuccess: true);
+            base.SaveChanges(acceptAllChangesOnSuccess);
         }
         finally
         {
@@ -461,7 +476,7 @@ public class BuffetDbContext : DbContext
         }
     }
 
-    private async Task PersistAuditEntriesAsync(List<PendingAuditSnapshot> pending, CancellationToken ct)
+    private async Task PersistAuditEntriesAsync(List<PendingAuditSnapshot> pending, bool acceptAllChangesOnSuccess, CancellationToken ct)
     {
         _isWritingAuditLogs = true;
         try
@@ -472,7 +487,7 @@ public class BuffetDbContext : DbContext
                 item.Log.CycleId ??= TryGetCycleId(item.Entry);
                 AuditLogs.Add(item.Log);
             }
-            await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, ct);
+            await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
         }
         finally
         {

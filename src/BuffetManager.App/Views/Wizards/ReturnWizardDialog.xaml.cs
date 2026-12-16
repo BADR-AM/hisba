@@ -12,6 +12,7 @@ public partial class ReturnWizardDialog : FluentWindow
 {
     private readonly ReturnsAndPaymentsViewModel _vm;
     private int _step = 1;
+    private bool _isSaving;
 
     public ReturnWizardDialog(ReturnsAndPaymentsViewModel vm)
     {
@@ -51,7 +52,7 @@ public partial class ReturnWizardDialog : FluentWindow
         SaveBtn.Visibility = _step == 2 ? Visibility.Visible : Visibility.Collapsed;
 
         Step2Circle.Background = _step >= 2
-            ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81))
+            ? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57))
             : Brushes.Transparent;
         Step2CircleText.Foreground = _step >= 2
             ? Brushes.White
@@ -93,6 +94,11 @@ public partial class ReturnWizardDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
+        _isSaving = true;
+        SaveBtn.IsEnabled = false;
+        if (Keyboard.FocusedElement is FrameworkElement focused)
+            focused.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
         try
         {
             if (await _vm.SaveReturnCoreAsync())
@@ -107,7 +113,13 @@ public partial class ReturnWizardDialog : FluentWindow
         }
         catch (Exception ex)
         {
+            BuffetManager.Core.Services.AppLogger.LogError("ReturnWizard.Save", "Failed saving return record", ex);
             ErrorText.Text = $"تعذر حفظ المرتجع: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            SaveBtn.IsEnabled = true;
         }
     }
 

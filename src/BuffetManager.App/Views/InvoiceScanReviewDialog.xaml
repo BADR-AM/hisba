@@ -5,10 +5,10 @@
                  xmlns:models="clr-namespace:BuffetManager.Core.Models;assembly=BuffetManager.Core"
                  Title="مراجعة نتائج الذكاء الاصطناعي ومطابقة صورة الفاتورة"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="1120"
-                 Height="650"
-                 MinWidth="880"
-                 MinHeight="560"
+                 Width="980"
+                 Height="620"
+                 MinWidth="840"
+                 MinHeight="540"
                  WindowStartupLocation="CenterOwner"
                  FontFamily="{StaticResource AppFontFamily}"
                  Background="{DynamicResource PageBgBrush}">
@@ -107,31 +107,60 @@
 
                     <!-- بيانات رأس الفاتورة (وضع مراجعة فاتورة) -->
                     <Grid Grid.Row="0" Margin="0,0,0,10" Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="رقم البيان" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
-                            <ui:TextBox Text="{Binding StatementNumber, UpdateSourceTrigger=PropertyChanged}" Height="35" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="رقم الإيصال" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
-                            <ui:TextBox Text="{Binding ReceiptNumber, UpdateSourceTrigger=PropertyChanged}" Height="35" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="التاريخ" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
-                            <DatePicker SelectedDate="{Binding InvoiceDate}" Height="35" FlowDirection="LeftToRight" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="6">
-                            <TextBlock Text="المطبوع أسفل الفاتورة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
-                            <ui:TextBox Text="{Binding PrintedTotal, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="35" />
-                        </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="رقم البيان" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <ui:TextBox Text="{Binding StatementNumber, UpdateSourceTrigger=PropertyChanged}" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="رقم الإيصال" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <ui:TextBox Text="{Binding ReceiptNumber, UpdateSourceTrigger=PropertyChanged}" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="التاريخ" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <DatePicker SelectedDate="{Binding InvoiceDate}" Height="34" FlowDirection="LeftToRight" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="المطبوع أسفل الفاتورة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <ui:TextBox Text="{Binding PrintedTotal, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="34" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="نوع الفاتورة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding AvailableSourceTypes}" SelectedItem="{Binding SourceType}" Height="34">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource EnumArabic}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="المورد" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding AvailableSuppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="Name" Height="34" />
+                            </StackPanel>
+                        </Grid>
                     </Grid>
 
                     <!-- شريط إعدادات استيراد الكتالوج (وضع استيراد أصناف للكتالوج) -->
@@ -224,8 +253,8 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn x:Name="QtyColumn" Header="الكمية" Binding="{Binding Quantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="56" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTextColumn x:Name="QtyColumn" Header="الكمية" Binding="{Binding Quantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="56" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
                             <DataGridTemplateColumn Header="التربيح" Width="112">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -239,9 +268,9 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="54" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="بيع وحدة" Binding="{Binding UnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
-                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="82" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                            <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="54" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="بيع وحدة" Binding="{Binding UnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="82" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
                             <DataGridTemplateColumn Header="ربط / إنشاء" Width="168">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

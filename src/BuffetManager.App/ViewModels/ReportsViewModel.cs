@@ -40,36 +40,72 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private GeneralProfitReport _generalProfitReport = new();
 
     // Tab 3: Gameya Statement
+    [ObservableProperty] private DateTime? _gameyaFromDate;
+    [ObservableProperty] private DateTime? _gameyaToDate;
     [ObservableProperty] private GameyaStatementReport _gameyaStatement = new();
 
     // Tab 4: Cycle-over-Cycle Comparison (#9)
     [ObservableProperty] private ObservableCollection<SelectableCycleVm> _selectableCycles = new();
     [ObservableProperty] private CycleComparisonReport _cycleComparison = new();
     [ObservableProperty] private CycleComparisonReport? _previousCycleComparison;
+    public CycleComparisonDto? LatestDeltaSummary => PreviousCycleComparison?.Cycles.LastOrDefault();
+    public bool HasPreviousCycleComparison => PreviousCycleComparison != null && PreviousCycleComparison.Cycles.Count >= 2;
+    partial void OnPreviousCycleComparisonChanged(CycleComparisonReport? value)
+    {
+        OnPropertyChanged(nameof(HasPreviousCycleComparison));
+        OnPropertyChanged(nameof(LatestDeltaSummary));
+    }
 
     [ObservableProperty] private string _statusMessage = string.Empty;
+    private bool _isInitializing;
 
     public List<int> AvailableYears { get; } = Enumerable.Range(DateTime.Today.Year - 2, 5).ToList();
     public List<int> AvailableMonths { get; } = Enumerable.Range(1, 12).ToList();
 
+    partial void OnSelectedCycleChanged(TrainingCycle? value)
+    {
+        if (!_isInitializing && value != null)
+            _ = GenerateAllReportsAsync();
+    }
+
+    partial void OnSelectedYearChanged(int value)
+    {
+        if (!_isInitializing)
+            _ = GenerateAllReportsAsync();
+    }
+
+    partial void OnSelectedMonthChanged(int value)
+    {
+        if (!_isInitializing)
+            _ = GenerateAllReportsAsync();
+    }
+
     public async Task LoadAsync()
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var active = await acct.GetOrCreateActiveCycleAsync();
-        var selectedId = SelectedCycle?.Id;
-        var allCycles = await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync();
-        Cycles = new ObservableCollection<TrainingCycle>(allCycles);
-        SelectedCycle = (selectedId.HasValue ? allCycles.FirstOrDefault(c => c.Id == selectedId.Value) : null)
-            ?? allCycles.FirstOrDefault(c => c.Id == active.Id)
-            ?? allCycles.FirstOrDefault();
+        _isInitializing = true;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var active = await acct.GetOrCreateActiveCycleAsync();
+            var selectedId = SelectedCycle?.Id;
+            var allCycles = await db.TrainingCycles.OrderByDescending(c => c.Id).ToListAsync();
+            Cycles = new ObservableCollection<TrainingCycle>(allCycles);
+            SelectedCycle = (selectedId.HasValue ? allCycles.FirstOrDefault(c => c.Id == selectedId.Value) : null)
+                ?? allCycles.FirstOrDefault(c => c.Id == active.Id)
+                ?? allCycles.FirstOrDefault();
 
-        SelectableCycles = new ObservableCollection<SelectableCycleVm>(
-            allCycles.Select((c, idx) => new SelectableCycleVm
-            {
-                Cycle = c,
-                IsSelected = idx < 2
-            }));
+            SelectableCycles = new ObservableCollection<SelectableCycleVm>(
+                allCycles.Select((c, idx) => new SelectableCycleVm
+                {
+                    Cycle = c,
+                    IsSelected = idx < 2
+                }));
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
 
         await GenerateAllReportsAsync();
         await RunCycleComparisonAsync();
@@ -88,7 +124,7 @@ public partial class ReportsViewModel : ObservableObject
             ProfitFromDate,
             ProfitToDate,
             $"من {ProfitFromDate:yyyy-MM-dd} إلى {ProfitToDate:yyyy-MM-dd}");
-        GameyaStatement = await acct.GetGameyaStatementAsync(SelectedCycle.Id);
+        GameyaStatement = await acct.GetGameyaStatementAsync(SelectedCycle.Id, GameyaFromDate, GameyaToDate);
 
         var prev = await db.TrainingCycles
             .Where(c => c.Id != SelectedCycle.Id && c.StartDate <= SelectedCycle.StartDate)
@@ -133,6 +169,14 @@ public partial class ReportsViewModel : ObservableObject
         if (SelectedCycle == null) return;
         ProfitFromDate = SelectedCycle.StartDate.Date;
         ProfitToDate = SelectedCycle.EndDate?.Date ?? DateTime.Today;
+        await GenerateAllReportsAsync();
+    }
+
+    [RelayCommand]
+    private async Task ClearGameyaDateFilterAsync()
+    {
+        GameyaFromDate = null;
+        GameyaToDate = null;
         await GenerateAllReportsAsync();
     }
 

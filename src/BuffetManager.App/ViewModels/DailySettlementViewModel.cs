@@ -38,6 +38,7 @@ public partial class DailySettlementViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<DailySettlement> _settlementHistory = new();
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
 
     partial void OnSelectedDateChanged(DateTime value) => _ = LoadDayContextAsync();
     partial void OnFloorSalesDeductedChanged(decimal value) => UpdatePreview();
@@ -117,7 +118,9 @@ public partial class DailySettlementViewModel : ObservableObject
     {
         if (FloorSalesDeducted < 0)
         {
+            IsStatusError = true;
             StatusMessage = "قيمة المبيعات المخصومة لا يمكن أن تكون سالبة.";
+            _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
 
@@ -131,11 +134,14 @@ public partial class DailySettlementViewModel : ObservableObject
             await _appState.RefreshStateAsync();
             await LoadAsync();
 
+            IsStatusError = false;
             StatusMessage = $"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} بنجاح! صافي الكاش المستلم: {saved.NetCashCollected:N2} ج.م | الأرضية الجديدة: {saved.FloorAfter:N2} ج.م";
             _appState.ShowToast($"تم حفظ تقفيل {SelectedDate:yyyy-MM-dd} (صافي الكاش: {saved.NetCashCollected:N2} ج.م)");
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("DailySettlement.Save", "Failed saving daily settlement", ex);
+            IsStatusError = true;
             StatusMessage = $"تعذر حفظ التقفيل: {ex.Message}";
             _appState.ShowToast(StatusMessage, isError: true);
         }
@@ -145,6 +151,7 @@ public partial class DailySettlementViewModel : ObservableObject
     private void SelectForEdit(DailySettlement? settlement)
     {
         if (settlement == null) return;
+        IsStatusError = false;
         SelectedDate = settlement.Date;
         StatusMessage = $"تم تحميل بيانات تقفيل {settlement.Date:yyyy-MM-dd} للتعديل.";
     }
@@ -160,11 +167,14 @@ public partial class DailySettlementViewModel : ObservableObject
             await acct.DeleteDailySettlementAsync(settlement.Id);
             await _appState.RefreshStateAsync();
             await LoadAsync();
+            IsStatusError = false;
             StatusMessage = "تم حذف التقفيل اليومي وإعادة احتساب الأرضية.";
             _appState.ShowToast(StatusMessage);
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("DailySettlement.Delete", "Failed deleting daily settlement", ex);
+            IsStatusError = true;
             StatusMessage = $"تعذر حذف التقفيل: {ex.Message}";
             _appState.ShowToast(StatusMessage, isError: true);
         }

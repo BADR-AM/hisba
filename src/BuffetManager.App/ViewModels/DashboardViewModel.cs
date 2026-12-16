@@ -161,10 +161,16 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         QrCodeImage = bmp;
     }
 
+    private bool _pendingReload;
+
     [RelayCommand]
     public async Task LoadAsync()
     {
-        if (IsBusy) return;
+        if (IsBusy)
+        {
+            _pendingReload = true;
+            return;
+        }
         IsBusy = true;
         try
         {
@@ -201,7 +207,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 var prof = r.GameyaInvoicesSell - r.GameyaInvoicesCost + r.ExternalGoodsSell - r.ExternalGoodsCost;
                 points.Add(new ChartBarPoint
                 {
-                    DateLabel = r.Date.ToString("MM/dd"),
+                    DateLabel = r.Date.ToString("MM-dd"),
                     NetCash = r.NetCashCollected,
                     FloorAdded = r.TotalFloorAdded,
                     InvoiceProfit = prof,
@@ -268,6 +274,11 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         finally
         {
             IsBusy = false;
+            if (_pendingReload)
+            {
+                _pendingReload = false;
+                _ = LoadAsync();
+            }
         }
     }
 
@@ -309,9 +320,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 HasPendingMobileInbox = inboxCount > 0;
             }).Task ?? Task.CompletedTask);
         }
-        catch
+        catch (Exception ex)
         {
-            // Keep dashboard smooth on background updates
+            AppLogger.LogWarning("DashboardViewModel.RefreshAlerts", ex.Message);
         }
     }
 

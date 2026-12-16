@@ -34,14 +34,26 @@ public partial class AnimatedRevenueChart : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => RedrawLines();
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(RedrawLines);
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (Points is INotifyCollectionChanged ncc)
+            ncc.CollectionChanged -= OnCollectionChanged;
     }
 
     private static void OnPointsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is AnimatedRevenueChart chart)
         {
-            if (e.NewValue is INotifyCollectionChanged ncc)
-                ncc.CollectionChanged += (_, _) => chart.RedrawLines();
+            if (e.OldValue is INotifyCollectionChanged oldNcc)
+                oldNcc.CollectionChanged -= chart.OnCollectionChanged;
+            if (e.NewValue is INotifyCollectionChanged newNcc)
+                newNcc.CollectionChanged += chart.OnCollectionChanged;
             chart.Dispatcher.BeginInvoke(chart.RedrawLines);
         }
     }

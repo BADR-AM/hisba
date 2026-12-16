@@ -8,6 +8,7 @@ using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Velopack;
 
 namespace BuffetManager.App.ViewModels;
@@ -28,8 +29,12 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     private readonly LocalSyncServerService _syncServer;
     private readonly AppUpdateService _updateService;
     private UpdateInfo? _pendingUpdateInfo;
+    private string? _pendingInstallerUrl;
     private List<InventoryAuditLine> _pendingClosingAuditLines = new();
     private bool _isAttached;
+
+    public ObservableCollection<InventoryAuditLine> PendingClosingAuditLines { get; } = new();
+    public bool HasPendingClosingAuditLines => PendingClosingAuditLines.Count > 0;
 
     public event Action? PasswordBoxesClearRequested;
 
@@ -158,6 +163,15 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _confirmPassword = string.Empty;
 
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isStatusError;
+    [ObservableProperty] private InventoryAudit? _selectedDraftForPreview;
+    private CancellationTokenSource? _auditSearchCts;
+
+    private void SetStatus(string msg, bool isError = false)
+    {
+        IsStatusError = isError;
+        StatusMessage = msg;
+    }
 
     partial void OnActualClosingFloorInputChanged(decimal value)
     {
@@ -220,26 +234,69 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         _ = RefreshAuditLogsAsync();
     }
 
+    partial void OnAuditSearchTextChanged(string value)
+    {
+        _auditSearchCts?.Cancel();
+        var cts = _auditSearchCts = new CancellationTokenSource();
+        _ = DebouncedAuditSearchAsync(cts.Token);
+    }
+
+    private async Task DebouncedAuditSearchAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(220, ct);
+            if (!ct.IsCancellationRequested)
+                await RefreshAuditLogsAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
+
     [RelayCommand]
     private async Task RefreshAuditLogsAsync()
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var auditSvc = new AuditLogService(db);
-        var items = await auditSvc.QueryAsync(new AuditLogFilterDto
+        try
         {
-            EntityType = AuditEntityFilter,
-            SearchText = AuditSearchText,
-            MaxRows = 150
-        });
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var auditSvc = new AuditLogService(db);
+            var items = await auditSvc.QueryAsync(new AuditLogFilterDto
+            {
+                EntityType = AuditEntityFilter,
+                SearchText = AuditSearchText,
+                MaxRows = 150
+            });
 
-        AuditLogs = new ObservableCollection<AuditLogRowVm>(items.Select(a => new AuditLogRowVm(
-            a.Id,
-            a.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
-            FormatActionType(a.ActionType),
-            a.EntityType,
-            a.Actor,
-            a.Summary)));
+            AuditLogs = new ObservableCollection<AuditLogRowVm>(items.Select(a => new AuditLogRowVm(
+                a.Id,
+                a.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
+                FormatActionType(a.ActionType),
+                FormatEntityType(a.EntityType),
+                a.Actor,
+                a.Summary)));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CyclesAndSettings.RefreshAuditLogs", ex.Message);
+        }
     }
+
+    private static string FormatEntityType(string entityType) => entityType switch
+    {
+        nameof(Invoice) => "فاتورة",
+        nameof(DailySettlement) => "تقفيل يومي",
+        nameof(GameyaPayment) => "سداد جمعية",
+        nameof(ReturnRecord) => "مرتجع / هالك",
+        nameof(InventoryAudit) => "جرد دورة",
+        nameof(TrainingCycle) => "دورة تدريب",
+        nameof(CatalogItem) => "صنف كتالوج",
+        nameof(ItemCategory) => "مجموعة أصناف",
+        nameof(Supplier) => "مورد",
+        nameof(AppSettings) => "الإعدادات",
+        nameof(BackupService) => "نسخ احتياطي",
+        nameof(LocalSyncServerService) => "مزامنة محلية",
+        nameof(MobileInboxItem) => "وارد الجوال",
+        _ => entityType
+    };
 
     private static string FormatActionType(AuditActionType action) => action switch
     {
@@ -274,15 +331,17 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         IsCheckingUpdate = true;
         HasPendingUpdate = false;
         _pendingUpdateInfo = null;
+        _pendingInstallerUrl = null;
         UpdateStatusText = "جاري التحقق من التحديثات عبر GitHub Releases...";
         try
         {
             var res = await _updateService.CheckForUpdatesAsync();
             AppVersionDisplay = $"v{res.CurrentVersion}";
             UpdateStatusText = res.Message;
-            if (res.IsUpdateAvailable && res.IsVelopackManaged && res.PendingUpdate != null)
+            if (res.IsUpdateAvailable && (res.PendingUpdate != null || !string.IsNullOrWhiteSpace(res.InstallerDownloadUrl)))
             {
                 _pendingUpdateInfo = res.PendingUpdate;
+                _pendingInstallerUrl = res.InstallerDownloadUrl;
                 HasPendingUpdate = true;
             }
         }
@@ -295,7 +354,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task ApplyPendingUpdateAsync()
     {
-        if (_pendingUpdateInfo == null)
+        if (_pendingUpdateInfo == null && string.IsNullOrWhiteSpace(_pendingInstallerUrl))
         {
             AppUpdateService.OpenReleasesPage();
             return;
@@ -307,10 +366,22 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         {
             await _updateService.DownloadAndApplyUpdateAsync(
                 _pendingUpdateInfo,
-                pct => UpdateStatusText = $"جاري تنزيل التحديث... {pct}%");
+                _pendingInstallerUrl,
+                pct => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                    UpdateStatusText = $"جاري تنزيل التحديث... {pct}%"),
+                onBeforeRestart: () =>
+                {
+                    try
+                    {
+                        App.Services.GetService<OfflineScanQueueService>()?.Stop();
+                        App.Services.GetService<LocalSyncServerService>()?.Stop();
+                    }
+                    catch { }
+                });
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("CyclesAndSettings.ApplyUpdate", "Failed downloading/applying update", ex);
             UpdateStatusText = $"فشل تثبيت التحديث: {ex.Message}";
         }
         finally
@@ -329,84 +400,95 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     private async Task ApplyAuditDraftAsync(InventoryAudit? draft)
     {
         if (draft == null) return;
-        var appliedFloor = draft.ActualFloor;
-        var appliedNotes = string.IsNullOrWhiteSpace(draft.Notes) ? "معتمد من مسودة جرد الموبايل" : draft.Notes.Trim();
-
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var entity = await db.InventoryAudits
-            .Include(a => a.Lines)
-            .FirstOrDefaultAsync(a => a.Id == draft.Id);
-        if (entity != null)
+        try
         {
-            _pendingClosingAuditLines = entity.Lines.Select(l => new InventoryAuditLine
-            {
-                CatalogItemId = l.CatalogItemId,
-                ItemName = l.ItemName,
-                ExpectedQty = l.ExpectedQty,
-                ActualQty = l.ActualQty,
-                UnitCostValue = l.UnitCostValue,
-                UnitSellValue = l.UnitSellValue,
-                VarianceAmount = l.VarianceAmount
-            }).ToList();
+            var appliedFloor = draft.ActualFloor;
+            var appliedNotes = string.IsNullOrWhiteSpace(draft.Notes) ? "معتمد من مسودة جرد الموبايل" : draft.Notes.Trim();
 
-            var staleInbox = await db.MobileInboxItems
-                .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
-                .ToListAsync();
-            foreach (var item in staleInbox)
-                item.IsProcessed = true;
-
-            using (db.BeginAuditSuppressedScope())
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var entity = await db.InventoryAudits
+                .Include(a => a.Lines)
+                .FirstOrDefaultAsync(a => a.Id == draft.Id);
+            if (entity != null)
             {
-                db.InventoryAudits.Remove(entity);
-                await db.SaveChangesAsync();
+                SelectedDraftForPreview = entity;
+                _pendingClosingAuditLines = entity.Lines.Select(l => new InventoryAuditLine
+                {
+                    CatalogItemId = l.CatalogItemId,
+                    ItemName = l.ItemName,
+                    ExpectedQty = l.ExpectedQty,
+                    ActualQty = l.ActualQty,
+                    UnitCostValue = l.UnitCostValue,
+                    UnitSellValue = l.UnitSellValue,
+                    VarianceAmount = l.VarianceAmount
+                }).ToList();
+                SyncPendingAuditLinesCollection();
+
+                // Non-destructive transfer: keep draft InventoryAudit row in DB until CloseCycleWithAuditAsync finalizes closure.
+                await new AuditLogService(db).RecordAsync(
+                    AuditActionType.ApplyAuditDraft,
+                    nameof(InventoryAudit),
+                    draft.Id,
+                    draft.CycleId,
+                    $"تحميل مسودة جرد الموبايل ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنف) للمراجعة والاعتماد",
+                    newValues: new { ActualFloor = appliedFloor, Notes = appliedNotes, LinesCount = _pendingClosingAuditLines.Count });
             }
-            await new AuditLogService(db).RecordAsync(
-                AuditActionType.ApplyAuditDraft,
-                nameof(InventoryAudit),
-                draft.Id,
-                draft.CycleId,
-                $"نقل مسودة جرد الموبايل ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنف) للاعتماد",
-                newValues: new { ActualFloor = appliedFloor, Notes = appliedNotes, LinesCount = _pendingClosingAuditLines.Count });
-        }
 
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        ActualClosingFloorInput = appliedFloor;
-        AuditNotes = appliedNotes;
-        StatusMessage = $"تم نقل مسودة الجرد ({appliedFloor:N2} ج.م) مع {_pendingClosingAuditLines.Count} صنفاً إلى خانة الأرضية الفعلية.";
-        _appState.ShowToast(StatusMessage);
+            ActualClosingFloorInput = appliedFloor;
+            AuditNotes = appliedNotes;
+            await RefreshAuditLogsAsync();
+            SetStatus($"تم تحميل مسودة الجرد ({appliedFloor:N2} ج.م، {_pendingClosingAuditLines.Count} صنفاً) إلى خانة الأرضية الفعلية — تبقى محفوظة حتى إتمام التقفيل.");
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.ApplyDraft", "Failed transferring mobile audit draft", ex);
+            SetStatus($"تعذر تحميل مسودة الجرد: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
     private async Task DismissAuditDraftAsync(InventoryAudit? draft)
     {
         if (draft == null) return;
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var entity = await db.InventoryAudits.FindAsync(draft.Id);
-        if (entity != null)
+        try
         {
-            var staleInbox = await db.MobileInboxItems
-                .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
-                .ToListAsync();
-            foreach (var item in staleInbox)
-                item.IsProcessed = true;
-
-            using (db.BeginAuditSuppressedScope())
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var entity = await db.InventoryAudits.FindAsync(draft.Id);
+            if (entity != null)
             {
-                db.InventoryAudits.Remove(entity);
-                await db.SaveChangesAsync();
+                var staleInbox = await db.MobileInboxItems
+                    .Where(m => !m.IsProcessed && m.CycleId == entity.CycleId && m.Note != null && m.Note.Contains("مسودة جرد ميداني"))
+                    .ToListAsync();
+                foreach (var item in staleInbox)
+                    item.IsProcessed = true;
+
+                using (db.BeginAuditSuppressedScope())
+                {
+                    db.InventoryAudits.Remove(entity);
+                    await db.SaveChangesAsync();
+                }
+                await new AuditLogService(db).RecordAsync(
+                    AuditActionType.DismissAuditDraft,
+                    nameof(InventoryAudit),
+                    draft.Id,
+                    draft.CycleId,
+                    $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
             }
-            await new AuditLogService(db).RecordAsync(
-                AuditActionType.DismissAuditDraft,
-                nameof(InventoryAudit),
-                draft.Id,
-                draft.CycleId,
-                $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
+            if (SelectedDraftForPreview?.Id == draft.Id)
+                SelectedDraftForPreview = null;
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            SetStatus("تم تجاهل مسودة الجرد الميداني.");
+            _appState.ShowToast(StatusMessage);
         }
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        StatusMessage = "تم تجاهل مسودة الجرد الميداني.";
-        _appState.ShowToast(StatusMessage);
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.DismissDraft", "Failed dismissing audit draft", ex);
+            SetStatus($"تعذر تجاهل مسودة الجرد: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     private void RefreshSyncSecurityInfo()
@@ -491,63 +573,92 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(NewCycleName))
         {
-            StatusMessage = "يرجى إدخال اسم للدورة الجديدة.";
+            SetStatus("يرجى إدخال اسم للدورة الجديدة.", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
             return false;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var (audit, nextCycle) = await acct.CloseCycleWithAuditAsync(
-            ActiveCycle.Id,
-            ActualClosingFloorInput,
-            NewCycleName.Trim(),
-            AuditNotes,
-            _pendingClosingAuditLines);
-        _pendingClosingAuditLines.Clear();
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
+            var (audit, nextCycle) = await acct.CloseCycleWithAuditAsync(
+                ActiveCycle.Id,
+                ActualClosingFloorInput,
+                NewCycleName.Trim(),
+                AuditNotes,
+                _pendingClosingAuditLines);
+            _pendingClosingAuditLines.Clear();
+            SyncPendingAuditLinesCollection();
+            SelectedDraftForPreview = null;
 
-        await _appState.RefreshStateAsync();
-        await LoadAsync();
-        StatusMessage = $"تم تقفيل الدورة! فرق الجرد: {audit.Variance:N2} ج.م — وبدأت الدورة الجديدة ({nextCycle.Name}).";
-        _appState.ShowToast(StatusMessage);
-        return true;
+            await _appState.RefreshStateAsync();
+            await LoadAsync();
+            SetStatus($"تم تقفيل الدورة! فرق الجرد: {audit.Variance:N2} ج.م — وبدأت الدورة الجديدة ({nextCycle.Name}).");
+            _appState.ShowToast(StatusMessage);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.CloseCycle", "Failed closing cycle", ex);
+            SetStatus($"تعذر تقفيل الدورة: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+            return false;
+        }
     }
 
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
-        if (settings == null) return;
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            if (settings == null) return;
 
-        settings.BuffetTitle = string.IsNullOrWhiteSpace(BuffetTitle) ? "حِسبة — بوفيه مركز تدريب المجندين" : BuffetTitle.Trim();
-        settings.IsDarkTheme = IsDarkTheme;
-        settings.AutoBackupEnabled = AutoBackupEnabled;
-        settings.BackupFolderPath = BackupFolderPath;
-        settings.SecondaryBackupFolderPath = string.IsNullOrWhiteSpace(SecondaryBackupFolderPath)
-            ? null
-            : SecondaryBackupFolderPath.Trim();
-        settings.BackupRetentionCount = Math.Clamp(BackupRetentionCount, 3, 90);
-        settings.WasteAlertThresholdPercent = Math.Clamp(WasteAlertThresholdPercent, 0.5m, 100m);
-        settings.GameyaDebtAlertLimit = Math.Max(0m, GameyaDebtAlertLimit);
-        settings.HighWasteItemThresholdPercent = Math.Clamp(HighWasteItemThresholdPercent, 1m, 100m);
-        settings.CompletedScanImageRetentionDays = Math.Clamp(CompletedScanImageRetentionDays, 1, 365);
-        settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
-            ? null
-            : SecretProtectionService.Protect(GeminiApiKey.Trim());
-        settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
-        await db.SaveChangesAsync();
+            settings.BuffetTitle = string.IsNullOrWhiteSpace(BuffetTitle) ? "حِسبة — بوفيه مركز تدريب المجندين" : BuffetTitle.Trim();
+            settings.IsDarkTheme = IsDarkTheme;
+            settings.AutoBackupEnabled = AutoBackupEnabled;
+            settings.BackupFolderPath = BackupFolderPath;
+            settings.SecondaryBackupFolderPath = string.IsNullOrWhiteSpace(SecondaryBackupFolderPath)
+                ? null
+                : SecondaryBackupFolderPath.Trim();
+            settings.BackupRetentionCount = Math.Clamp(BackupRetentionCount, 3, 90);
+            settings.WasteAlertThresholdPercent = Math.Clamp(WasteAlertThresholdPercent, 0.5m, 100m);
+            settings.GameyaDebtAlertLimit = Math.Max(0m, GameyaDebtAlertLimit);
+            settings.HighWasteItemThresholdPercent = Math.Clamp(HighWasteItemThresholdPercent, 1m, 100m);
+            settings.CompletedScanImageRetentionDays = Math.Clamp(CompletedScanImageRetentionDays, 1, 365);
+            settings.GeminiApiKey = string.IsNullOrWhiteSpace(GeminiApiKey)
+                ? null
+                : SecretProtectionService.Protect(GeminiApiKey.Trim());
+            settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
+            await db.SaveChangesAsync();
 
-        AppStateService.ApplyTheme(IsDarkTheme);
-        await _appState.RefreshStateAsync();
-        StatusMessage = "تم حفظ الإعدادات بنجاح.";
-        _appState.ShowToast(StatusMessage);
+            AppStateService.ApplyTheme(IsDarkTheme);
+            await _appState.RefreshStateAsync();
+            SetStatus("تم حفظ الإعدادات بنجاح.");
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.SaveSettings", "Failed saving settings", ex);
+            SetStatus($"تعذر حفظ الإعدادات: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
     private void OpenGoogleAiStudio()
     {
-        Process.Start(new ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true });
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CyclesAndSettings.OpenAiStudio", ex.Message);
+            _appState.ShowToast($"تعذر فتح المتصفح: {ex.Message}", isError: true);
+        }
     }
 
     [RelayCommand]
@@ -644,68 +755,143 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword.Length < 4)
         {
-            StatusMessage = "كلمة المرور الجديدة يجب أن تكون 4 أحرف على الأقل.";
+            SetStatus("كلمة المرور الجديدة يجب أن تكون 4 أحرف على الأقل.", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
         if (NewPassword != ConfirmPassword)
         {
-            StatusMessage = "كلمتا المرور غير متطابقتين.";
+            SetStatus("كلمتا المرور غير متطابقتين.", isError: true);
             _appState.ShowToast(StatusMessage, isError: true);
             return;
         }
 
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
-        if (settings == null) return;
-
-        if (!string.IsNullOrWhiteSpace(settings.PasswordHash) &&
-            !AuthService.VerifyPassword(CurrentPassword, settings.PasswordHash, settings.PasswordSalt))
+        try
         {
-            StatusMessage = "كلمة المرور الحالية غير صحيحة.";
-            _appState.ShowToast(StatusMessage, isError: true);
-            return;
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            if (settings == null) return;
+
+            if (!string.IsNullOrWhiteSpace(settings.PasswordHash) &&
+                !AuthService.VerifyPassword(CurrentPassword, settings.PasswordHash, settings.PasswordSalt))
+            {
+                SetStatus("كلمة المرور الحالية غير صحيحة.", isError: true);
+                _appState.ShowToast(StatusMessage, isError: true);
+                return;
+            }
+
+            var (hash, salt) = AuthService.HashPassword(NewPassword);
+            settings.PasswordHash = hash;
+            settings.PasswordSalt = salt;
+            await db.SaveChangesAsync();
+
+            CurrentPassword = string.Empty;
+            NewPassword = string.Empty;
+            ConfirmPassword = string.Empty;
+            PasswordBoxesClearRequested?.Invoke();
+            SetStatus("تم تغيير كلمة المرور بنجاح.");
+            _appState.ShowToast(StatusMessage);
         }
-
-        var (hash, salt) = AuthService.HashPassword(NewPassword);
-        settings.PasswordHash = hash;
-        settings.PasswordSalt = salt;
-        await db.SaveChangesAsync();
-
-        CurrentPassword = string.Empty;
-        NewPassword = string.Empty;
-        ConfirmPassword = string.Empty;
-        PasswordBoxesClearRequested?.Invoke();
-        StatusMessage = "تم تغيير كلمة المرور بنجاح.";
-        _appState.ShowToast(StatusMessage);
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.ChangePassword", "Failed updating password", ex);
+            SetStatus($"تعذر تغيير كلمة المرور: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
     }
 
     [RelayCommand]
     private async Task CreateBackupNowAsync()
     {
-        var dbPath = BackupService.GetDatabasePath();
-        var retention = Math.Clamp(BackupRetentionCount, 3, 90);
-        var file = BackupService.CreateBackup(dbPath, BackupFolderPath, SecondaryBackupFolderPath, retention);
-
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
-        if (settings != null)
+        try
         {
-            using (db.BeginAuditSuppressedScope())
+            var dbPath = BackupService.GetDatabasePath();
+            var retention = Math.Clamp(BackupRetentionCount, 3, 90);
+            var file = BackupService.CreateBackup(dbPath, BackupFolderPath, SecondaryBackupFolderPath, retention);
+
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            if (settings != null)
             {
-                settings.LastBackupAt = DateTime.Now;
-                await db.SaveChangesAsync();
+                using (db.BeginAuditSuppressedScope())
+                {
+                    settings.LastBackupAt = DateTime.Now;
+                    await db.SaveChangesAsync();
+                }
             }
+            await new AuditLogService(db).RecordAsync(
+                AuditActionType.BackupAction,
+                nameof(BackupService),
+                null,
+                ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
+                $"إنشاء نسخة احتياطية يدوية: {System.IO.Path.GetFileName(file)}");
+            await LoadAsync();
+            SetStatus($"تم إنشاء نسخة احتياطية بنجاح في: {file}");
+            _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {System.IO.Path.GetFileName(file)}");
         }
-        await new AuditLogService(db).RecordAsync(
-            AuditActionType.BackupAction,
-            nameof(BackupService),
-            null,
-            ActiveCycle?.Id > 0 ? ActiveCycle.Id : null,
-            $"إنشاء نسخة احتياطية يدوية: {System.IO.Path.GetFileName(file)}");
-        await LoadAsync();
-        StatusMessage = $"تم إنشاء نسخة احتياطية بنجاح في: {file}";
-        _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {System.IO.Path.GetFileName(file)}");
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CyclesAndSettings.Backup", "Failed creating backup", ex);
+            SetStatus($"تعذر إنشاء النسخة الاحتياطية: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    private void SyncPendingAuditLinesCollection()
+    {
+        PendingClosingAuditLines.Clear();
+        foreach (var l in _pendingClosingAuditLines)
+            PendingClosingAuditLines.Add(l);
+        OnPropertyChanged(nameof(HasPendingClosingAuditLines));
+    }
+
+    [RelayCommand]
+    private async Task PopulateDesktopAuditSheetAsync()
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var items = await db.CatalogItems.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+            var existingByCat = _pendingClosingAuditLines
+                .Where(l => l.CatalogItemId.HasValue)
+                .ToDictionary(l => l.CatalogItemId!.Value, l => l.ActualQty);
+
+            _pendingClosingAuditLines = items.Select(c =>
+            {
+                var qty = existingByCat.TryGetValue(c.Id, out var q) ? q : 0m;
+                return new InventoryAuditLine
+                {
+                    CatalogItemId = c.Id,
+                    ItemName = c.Name,
+                    ExpectedQty = 0m,
+                    ActualQty = qty,
+                    UnitCostValue = c.DefaultCostPrice,
+                    UnitSellValue = c.DefaultSellPrice,
+                    VarianceAmount = Math.Round(qty * c.DefaultSellPrice, 2)
+                };
+            }).ToList();
+            SyncPendingAuditLinesCollection();
+            SetStatus($"تم تحميل {PendingClosingAuditLines.Count} صنفاً نشطاً للجرد التفصيلي على سطح المكتب.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CyclesAndSettings.PopulateAuditSheet", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void RecalculateFloorFromAuditLines()
+    {
+        decimal total = 0m;
+        foreach (var l in PendingClosingAuditLines)
+        {
+            if (l.ActualQty < 0m) l.ActualQty = 0m;
+            l.VarianceAmount = Math.Round(l.ActualQty * l.UnitSellValue, 2);
+            total += l.VarianceAmount;
+        }
+        _pendingClosingAuditLines = PendingClosingAuditLines.Where(l => l.ActualQty > 0m).ToList();
+        ActualClosingFloorInput = total;
+        SetStatus($"تم احتساب إجمالي البضاعة الفعلية من الجرد التفصيلي ({total:N2} ج.م).");
     }
 
     public async Task<string> ExportDiagnosticsZipAsync(string outputZipPath)
@@ -713,6 +899,7 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
         var dataDir = BackupService.GetDefaultDataDirectory();
         var dbPath = BackupService.GetDatabasePath();
         var crashLogPath = System.IO.Path.Combine(dataDir, "crash.log");
+        var appLogPath = AppLogger.GetLogFilePath();
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var cyclesCount = await db.TrainingCycles.CountAsync();
@@ -766,6 +953,14 @@ public partial class CyclesAndSettingsViewModel : ObservableObject, IDisposable
                 var crashEntry = zip.CreateEntry("crash.log");
                 using var src = File.OpenRead(crashLogPath);
                 using var dst = crashEntry.Open();
+                await src.CopyToAsync(dst);
+            }
+
+            if (File.Exists(appLogPath))
+            {
+                var appEntry = zip.CreateEntry("app.log");
+                using var src = File.Open(appLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var dst = appEntry.Open();
                 await src.CopyToAsync(dst);
             }
         }

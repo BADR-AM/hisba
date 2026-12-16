@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using BuffetManager.App.Services;
+using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -26,6 +27,9 @@ public partial class MainWindow : FluentWindow
     private int _navigationSeq;
     private bool _isSidebarCollapsed;
     private CancellationTokenSource? _toastCts;
+    private readonly Action<MobileInboxItem> _inboxHandler;
+    private readonly Action<InventoryAudit> _auditDraftHandler;
+    private readonly Action _queueChangedHandler;
 
     public ICommand ShortcutNewInvoiceCommand { get; }
     public ICommand ShortcutSettlementCommand { get; }
@@ -54,49 +58,16 @@ public partial class MainWindow : FluentWindow
         _appState.NavigateRequested += NavigateToTag;
         _appState.ToastRequested += ShowToastBanner;
         _syncServer.StatusChanged += UpdateFooterStatus;
-        _syncServer.InboxItemReceived += _ =>
-        {
-            Dispatcher.BeginInvoke(async () =>
-            {
-                try
-                {
-                    await _appState.RefreshStateAsync();
-                    UpdateFooterStatus();
-                    _appState.NotifyDataActivity("mobile-inbox");
-                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
-                        await loadable.LoadAsync();
-                }
-                catch { }
-            });
-        };
-        _syncServer.AuditDraftReceived += _ =>
-        {
-            Dispatcher.BeginInvoke(async () =>
-            {
-                try
-                {
-                    await _appState.RefreshStateAsync();
-                    _appState.NotifyDataActivity("audit-draft");
-                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
-                        await loadable.LoadAsync();
-                }
-                catch { }
-            });
-        };
-        _scanQueue.QueueChanged += () =>
-        {
-            Dispatcher.BeginInvoke(async () =>
-            {
-                try
-                {
-                    await _appState.RefreshStateAsync();
-                    _appState.NotifyDataActivity("scan-queue");
-                    if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
-                        await loadable.LoadAsync();
-                }
-                catch { }
-            });
-        };
+
+        _inboxHandler = _ => Dispatcher.BeginInvoke(async () => await HandleSyncRefreshAsync("mobile-inbox", refreshFooter: true));
+        _auditDraftHandler = _ => Dispatcher.BeginInvoke(async () => await HandleSyncRefreshAsync("audit-draft", refreshFooter: false));
+        _queueChangedHandler = () => Dispatcher.BeginInvoke(async () => await HandleSyncRefreshAsync("scan-queue", refreshFooter: false));
+
+        _syncServer.InboxItemReceived += _inboxHandler;
+        _syncServer.AuditDraftReceived += _auditDraftHandler;
+        _scanQueue.QueueChanged += _queueChangedHandler;
+
+        Closed += MainWindow_Closed;
 
         Loaded += async (_, _) =>
         {
@@ -104,6 +75,47 @@ public partial class MainWindow : FluentWindow
             UpdateFooterStatus();
             await NavigateAsync("dashboard");
         };
+    }
+
+    private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        _appState.StateChanged -= UpdateSidebarInfo;
+        _appState.NavigateRequested -= NavigateToTag;
+        _appState.ToastRequested -= ShowToastBanner;
+        _syncServer.StatusChanged -= UpdateFooterStatus;
+        _syncServer.InboxItemReceived -= _inboxHandler;
+        _syncServer.AuditDraftReceived -= _auditDraftHandler;
+        _scanQueue.QueueChanged -= _queueChangedHandler;
+        try { _toastCts?.Cancel(); } catch { }
+        try { _toastCts?.Dispose(); } catch { }
+        _toastCts = null;
+    }
+
+    private async Task HandleSyncRefreshAsync(string reason, bool refreshFooter)
+    {
+        try
+        {
+            await _appState.RefreshStateAsync();
+            if (refreshFooter)
+                UpdateFooterStatus();
+            _appState.NotifyDataActivity(reason);
+            if (!_appState.IsModalDialogOpen && PageHost.Content is IAsyncLoadable loadable)
+                await loadable.LoadAsync();
+            else if (_appState.IsModalDialogOpen)
+            {
+                var msg = reason switch
+                {
+                    "mobile-inbox" => "وصل إرسال جديد من الجوال إلى صندوق الوارد.",
+                    "audit-draft" => "وصلت مسودة جرد جديدة من الجوال للمراجعة.",
+                    _ => "تحديث جديد في طابور المسح الذكي."
+                };
+                _appState.ShowToast(msg);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning($"MainWindow.SyncRefresh({reason})", ex.Message);
+        }
     }
 
     private bool CanExecuteWindowShortcut()
@@ -146,8 +158,6 @@ public partial class MainWindow : FluentWindow
         switch (e.Key)
         {
             case Key.F1: NavigateToTag("dashboard"); e.Handled = true; break;
-            case Key.F2: ExecuteF2Shortcut(); e.Handled = true; break;
-            case Key.F3: ExecuteF3Shortcut(); e.Handled = true; break;
             case Key.F4: NavigateToTag("returns"); e.Handled = true; break;
             case Key.F5: NavigateToTag("catalog"); e.Handled = true; break;
             case Key.F6: NavigateToTag("reports"); e.Handled = true; break;
@@ -200,30 +210,35 @@ public partial class MainWindow : FluentWindow
 
     private void ShowToastBanner(string message, bool isError)
     {
-        Dispatcher.Invoke(async () =>
+        _ = Dispatcher.BeginInvoke(async () =>
         {
-            _toastCts?.Cancel();
-            _toastCts = new CancellationTokenSource();
-            var ct = _toastCts.Token;
-
-            ToastText.Text = message;
-            ToastBanner.Background = new SolidColorBrush(isError
-                ? Color.FromRgb(0x7F, 0x1D, 0x1D)
-                : Color.FromRgb(0x06, 0x5F, 0x46));
-            ToastBanner.BorderBrush = new SolidColorBrush(isError
-                ? Color.FromRgb(0xEF, 0x44, 0x44)
-                : Color.FromRgb(0x10, 0xB9, 0x81));
-            ToastIcon.Symbol = isError ? SymbolRegular.ErrorCircle24 : SymbolRegular.CheckmarkCircle24;
-            ToastIcon.Foreground = new SolidColorBrush(isError
-                ? Color.FromRgb(0xFC, 0xA5, 0xA5)
-                : Color.FromRgb(0x34, 0xD3, 0x99));
-
-            ToastBanner.Opacity = 0;
-            ToastBanner.Visibility = Visibility.Visible;
-            ToastBanner.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
-
             try
             {
+                var oldCts = _toastCts;
+                _toastCts = new CancellationTokenSource();
+                if (oldCts != null)
+                {
+                    try { oldCts.Cancel(); } catch { }
+                    try { oldCts.Dispose(); } catch { }
+                }
+                var ct = _toastCts.Token;
+
+                ToastText.Text = message;
+                ToastBanner.Background = new SolidColorBrush(isError
+                    ? Color.FromRgb(0x7F, 0x1D, 0x1D)
+                    : Color.FromRgb(0x06, 0x5F, 0x46));
+                ToastBanner.BorderBrush = new SolidColorBrush(isError
+                    ? Color.FromRgb(0xEF, 0x44, 0x44)
+                    : Color.FromRgb(0x10, 0xB9, 0x81));
+                ToastIcon.Symbol = isError ? SymbolRegular.ErrorCircle24 : SymbolRegular.CheckmarkCircle24;
+                ToastIcon.Foreground = new SolidColorBrush(isError
+                    ? Color.FromRgb(0xFC, 0xA5, 0xA5)
+                    : Color.FromRgb(0x34, 0xD3, 0x99));
+
+                ToastBanner.Opacity = 0;
+                ToastBanner.Visibility = Visibility.Visible;
+                ToastBanner.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+
                 await Task.Delay(3500, ct);
                 var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(260));
                 fadeOut.Completed += (_, _) =>
@@ -236,6 +251,10 @@ public partial class MainWindow : FluentWindow
             catch (TaskCanceledException)
             {
                 // Replaced by newer toast
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogWarning("MainWindow.Toast", ex.Message);
             }
         });
     }
@@ -254,10 +273,10 @@ public partial class MainWindow : FluentWindow
                 ? $"الخادم المحلي: Active • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}"
                 : "الخادم المحلي: متوقف";
             FooterServerText.Foreground = new SolidColorBrush(_syncServer.IsRunning
-                ? Color.FromRgb(0x10, 0xB9, 0x81)
+                ? Color.FromRgb(0x34, 0xD3, 0x99)
                 : Color.FromRgb(0x94, 0xA3, 0xB8));
             FooterDevicesText.Text = $"الأجهزة المتصلة: {_syncServer.ConnectedClientsCount}";
-            FooterVersionText.Text = $"نظام حِسبة {AppStateService.AppVersion} • Windows x64";
+            FooterVersionText.Text = $"نظام حِسبة \u200E{AppStateService.AppVersion}\u200E • Windows x64";
         });
     }
 
@@ -313,7 +332,16 @@ public partial class MainWindow : FluentWindow
 
         if (view is IAsyncLoadable loadable)
         {
-            await loadable.LoadAsync();
+            try
+            {
+                await loadable.LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("MainWindow.Navigate", $"Failed loading view '{tag}'", ex);
+                _appState.ShowToast($"تعذر تحميل بيانات الشاشة: {ex.Message}", isError: true);
+                return;
+            }
         }
 
         if (seq != _navigationSeq) return;
@@ -352,8 +380,17 @@ public partial class MainWindow : FluentWindow
 
     private async void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
     {
-        await _appState.ToggleThemeAsync();
-        await NavigateAsync(_currentTag);
+        try
+        {
+            await _appState.ToggleThemeAsync();
+            if (PageHost.Content is CyclesAndSettingsView { DataContext: CyclesAndSettingsViewModel settingsVm })
+                settingsVm.IsDarkTheme = _appState.IsDarkTheme;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("MainWindow.ThemeToggle", "Failed toggling theme", ex);
+            _appState.ShowToast($"تعذر تبديل المظهر: {ex.Message}", isError: true);
+        }
     }
 
     private async void QuickBackupButton_Click(object sender, RoutedEventArgs e)

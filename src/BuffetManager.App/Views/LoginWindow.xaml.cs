@@ -12,6 +12,7 @@ public partial class LoginWindow : FluentWindow
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private bool _isFirstRun;
+    private bool _isSubmitting;
 
     public LoginWindow(IDbContextFactory<BuffetDbContext> dbFactory)
     {
@@ -73,6 +74,9 @@ public partial class LoginWindow : FluentWindow
 
     private async void ActionButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSubmitting) return;
+        _isSubmitting = true;
+        ActionButton.IsEnabled = false;
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
@@ -126,7 +130,13 @@ public partial class LoginWindow : FluentWindow
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("LoginWindow", "Authentication failed", ex);
             ShowError($"تعذر إتمام تسجيل الدخول: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+            ActionButton.IsEnabled = true;
         }
     }
 

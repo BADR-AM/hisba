@@ -843,7 +843,9 @@ namespace BuffetManager.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IsClosed");
+                    b.HasIndex("IsClosed")
+                        .IsUnique()
+                        .HasFilter("[IsClosed] = 0");
 
                     b.ToTable("TrainingCycles");
                 });

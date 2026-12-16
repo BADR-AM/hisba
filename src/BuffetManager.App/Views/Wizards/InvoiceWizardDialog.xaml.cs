@@ -19,6 +19,7 @@ public partial class InvoiceWizardDialog : FluentWindow
     private readonly AppStateService _appState;
     private readonly Func<string, Task<bool>>? _scanCallbackAsync;
     private int _step = 1;
+    private bool _isSaving;
 
     public InvoiceWizardDialog(
         InvoicesViewModel vm,
@@ -73,7 +74,7 @@ public partial class InvoiceWizardDialog : FluentWindow
     private static void UpdateStepCircle(Border circle, System.Windows.Controls.TextBlock? label, bool active)
     {
         circle.Background = active
-            ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81))
+            ? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57))
             : Brushes.Transparent;
         if (label != null)
         {
@@ -185,6 +186,10 @@ public partial class InvoiceWizardDialog : FluentWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
+        _isSaving = true;
+        SaveBtn.IsEnabled = false;
+        SavePdfBtn.IsEnabled = false;
         try
         {
             if (!await ConfirmIfPotentialDuplicateAsync())
@@ -201,12 +206,23 @@ public partial class InvoiceWizardDialog : FluentWindow
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("InvoiceWizard.Save", "Failed saving invoice", ex);
             WizardErrorText.Text = $"تعذر حفظ الفاتورة: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            SaveBtn.IsEnabled = true;
+            SavePdfBtn.IsEnabled = true;
         }
     }
 
     private async void SaveAndPdf_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSaving) return;
+        _isSaving = true;
+        SaveBtn.IsEnabled = false;
+        SavePdfBtn.IsEnabled = false;
         try
         {
             if (!await ConfirmIfPotentialDuplicateAsync())
@@ -227,10 +243,11 @@ public partial class InvoiceWizardDialog : FluentWindow
             };
             if (dlg.ShowDialog() == true)
             {
+                var (debtBefore, debtAfter) = await _vm.ComputeHistoricalDebtRangeAsync(saved);
                 ReportExportService.ExportInvoicePdf(
                     saved,
-                    _appState.LiveGameyaDebt - (saved.SourceType == InvoiceSourceType.Gameya ? saved.TotalCost : 0m),
-                    _appState.LiveGameyaDebt,
+                    debtBefore,
+                    debtAfter,
                     _appState.BuffetTitle,
                     dlg.FileName);
                 Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
@@ -241,7 +258,14 @@ public partial class InvoiceWizardDialog : FluentWindow
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("InvoiceWizard.SaveAndPdf", "Failed saving or exporting invoice PDF", ex);
             WizardErrorText.Text = $"تعذر حفظ أو تصدير الفاتورة: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+            SaveBtn.IsEnabled = true;
+            SavePdfBtn.IsEnabled = true;
         }
     }
 

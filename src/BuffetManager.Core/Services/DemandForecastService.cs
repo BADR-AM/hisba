@@ -100,6 +100,13 @@ public class DemandForecastService
                 .ToListAsync()
             : new List<InvoiceLine>();
 
+        var activeReturnLines = activeCycle != null
+            ? await _db.ReturnLines
+                .Include(rl => rl.ReturnRecord)
+                .Where(rl => rl.ReturnRecord != null && rl.ReturnRecord.CycleId == activeCycle.Id)
+                .ToListAsync()
+            : new List<ReturnLine>();
+
         var latestActiveAudit = activeCycle != null
             ? await _db.InventoryAudits
                 .Include(a => a.Lines)
@@ -120,9 +127,10 @@ public class DemandForecastService
             var normItemName = GeminiInvoiceScannerService.NormalizeArabic(item.Name);
 
             bool MatchesLine(int? catId, string lineName) =>
-                (catId.HasValue && catId.Value == item.Id) ||
-                (!string.IsNullOrEmpty(normItemName) &&
-                 GeminiInvoiceScannerService.NormalizeArabic(lineName) == normItemName);
+                catId.HasValue
+                    ? catId.Value == item.Id
+                    : (!string.IsNullOrEmpty(normItemName) &&
+                       GeminiInvoiceScannerService.NormalizeArabic(lineName) == normItemName);
 
             var itemInvLines = lookbackInvoiceLines
                 .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
@@ -162,12 +170,7 @@ public class DemandForecastService
             var wasteRecordFallbackQty = wasteLinesQty > 0m
                 ? 0m
                 : lookbackWasteRecords
-                    .Where(w =>
-                    {
-                        var normDesc = GeminiInvoiceScannerService.NormalizeArabic(w.Description);
-                        return normDesc == normItemName ||
-                               normDesc.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(normItemName, StringComparer.Ordinal);
-                    })
+                    .Where(w => ContainsExactPhrase(GeminiInvoiceScannerService.NormalizeArabic(w.Description), normItemName))
                     .Sum(w => item.DefaultCostPrice > 0m ? Math.Round(w.TotalCostReturned / item.DefaultCostPrice, 2) : 0m);
 
             var totalWasteQty = wasteLinesQty + wasteRecordFallbackQty;
@@ -215,7 +218,10 @@ public class DemandForecastService
                 var activePurchasedQty = activeInvoiceLines
                     .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
                     .Sum(l => l.Quantity);
-                estimatedRemaining = Math.Max(0m, Math.Round(activePurchasedQty - (avgDaily * activeElapsedDays), 2));
+                var activeReturnedQty = activeReturnLines
+                    .Where(rl => MatchesLine(rl.CatalogItemId, rl.ItemName))
+                    .Sum(rl => rl.Quantity);
+                estimatedRemaining = Math.Max(0m, Math.Round((activePurchasedQty - activeReturnedQty) - (avgDaily * activeElapsedDays), 2));
             }
 
             decimal? daysOfSupply = avgDaily > 0m ? Math.Round(estimatedRemaining / avgDaily, 1) : null;
@@ -257,5 +263,33 @@ public class DemandForecastService
             .ThenByDescending(s => s.IsHighWasteWarning)
             .ThenByDescending(s => s.SuggestedOrderQuantity)
             .ToList();
+    }
+
+    private static bool ContainsExactPhrase(string normalizedText, string normalizedPhrase)
+    {
+        if (string.IsNullOrEmpty(normalizedText) || string.IsNullOrEmpty(normalizedPhrase))
+            return false;
+        if (normalizedText == normalizedPhrase)
+            return true;
+
+        var textTokens = normalizedText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var phraseTokens = normalizedPhrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (phraseTokens.Length == 0 || phraseTokens.Length > textTokens.Length)
+            return false;
+
+        for (int i = 0; i <= textTokens.Length - phraseTokens.Length; i++)
+        {
+            bool match = true;
+            for (int j = 0; j < phraseTokens.Length; j++)
+            {
+                if (!string.Equals(textTokens[i + j], phraseTokens[j], StringComparison.Ordinal))
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return true;
+        }
+        return false;
     }
 }

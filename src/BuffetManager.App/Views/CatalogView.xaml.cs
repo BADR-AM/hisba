@@ -6,6 +6,7 @@ using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views.Wizards;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 
 namespace BuffetManager.App.Views;
@@ -32,7 +33,8 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
             if (string.Equals(navigationParameter, "PriceSpike", StringComparison.OrdinalIgnoreCase))
             {
                 CatalogTabs.SelectedIndex = 0;
-                _appState.ShowToast("تنبيه: راجع أسعار الشراء والبيع للأصناف التي ارتفعت تكلفتها مؤخراً.");
+                _vm.ShowOnlyPriceSpike = true;
+                _appState.ShowToast("تمت التصفية على الأصناف التي ارتفعت تكلفة شرائها مؤخراً.");
             }
         });
     }
@@ -171,6 +173,90 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
         finally
         {
             _appState.IsModalDialogOpen = false;
+        }
+    }
+
+    private async void CreateInvoiceDraftFromReorder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appState.IsModalDialogOpen) return;
+        try
+        {
+            var invVm = App.Services.GetRequiredService<InvoicesViewModel>();
+            await invVm.LoadAsync();
+            invVm.PopulateFromReorderSuggestions(_vm.ReorderSuggestions);
+            if (invVm.Lines.Count == 0)
+            {
+                _appState.ShowToast("لا توجد أصناف بكميات مقترحة أكبر من صفر لتحويلها لمسودة فاتورة.", isError: true);
+                return;
+            }
+
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var dlg = new InvoiceWizardDialog(invVm, _appState, initialStep: 2)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (dlg.ShowDialog() == true)
+                    await _vm.LoadAsync();
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("CatalogView.ReorderToDraft", "Failed converting reorder suggestions to draft invoice", ex);
+            _appState.ShowToast($"تعذر فتح مسودة الفاتورة: {ex.Message}", isError: true);
+        }
+    }
+
+    private async void DeleteCategoryConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is ItemCategory cat)
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var confirm = MessageBox.Show(
+                    $"هل أنت متأكد من حذف المجموعة «{cat.Name}»؟",
+                    "تأكيد الحذف",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                if (confirm == MessageBoxResult.Yes)
+                    await _vm.DeleteCategoryCommand.ExecuteAsync(cat);
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
+        }
+    }
+
+    private async void DeleteSupplierConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is Supplier sup)
+        {
+            _appState.IsModalDialogOpen = true;
+            try
+            {
+                var confirm = MessageBox.Show(
+                    $"هل أنت متأكد من حذف المورد «{sup.Name}»؟",
+                    "تأكيد الحذف",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No,
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                if (confirm == MessageBoxResult.Yes)
+                    await _vm.DeleteSupplierCommand.ExecuteAsync(sup);
+            }
+            finally
+            {
+                _appState.IsModalDialogOpen = false;
+            }
         }
     }
 

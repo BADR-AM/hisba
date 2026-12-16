@@ -25,7 +25,19 @@
 
                 <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
                     <!-- ServerStatusBadge -->
-                    <Border Background="#1810B981" BorderBrush="#4010B981" BorderThickness="1" CornerRadius="18" Padding="12,6" Margin="0,0,8,6" VerticalAlignment="Center">
+                    <Border BorderThickness="1" CornerRadius="18" Padding="12,6" Margin="0,0,8,6" VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#1CEF4444" />
+                                <Setter Property="BorderBrush" Value="#50EF4444" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                        <Setter Property="Background" Value="#1810B981" />
+                                        <Setter Property="BorderBrush" Value="#4010B981" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
                                 <Ellipse.Style>
@@ -39,15 +51,26 @@
                                     </Style>
                                 </Ellipse.Style>
                             </Ellipse>
-                            <TextBlock Text="{Binding ServerBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" FlowDirection="RightToLeft" />
+                            <TextBlock Text="{Binding ServerBadgeText}" FontSize="11.5" FontWeight="SemiBold" FlowDirection="RightToLeft">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
 
-                    <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
+                    <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
                                Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,6,0" />
-                            <TextBlock Text="+ فاتورة جديدة (F2)" FontWeight="Bold" Foreground="White" />
+                            <TextBlock Text="فاتورة جديدة (F2)" FontWeight="Bold" Foreground="White" />
                         </StackPanel>
                     </ui:Button>
 
@@ -308,7 +331,7 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="72" ElementStyle="{StaticResource LtrCellStyle}" />
                                     <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="105" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
                                     <DataGridTextColumn Header="القيمة" Binding="{Binding AmountText}" Width="96" ElementStyle="{StaticResource LtrCellStyle}" />
                                 </DataGrid.Columns>
                             </DataGrid>

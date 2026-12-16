@@ -104,7 +104,7 @@
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px">جرد الأصناف وإرسال مسودة للمراجعة</div>
       <label>بحث في الكتالوج</label>
-      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف..." oninput="loadCatalog()" />
+      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف..." oninput="scheduleCatalogSearch()" />
       <div id="catalogList" style="max-height:240px;overflow-y:auto;margin-top:8px"></div>
       <label>إجمالي الجرد الفعلي المقدر (ج.م)</label>
       <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700" />
@@ -142,6 +142,13 @@ const getToken = () => {
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
 const auditCounts = {};
+const auditPriceMap = {};
+let catalogAbort = null;
+let catalogDebounce = null;
+function scheduleCatalogSearch() {
+  clearTimeout(catalogDebounce);
+  catalogDebounce = setTimeout(loadCatalog, 220);
+}
 let tokenExpired = false;
 let statusTimer = null;
 
@@ -160,6 +167,7 @@ function switchTab(id, btn) {
 function setTokenExpiredUi(targetMsgEl) {
   tokenExpired = true;
   if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+  try { localStorage.removeItem('hisba_session_token'); } catch {}
   const b = document.getElementById('wsBadge');
   b.textContent = '● الجلسة منتهية — امسح QR';
   b.classList.add('err');
@@ -221,7 +229,8 @@ function compressImage(file) {
         const maxW = 1400;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const c = document.createElement('canvas');
-        c.width = img.width * scale; c.height = img.height * scale;
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         resolve(c.toDataURL('image/jpeg', 0.80));
       };
@@ -278,32 +287,48 @@ async function sendInvoicePhoto() {
 async function loadCatalog() {
   const q = document.getElementById('catalogSearch').value.trim();
   const list = document.getElementById('catalogList');
+  const msg = document.getElementById('auditMsg');
+  if (catalogAbort) { try { catalogAbort.abort(); } catch {} }
+  catalogAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
   try {
-    const r = await fetch('/api/catalog?q=' + encodeURIComponent(q), { headers: { 'X-Hisba-Token': getToken() } });
-    if (r.status === 401) { setTokenExpiredUi(document.getElementById('auditMsg')); return; }
-    if (!r.ok) return;
+    const r = await fetch('/api/catalog?q=' + encodeURIComponent(q), {
+      headers: { 'X-Hisba-Token': getToken() },
+      signal: catalogAbort ? catalogAbort.signal : undefined
+    });
+    if (r.status === 401) { setTokenExpiredUi(msg); return; }
+    if (!r.ok) {
+      if (msg) { msg.textContent = `تعذر تحميل الأصناف (${r.status})`; msg.classList.add('err'); }
+      return;
+    }
     const items = await r.json();
+    if (!items.length) {
+      list.innerHTML = '<div style="text-align:center;padding:12px;color:var(--sub);font-size:12.5px">لا توجد أصناف مطابقة</div>';
+      return;
+    }
     list.innerHTML = items.map(it => {
+      auditPriceMap[it.id] = Number(it.defaultSellPrice || 0);
       const val = auditCounts[it.id] ?? '';
       return `<div class="item">
         <div><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--sub)">${esc(it.categoryName)} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}</div></div>
-        <input type="number" step="0.5" class="qty-input" value="${esc(val)}" placeholder="الكمية" onchange="auditCounts[${Number(it.id)}]=this.value;recomputeAuditEstimate()" data-id="${Number(it.id)}" data-sell="${Number(it.defaultSellPrice)}" />
+        <input type="number" step="0.5" min="0" class="qty-input" value="${esc(val)}" placeholder="الكمية" oninput="auditCounts[${Number(it.id)}]=this.value;recomputeAuditEstimate()" data-id="${Number(it.id)}" />
       </div>`;
     }).join('');
-  } catch {}
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    if (msg) { msg.textContent = 'تعذر الاتصال بالخادم لتحديث الكتالوج'; msg.classList.add('err'); }
+  }
 }
 
 function recomputeAuditEstimate() {
   let total = 0;
   for (const [id, qty] of Object.entries(auditCounts)) {
     const n = Number(qty || 0);
-    const input = document.querySelector(`.qty-input[data-id="${id}"]`);
-    const sell = Number(input?.dataset.sell || 0);
+    const sell = Number(auditPriceMap[id] || 0);
     if (n > 0 && sell > 0) total += n * sell;
   }
   const floorInput = document.getElementById('auditActualFloor');
-  if (floorInput && total > 0) {
-    floorInput.value = total.toFixed(2);
+  if (floorInput) {
+    floorInput.value = total > 0 ? total.toFixed(2) : '';
   }
 }
 

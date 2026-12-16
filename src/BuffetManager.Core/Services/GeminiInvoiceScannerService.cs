@@ -259,11 +259,13 @@ public class GeminiInvoiceScannerService
         {
             for (int page = 0; page < 3; page++)
             {
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={Uri.EscapeDataString(cleanKey)}";
+                var url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
                 if (!string.IsNullOrWhiteSpace(pageToken))
                     url += $"&pageToken={Uri.EscapeDataString(pageToken)}";
 
-                using var resp = await SharedHttpClient.GetAsync(url, cancellationToken);
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.TryAddWithoutValidation("x-goog-api-key", cleanKey);
+                using var resp = await SharedHttpClient.SendAsync(req, cancellationToken);
                 var body = await resp.Content.ReadAsStringAsync(cancellationToken);
 
                 if (!resp.IsSuccessStatusCode)
@@ -384,9 +386,11 @@ public class GeminiInvoiceScannerService
             lastTried = candidate;
             try
             {
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(candidate)}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
-                using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
-                using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
+                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(candidate)}:generateContent";
+                using var req = new HttpRequestMessage(HttpMethod.Post, url);
+                req.Headers.TryAddWithoutValidation("x-goog-api-key", cleanKey);
+                req.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                using var resp = await SharedHttpClient.SendAsync(req, cancellationToken);
                 var body = await resp.Content.ReadAsStringAsync(cancellationToken);
 
                 if (resp.IsSuccessStatusCode)
@@ -593,7 +597,7 @@ public class GeminiInvoiceScannerService
         var (base64, mime, _) = PrepareImageForAi(rawBytes, rawMime);
 
         var catalogHints = catalogItems.Count > 0
-            ? string.Join(" | ", catalogItems.Take(60).Select(c => c.Name))
+            ? string.Join(" | ", catalogItems.Where(c => c.IsActive).Take(60).Select(c => c.Name))
             : "";
         var categoryHints = categories != null && categories.Count > 0
             ? string.Join("، ", categories.Select(c => c.Name))
@@ -723,9 +727,11 @@ public class GeminiInvoiceScannerService
         string requestJson,
         CancellationToken cancellationToken)
     {
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(cleanKey)}";
-        using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
-        using var resp = await SharedHttpClient.PostAsync(url, content, cancellationToken);
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+        using var req = new HttpRequestMessage(HttpMethod.Post, url);
+        req.Headers.TryAddWithoutValidation("x-goog-api-key", cleanKey);
+        req.Content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+        using var resp = await SharedHttpClient.SendAsync(req, cancellationToken);
         var rawJson = await resp.Content.ReadAsStringAsync(cancellationToken);
         if (resp.IsSuccessStatusCode)
             return (true, rawJson, resp.StatusCode, null);
@@ -779,8 +785,15 @@ public class GeminiInvoiceScannerService
             HandwrittenGrandTotal = dto.HandwrittenGrandTotal
         };
 
-        if (DateTime.TryParse(dto.InvoiceDate, out var parsedDate))
-            result.InvoiceDate = parsedDate.Date;
+        if (!string.IsNullOrWhiteSpace(dto.InvoiceDate))
+        {
+            var normalizedDate = ConvertArabicIndicDigits(dto.InvoiceDate.Trim());
+            if (DateTime.TryParse(normalizedDate, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var parsedDate) &&
+                parsedDate.Year >= 2000 && parsedDate.Year <= DateTime.Today.Year + 1)
+            {
+                result.InvoiceDate = parsedDate.Date;
+            }
+        }
 
         foreach (var l in dto.Lines ?? new List<GeminiLineJsonDto>())
         {
@@ -788,8 +801,10 @@ public class GeminiInvoiceScannerService
             if (string.IsNullOrEmpty(rawName))
                 continue;
             var qty = l.Quantity > 0 ? l.Quantity : 1m;
-            var unitCost = l.UnitCostPrice > 0 ? l.UnitCostPrice : (qty > 0 ? Math.Round(l.TotalCost / qty, 2) : 0m);
-            var totalCost = l.TotalCost > 0 ? l.TotalCost : Math.Round(qty * unitCost, 2);
+            var rawTotalCost = Math.Max(0m, l.TotalCost);
+            var rawUnitCost = Math.Max(0m, l.UnitCostPrice);
+            var unitCost = rawUnitCost > 0 ? rawUnitCost : (qty > 0 ? Math.Round(rawTotalCost / qty, 2) : 0m);
+            var totalCost = rawTotalCost > 0 ? rawTotalCost : Math.Round(qty * unitCost, 2);
 
             var (matched, confidence) = FindBestCatalogMatchWithConfidence(rawName, catalogItems, aliases);
             var suggestedCategoryId = matched?.CategoryId ?? ResolveCategoryId(l.SuggestedCategoryName, categories);
@@ -847,12 +862,16 @@ public class GeminiInvoiceScannerService
         if (string.IsNullOrWhiteSpace(rawName) || catalogItems.Count == 0)
             return (null, MatchConfidence.Unmatched);
 
+        var candidateItems = catalogItems.Where(c => c.IsActive).ToList();
+        if (candidateItems.Count == 0)
+            return (null, MatchConfidence.Unmatched);
+
         var normInput = NormalizeArabic(rawName);
         if (string.IsNullOrEmpty(normInput))
             return (null, MatchConfidence.Unmatched);
 
         // 1. Exact normalized match
-        foreach (var item in catalogItems)
+        foreach (var item in candidateItems)
         {
             var normItem = string.IsNullOrWhiteSpace(item.NormalizedName) ? NormalizeArabic(item.Name) : item.NormalizedName;
             if (normItem == normInput)
@@ -862,7 +881,7 @@ public class GeminiInvoiceScannerService
         // 2. Self-learned alias exact match
         if (aliases != null && aliases.Count > 0)
         {
-            var byId = catalogItems.ToDictionary(c => c.Id);
+            var byId = candidateItems.ToDictionary(c => c.Id);
             foreach (var alias in aliases)
             {
                 var normAlias = string.IsNullOrWhiteSpace(alias.NormalizedAlias)
@@ -878,9 +897,9 @@ public class GeminiInvoiceScannerService
         CatalogItem? best = null;
         double bestScore = 0;
 
-        foreach (var item in catalogItems)
+        foreach (var item in candidateItems)
         {
-            var normItem = NormalizeArabic(item.Name);
+            var normItem = string.IsNullOrWhiteSpace(item.NormalizedName) ? NormalizeArabic(item.Name) : item.NormalizedName;
             if (string.IsNullOrEmpty(normItem)) continue;
 
             if (normItem.Contains(normInput, StringComparison.Ordinal) || normInput.Contains(normItem, StringComparison.Ordinal))
@@ -898,7 +917,7 @@ public class GeminiInvoiceScannerService
             var itemTokens = normItem.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (itemTokens.Length == 0 || inputTokens.Length == 0) continue;
 
-            int overlap = inputTokens.Count(t => itemTokens.Any(it => it == t || (t.Length >= 3 && (it.Contains(t, StringComparison.Ordinal) || t.Contains(it, StringComparison.Ordinal)))));
+            int overlap = inputTokens.Count(t => itemTokens.Any(it => it == t || (t.Length >= 3 && it.Length >= 3 && (it.Contains(t, StringComparison.Ordinal) || t.Contains(it, StringComparison.Ordinal)))));
             double score = (double)overlap / Math.Max(inputTokens.Length, itemTokens.Length);
             if (score > bestScore && score >= 0.40)
             {
@@ -911,6 +930,20 @@ public class GeminiInvoiceScannerService
             return (null, MatchConfidence.Unmatched);
 
         return (best, bestScore >= 0.78 ? MatchConfidence.High : MatchConfidence.Low);
+    }
+
+    private static string ConvertArabicIndicDigits(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var chars = text.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] is >= '\u0660' and <= '\u0669')
+                chars[i] = (char)('0' + (chars[i] - '\u0660'));
+            else if (chars[i] is >= '\u06F0' and <= '\u06F9')
+                chars[i] = (char)('0' + (chars[i] - '\u06F0'));
+        }
+        return new string(chars);
     }
 
     public static string NormalizeArabic(string text)

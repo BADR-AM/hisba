@@ -24,7 +24,7 @@ if (Test-Path (Join-Path $localDotnetDir "sdk")) {
 if ([string]::IsNullOrWhiteSpace($Version)) {
     [xml]$projXml = Get-Content $csproj -Encoding UTF8
     $Version = ($projXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.6.0" }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "3.2.0" }
 }
 $Version = $Version.Trim().TrimStart('v')
 

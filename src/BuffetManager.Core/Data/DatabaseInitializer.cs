@@ -41,20 +41,6 @@ public static class DatabaseInitializer
             }
         }
 
-        // Backfill NormalizedName for existing CatalogItems so indexed lookup & alias matching work immediately
-        var missingNormItems = await db.CatalogItems
-            .Where(c => c.NormalizedName == "")
-            .ToListAsync();
-        if (missingNormItems.Count > 0)
-        {
-            using (db.BeginAuditSuppressedScope())
-            {
-                foreach (var ci in missingNormItems)
-                    ci.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(ci.Name);
-                await db.SaveChangesAsync();
-            }
-        }
-
         if (!await db.AppSettings.AnyAsync())
         {
             db.AppSettings.Add(new AppSettings
@@ -94,29 +80,48 @@ public static class DatabaseInitializer
             db.ItemCategories.AddRange(teaGroup, indomieGroup, snacks, drinks, biscuits, tobacco, general);
             await db.SaveChangesAsync();
 
-            db.CatalogItems.AddRange(
-                new CatalogItem { Name = "كرتونة شيبسي تايجر 5ج - 24ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 24, DefaultUnitSellPrice = 5m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = snacks.Id },
-                new CatalogItem { Name = "كرتونة سناكس جاجوار 5ج - 12ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 5m, DefaultCostPrice = 51m, DefaultSellPrice = 60m, CategoryId = snacks.Id },
-                new CatalogItem { Name = "تايجر اكسلانس 10ج - 20ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 200m, CategoryId = snacks.Id },
-                new CatalogItem { Name = "بالتة عصير أصلان 200 ملل - 27", PricingMode = PricingMode.UnitBased, UnitsPerPack = 27, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 270m, CategoryId = drinks.Id },
-                new CatalogItem { Name = "بالتة ستينج 250 ملل بيبسي بلاستيك - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 129m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
-                new CatalogItem { Name = "كوكاكولا أكشن 300 ملل - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 130m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
-                new CatalogItem { Name = "كرتونة مياه صغيرة 0.60 لتر أكوا فينا - 20", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 6m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = drinks.Id },
-                new CatalogItem { Name = "بسكويت سايلو سادة وملح", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 600m, DefaultCostPrice = 420m, DefaultSellPrice = 600m, CategoryId = biscuits.Id },
-                new CatalogItem { Name = "بسكويت ويفر 8 علبة", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 576m, DefaultCostPrice = 240m, DefaultSellPrice = 576m, CategoryId = biscuits.Id },
-                new CatalogItem { Name = "كرتونة كيك إيديتا هوهوز / توينكز 8*24", PricingMode = PricingMode.UnitBased, UnitsPerPack = 192, DefaultUnitSellPrice = 6m, DefaultCostPrice = 800m, DefaultSellPrice = 1152m, CategoryId = biscuits.Id },
-                new CatalogItem { Name = "سجائر كليوباترا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 60m, DefaultCostPrice = 53m, DefaultSellPrice = 60m, CategoryId = tobacco.Id },
-                new CatalogItem { Name = "سجائر LM", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 40m, DefaultCostPrice = 28m, DefaultSellPrice = 40m, CategoryId = tobacco.Id },
-                new CatalogItem { Name = "شاي العروسة 100 فتلة", PricingMode = PricingMode.UnitBased, UnitsPerPack = 100, DefaultUnitSellPrice = 5m, DefaultCostPrice = 68m, DefaultSellPrice = 500m, CategoryId = teaGroup.Id },
-                new CatalogItem { Name = "أعشاب وسط الدلتا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 240m, DefaultCostPrice = 20m, DefaultSellPrice = 240m, CategoryId = teaGroup.Id },
-                new CatalogItem { Name = "كوب شاي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 29.5m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
-                new CatalogItem { Name = "سكر أبيض", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 35m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
-                new CatalogItem { Name = "إندومي 44 كيس", PricingMode = PricingMode.UnitBased, UnitsPerPack = 44, DefaultUnitSellPrice = 11m, DefaultCostPrice = 310m, DefaultSellPrice = 484m, CategoryId = indomieGroup.Id },
-                new CatalogItem { Name = "كوب للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 49m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
-                new CatalogItem { Name = "ملعقة - شوكة للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 16m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
-                new CatalogItem { Name = "عمود مناديل زينة - 12", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 30m, DefaultCostPrice = 20m, DefaultSellPrice = 30m, CategoryId = general.Id }
-            );
+            var seedItems = new CatalogItem[]
+            {
+                new() { Name = "كرتونة شيبسي تايجر 5ج - 24ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 24, DefaultUnitSellPrice = 5m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = snacks.Id },
+                new() { Name = "كرتونة سناكس جاجوار 5ج - 12ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 5m, DefaultCostPrice = 51m, DefaultSellPrice = 60m, CategoryId = snacks.Id },
+                new() { Name = "تايجر اكسلانس 10ج - 20ك", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 200m, CategoryId = snacks.Id },
+                new() { Name = "بالتة عصير أصلان 200 ملل - 27", PricingMode = PricingMode.UnitBased, UnitsPerPack = 27, DefaultUnitSellPrice = 10m, DefaultCostPrice = 180m, DefaultSellPrice = 270m, CategoryId = drinks.Id },
+                new() { Name = "بالتة ستينج 250 ملل بيبسي بلاستيك - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 129m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
+                new() { Name = "كوكاكولا أكشن 300 ملل - 12", PricingMode = PricingMode.UnitBased, UnitsPerPack = 12, DefaultUnitSellPrice = 13m, DefaultCostPrice = 130m, DefaultSellPrice = 156m, CategoryId = drinks.Id },
+                new() { Name = "كرتونة مياه صغيرة 0.60 لتر أكوا فينا - 20", PricingMode = PricingMode.UnitBased, UnitsPerPack = 20, DefaultUnitSellPrice = 6m, DefaultCostPrice = 107m, DefaultSellPrice = 120m, CategoryId = drinks.Id },
+                new() { Name = "بسكويت سايلو سادة وملح", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 600m, DefaultCostPrice = 420m, DefaultSellPrice = 600m, CategoryId = biscuits.Id },
+                new() { Name = "بسكويت ويفر 8 علبة", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 576m, DefaultCostPrice = 240m, DefaultSellPrice = 576m, CategoryId = biscuits.Id },
+                new() { Name = "كرتونة كيك إيديتا هوهوز / توينكز 8*24", PricingMode = PricingMode.UnitBased, UnitsPerPack = 192, DefaultUnitSellPrice = 6m, DefaultCostPrice = 800m, DefaultSellPrice = 1152m, CategoryId = biscuits.Id },
+                new() { Name = "سجائر كليوباترا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 60m, DefaultCostPrice = 53m, DefaultSellPrice = 60m, CategoryId = tobacco.Id },
+                new() { Name = "سجائر LM", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 40m, DefaultCostPrice = 28m, DefaultSellPrice = 40m, CategoryId = tobacco.Id },
+                new() { Name = "شاي العروسة 100 فتلة", PricingMode = PricingMode.UnitBased, UnitsPerPack = 100, DefaultUnitSellPrice = 5m, DefaultCostPrice = 68m, DefaultSellPrice = 500m, CategoryId = teaGroup.Id },
+                new() { Name = "أعشاب وسط الدلتا", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 240m, DefaultCostPrice = 20m, DefaultSellPrice = 240m, CategoryId = teaGroup.Id },
+                new() { Name = "كوب شاي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 29.5m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
+                new() { Name = "سكر أبيض", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 35m, DefaultSellPrice = 0m, CategoryId = teaGroup.Id },
+                new() { Name = "إندومي 44 كيس", PricingMode = PricingMode.UnitBased, UnitsPerPack = 44, DefaultUnitSellPrice = 11m, DefaultCostPrice = 310m, DefaultSellPrice = 484m, CategoryId = indomieGroup.Id },
+                new() { Name = "كوب للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 49m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
+                new() { Name = "ملعقة - شوكة للإندومي", PricingMode = PricingMode.ConsumableZero, UnitsPerPack = 1, DefaultUnitSellPrice = 0m, DefaultCostPrice = 16m, DefaultSellPrice = 0m, CategoryId = indomieGroup.Id },
+                new() { Name = "عمود مناديل زينة - 12", PricingMode = PricingMode.DirectPrice, UnitsPerPack = 1, DefaultUnitSellPrice = 30m, DefaultCostPrice = 20m, DefaultSellPrice = 30m, CategoryId = general.Id }
+            };
+            foreach (var item in seedItems)
+                item.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(item.Name);
+
+            db.CatalogItems.AddRange(seedItems);
             await db.SaveChangesAsync();
+        }
+
+        // Backfill NormalizedName for any existing or newly migrated CatalogItems with empty normalized name
+        var missingNormItems = await db.CatalogItems
+            .Where(c => c.NormalizedName == "")
+            .ToListAsync();
+        if (missingNormItems.Count > 0)
+        {
+            using (db.BeginAuditSuppressedScope())
+            {
+                foreach (var ci in missingNormItems)
+                    ci.NormalizedName = GeminiInvoiceScannerService.NormalizeArabic(ci.Name);
+                await db.SaveChangesAsync();
+            }
         }
 
         if (!await db.TrainingCycles.AnyAsync())
@@ -170,9 +175,9 @@ public static class DatabaseInitializer
             {
                 BackupService.CreateBackup(dataSource);
             }
-            catch
+            catch (Exception ex)
             {
-                // Do not block startup if backup folder is temporarily unavailable
+                AppLogger.LogWarning("DatabaseInitializer.PreMigrateBackup", "Failed pre-migration backup", ex);
             }
         }
 
@@ -192,7 +197,9 @@ public static class DatabaseInitializer
             bool hasPendingScanJobs = await TableExistsAsync(conn, "PendingScanJobs");
             bool hasWasteThreshold = await ColumnExistsAsync(conn, "AppSettings", "WasteAlertThresholdPercent");
             bool hasCatalogIsActive = await ColumnExistsAsync(conn, "CatalogItems", "IsActive");
+            bool hasAuditIsDraft = await ColumnExistsAsync(conn, "InventoryAudits", "IsDraft");
             bool hasAuditLogs = await TableExistsAsync(conn, "AuditLogs");
+            bool hasAuditTriggers = await TriggerExistsAsync(conn, "trg_AuditLogs_PreventUpdate");
             bool hasV300Aliases = await TableExistsAsync(conn, "CatalogItemAliases");
             bool hasV300AuditLines = await TableExistsAsync(conn, "InventoryAuditLines");
 
@@ -200,7 +207,7 @@ public static class DatabaseInitializer
             {
                 bool alreadyApplied =
                     (migId.Contains("V150", StringComparison.OrdinalIgnoreCase) && hasPendingScanJobs && hasWasteThreshold) ||
-                    (migId.Contains("V160", StringComparison.OrdinalIgnoreCase) && hasCatalogIsActive) ||
+                    (migId.Contains("V160", StringComparison.OrdinalIgnoreCase) && hasCatalogIsActive && hasAuditIsDraft) ||
                     (migId.Contains("V200", StringComparison.OrdinalIgnoreCase) && hasAuditLogs) ||
                     (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines);
 
@@ -212,14 +219,16 @@ public static class DatabaseInitializer
             }
         }
 
-        // Clean up any orphaned nullable FK references before EF Core applies strict FK constraints with PRAGMA foreign_keys=ON
-        if (pending.Any(m => m.Contains("V300", StringComparison.OrdinalIgnoreCase) || m.Contains("V310", StringComparison.OrdinalIgnoreCase)))
+        // Clean up any orphaned FK references & duplicate open cycles before EF Core applies strict constraints
+        if (pending.Any(m => m.Contains("V300", StringComparison.OrdinalIgnoreCase) ||
+                             m.Contains("V310", StringComparison.OrdinalIgnoreCase) ||
+                             m.Contains("V320", StringComparison.OrdinalIgnoreCase)))
         {
             await CleanupOrphanedForeignKeysAsync(conn);
         }
 
         await db.Database.MigrateAsync();
-        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
+        await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
         return isUpgradingPreV150;
     }
 
@@ -260,6 +269,42 @@ public static class DatabaseInitializer
 
         if (await ColumnExistsAsync(conn, "MobileInboxItems", "ProcessedInvoiceId") && await TableExistsAsync(conn, "Invoices"))
             await TryExecAsync("UPDATE MobileInboxItems SET ProcessedInvoiceId = NULL WHERE ProcessedInvoiceId IS NOT NULL AND ProcessedInvoiceId NOT IN (SELECT Id FROM Invoices);");
+
+        // Pre-FK baseline tables
+        if (await ColumnExistsAsync(conn, "InvoiceLines", "CatalogItemId") && await TableExistsAsync(conn, "CatalogItems"))
+            await TryExecAsync("UPDATE InvoiceLines SET CatalogItemId = NULL WHERE CatalogItemId IS NOT NULL AND CatalogItemId NOT IN (SELECT Id FROM CatalogItems);");
+
+        if (await ColumnExistsAsync(conn, "InvoiceLines", "CategoryId") && await TableExistsAsync(conn, "ItemCategories"))
+            await TryExecAsync("UPDATE InvoiceLines SET CategoryId = NULL WHERE CategoryId IS NOT NULL AND CategoryId NOT IN (SELECT Id FROM ItemCategories);");
+
+        if (await ColumnExistsAsync(conn, "Returns", "SupplierId") && await TableExistsAsync(conn, "Suppliers"))
+            await TryExecAsync("UPDATE Returns SET SupplierId = NULL WHERE SupplierId IS NOT NULL AND SupplierId NOT IN (SELECT Id FROM Suppliers);");
+
+        if (await ColumnExistsAsync(conn, "Invoices", "SupplierId") && await TableExistsAsync(conn, "Suppliers"))
+            await TryExecAsync("""
+                UPDATE Invoices
+                SET SupplierId = COALESCE(
+                    (SELECT Id FROM Suppliers WHERE IsGameya = (CASE WHEN Invoices.SourceType = 1 THEN 1 ELSE 0 END) LIMIT 1),
+                    (SELECT Id FROM Suppliers LIMIT 1))
+                WHERE SupplierId NOT IN (SELECT Id FROM Suppliers);
+                """);
+
+        // Ensure at most one open TrainingCycle exists before unique partial index IX_TrainingCycles_IsClosed is created
+        if (await TableExistsAsync(conn, "TrainingCycles"))
+            await TryExecAsync("""
+                UPDATE TrainingCycles
+                SET IsClosed = 1, EndDate = COALESCE(EndDate, date('now'))
+                WHERE IsClosed = 0
+                  AND Id != (SELECT MAX(Id) FROM TrainingCycles WHERE IsClosed = 0);
+                """);
+    }
+
+    private static async Task<bool> TriggerExistsAsync(System.Data.Common.DbConnection conn, string triggerName)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='{triggerName.Replace("'", "''")}';";
+        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        return count > 0;
     }
 
     private static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)

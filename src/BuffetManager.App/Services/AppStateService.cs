@@ -26,7 +26,7 @@ public class AppStateService
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v2.1.0";
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v3.2.0";
         }
     }
 
@@ -133,6 +133,8 @@ public class AppStateService
             res["AccentAmberBrush"] = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
             res["AccentCyanBrush"] = new SolidColorBrush(Color.FromRgb(0x06, 0xB6, 0xD4));
             res["AccentEmeraldBrush"] = new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
+            res["AccentGreenBrush"] = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
+            res["AccentRedBrush"] = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
             res["BlueKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0x25, 0x63, 0xEB), Color.FromArgb(0x14, 0x1E, 0x3A, 0x8A), new Point(0, 0), new Point(1, 1));
             res["AmberKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0xF5, 0x9E, 0x0B), Color.FromArgb(0x14, 0x78, 0x35, 0x0F), new Point(0, 0), new Point(1, 1));
             res["CyanKpiBgBrush"] = new LinearGradientBrush(Color.FromArgb(0x38, 0x06, 0xB6, 0xD4), Color.FromArgb(0x14, 0x16, 0x4E, 0x63), new Point(0, 0), new Point(1, 1));
@@ -157,6 +159,8 @@ public class AppStateService
             res["AccentAmberBrush"] = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
             res["AccentCyanBrush"] = new SolidColorBrush(Color.FromRgb(0x0E, 0x74, 0x90));
             res["AccentEmeraldBrush"] = new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69));
+            res["AccentGreenBrush"] = new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57));
+            res["AccentRedBrush"] = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
             res["BlueKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xEF, 0xF6, 0xFF), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
             res["AmberKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFB, 0xEB), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));
             res["CyanKpiBgBrush"] = new LinearGradientBrush(Color.FromRgb(0xEC, 0xFE, 0xFF), Color.FromRgb(0xFF, 0xFF, 0xFF), new Point(0, 0), new Point(1, 1));

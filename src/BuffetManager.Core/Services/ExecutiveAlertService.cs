@@ -91,40 +91,47 @@ public class ExecutiveAlertService
                 }
             }
 
-            var wasteThreshold = settings?.WasteAlertThresholdPercent > 0 ? settings.WasteAlertThresholdPercent : 5m;
-            var purchaseCosts = await _db.Invoices
-                .Where(i => i.CycleId == activeCycleId && i.SourceType != InvoiceSourceType.ExternalExpense)
-                .Select(i => i.TotalCost)
-                .ToListAsync();
-            var totalPurchasesCost = purchaseCosts.Sum();
-
-            var wasteEntries = await _db.Returns
-                .Where(r => r.CycleId == activeCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
-                .Select(r => new { r.TotalCostReturned, r.TotalSellReturned })
-                .ToListAsync();
-            var totalWasteAmount = wasteEntries.Sum(w => w.TotalCostReturned > 0 ? w.TotalCostReturned : w.TotalSellReturned);
-
-            if (totalWasteAmount > 0m)
+            var wasteThreshold = settings != null ? settings.WasteAlertThresholdPercent : 5m;
+            if (wasteThreshold > 0m)
             {
-                decimal wasteRatio = totalPurchasesCost > 0m
-                    ? Math.Round((totalWasteAmount / totalPurchasesCost) * 100m, 2)
-                    : 100m;
+                var purchases = await _db.Invoices
+                    .Where(i => i.CycleId == activeCycleId && i.SourceType != InvoiceSourceType.ExternalExpense)
+                    .Select(i => new { i.TotalCost, i.TotalSellValue })
+                    .ToListAsync();
+                var totalPurchasesCost = purchases.Sum(i => i.TotalCost);
+                var totalPurchasesSell = purchases.Sum(i => i.TotalSellValue);
 
-                if (wasteRatio >= wasteThreshold)
+                var wasteEntries = await _db.Returns
+                    .Where(r => r.CycleId == activeCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
+                    .Select(r => new { r.TotalCostReturned, r.TotalSellReturned })
+                    .ToListAsync();
+
+                var totalWasteCost = wasteEntries.Sum(w => w.TotalCostReturned);
+                var totalWasteSell = wasteEntries.Sum(w => w.TotalSellReturned);
+
+                if (totalWasteCost > 0m || totalWasteSell > 0m)
                 {
-                    alerts.Add(new DashboardAlert
+                    decimal wasteRatio = totalWasteCost > 0m
+                        ? (totalPurchasesCost > 0m ? Math.Round((totalWasteCost / totalPurchasesCost) * 100m, 2) : 100m)
+                        : (totalPurchasesSell > 0m ? Math.Round((totalWasteSell / totalPurchasesSell) * 100m, 2) : 100m);
+                    decimal displayWasteAmount = totalWasteCost > 0m ? totalWasteCost : totalWasteSell;
+
+                    if (wasteRatio >= wasteThreshold)
                     {
-                        Severity = wasteRatio >= wasteThreshold * 2m ? AlertSeverity.Critical : AlertSeverity.Warning,
-                        Title = $"ارتفاع نسبة الهالك والتالف ({wasteRatio:N1}%)",
-                        Description = $"تجاوز إجمالي الهالك ({totalWasteAmount:N2} ج.م) الحد التنبيهي المحدد ({wasteThreshold:N1}% من المشتريات).",
-                        ActionLabel = "مراجعة المرتجعات والهالك",
-                        TargetViewKey = "ReturnsAndPayments",
-                        NavigationParameter = "WasteReturns"
-                    });
+                        alerts.Add(new DashboardAlert
+                        {
+                            Severity = wasteRatio >= wasteThreshold * 2m ? AlertSeverity.Critical : AlertSeverity.Warning,
+                            Title = $"ارتفاع نسبة الهالك والتالف ({wasteRatio:N1}%)",
+                            Description = $"تجاوز إجمالي الهالك ({displayWasteAmount:N2} ج.م) الحد التنبيهي المحدد ({wasteThreshold:N1}% من المشتريات).",
+                            ActionLabel = "مراجعة المرتجعات والهالك",
+                            TargetViewKey = "ReturnsAndPayments",
+                            NavigationParameter = "WasteReturns"
+                        });
+                    }
                 }
             }
 
-            var debtLimit = settings?.GameyaDebtAlertLimit > 0m ? settings.GameyaDebtAlertLimit : 100_000m;
+            var debtLimit = settings != null ? settings.GameyaDebtAlertLimit : 100_000m;
             if (debtLimit > 0m)
             {
                 var currentDebt = await _ledger.ComputeGameyaDebtAtCycleEndAsync(activeCycleId);
@@ -143,10 +150,13 @@ public class ExecutiveAlertService
             }
         }
 
-        // Price spike / margin erosion alert from CatalogPriceHistories
+        // Price spike / margin erosion alert scoped to recent 60 days or active cycle invoices
+        var recentCutoff = DateTime.Today.AddDays(-60);
         var priceHistoryRows = await _db.CatalogPriceHistories
             .AsNoTracking()
             .Include(p => p.CatalogItem)
+            .Include(p => p.Invoice)
+            .Where(p => p.RecordedAt >= recentCutoff || (p.Invoice != null && p.Invoice.CycleId == activeCycleId))
             .OrderByDescending(p => p.RecordedAt)
             .ThenByDescending(p => p.Id)
             .Take(2000)

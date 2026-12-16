@@ -34,21 +34,21 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
-                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#10B981" HorizontalAlignment="Center">
+                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#047857" HorizontalAlignment="Center">
                         <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="مراجعة أرصدة الدورة" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step2Header_Click">
-                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step2CircleText" Text="2" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="الجرد الفعلي والفرق" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step3Header_Click">
-                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#10B981" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step3CircleText" Text="3" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="الدورة الجديدة والاعتماد" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
@@ -158,6 +158,26 @@
                                                FontSize="20" FontWeight="Bold" Foreground="{Binding PreviewVariance, Converter={StaticResource PosNegBrush}}" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
+
+                            <Expander Header="الجرد التفصيلي بالأصناف (مراجعة جرد الموبايل أو جرد على سطح المكتب)" Margin="0,12,0,0"
+                                      IsExpanded="{Binding HasPendingClosingAuditLines, Mode=OneWay}">
+                                <StackPanel Margin="0,8,0,0">
+                                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <ui:Button Content="تعبئة أصناف الكتالوج" Appearance="Secondary" Height="32" Margin="0,0,8,4"
+                                                   Command="{Binding PopulateDesktopAuditSheetCommand}" />
+                                        <ui:Button Content="احتساب المجموع للأرضية الفعلية" Appearance="Primary" Height="32" Margin="0,0,0,4"
+                                                   Command="{Binding RecalculateFloorFromAuditLinesCommand}" />
+                                    </WrapPanel>
+                                    <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding PendingClosingAuditLines}" MaxHeight="165">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName}" IsReadOnly="True" Width="1.5*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                            <DataGridTextColumn Header="الكمية الفعلية" Binding="{Binding ActualQty, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="90" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="سعر البيع" Binding="{Binding UnitSellValue, StringFormat=N2}" IsReadOnly="True" Width="85" ElementStyle="{StaticResource LtrCellStyle}" />
+                                            <DataGridTextColumn Header="القيمة" Binding="{Binding VarianceAmount, StringFormat=N2}" IsReadOnly="True" Width="90" ElementStyle="{StaticResource LtrCellStyle}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </Border>
                 </StackPanel>

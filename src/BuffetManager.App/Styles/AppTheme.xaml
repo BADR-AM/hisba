@@ -8,15 +8,17 @@
     <!-- مصفوفة رموز التصميم المعتمدة (Brand Identity v1.2) -->
     <Color x:Key="AccentEmeraldColor">#10B981</Color>
     <Color x:Key="AccentEmeraldHoverColor">#059669</Color>
+    <Color x:Key="AccentEmeraldButtonColor">#047857</Color>
     <Color x:Key="AccentBlueColor">#38BDF8</Color>
-    <Color x:Key="AccentGreenColor">#059669</Color>
+    <Color x:Key="AccentGreenColor">#34D399</Color>
     <Color x:Key="AccentAmberColor">#F59E0B</Color>
-    <Color x:Key="AccentRedColor">#EF4444</Color>
+    <Color x:Key="AccentRedColor">#F87171</Color>
     <Color x:Key="AccentCyanColor">#06B6D4</Color>
     <Color x:Key="AccentPurpleColor">#8B5CF6</Color>
 
     <SolidColorBrush x:Key="AccentEmeraldBrush" Color="{StaticResource AccentEmeraldColor}" />
     <SolidColorBrush x:Key="AccentEmeraldHoverBrush" Color="{StaticResource AccentEmeraldHoverColor}" />
+    <SolidColorBrush x:Key="AccentEmeraldButtonBrush" Color="{StaticResource AccentEmeraldButtonColor}" />
     <SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlueColor}" />
     <SolidColorBrush x:Key="AccentGreenBrush" Color="{StaticResource AccentGreenColor}" />
     <SolidColorBrush x:Key="AccentAmberBrush" Color="{StaticResource AccentAmberColor}" />
@@ -161,8 +163,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource AccentEmeraldBrush}" />
-                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                            <Setter TargetName="TabBorder" Property="Background" Value="#047857" />
+                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="#047857" />
                             <Setter Property="Foreground" Value="White" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -177,6 +179,39 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+
+    <Style x:Key="LtrEditingTextBoxStyle" TargetType="TextBox">
+        <Setter Property="FlowDirection" Value="LeftToRight" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FontFamily" Value="{StaticResource NumericFontFamily}" />
+    </Style>
+
+    <Style x:Key="StatusBannerBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="#1E10B981" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12,8" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                <Setter Property="Background" Value="#24EF4444" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentRedBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="StatusBannerTextStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="RtlCellStyle" TargetType="TextBlock">

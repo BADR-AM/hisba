@@ -5,13 +5,14 @@
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="*" MinHeight="300" />
         </Grid.RowDefinitions>
 
         <!-- Header & Primary Actions -->
@@ -28,11 +29,11 @@
             </StackPanel>
 
             <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <ui:Button Background="#10B981" BorderBrush="#10B981" Foreground="White" Height="38" Padding="14,0" Margin="0,0,8,4"
+                <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Height="38" Padding="14,0" Margin="0,0,8,4"
                            Click="NewInvoiceWizard_Click">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
-                        <TextBlock Text="+ فاتورة جديدة (معالج سهل)" FontWeight="Bold" Foreground="White" />
+                        <TextBlock Text="فاتورة جديدة (معالج سهل)" FontWeight="Bold" Foreground="White" />
                     </StackPanel>
                 </ui:Button>
 
@@ -168,55 +169,44 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="155" />
-                    <ColumnDefinition Width="8" />
-                    <ColumnDefinition Width="220" />
-                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="{Binding InvoiceHistory.Count, StringFormat='إجمالي فواتير الدورة: {0} فاتورة'}"
+                <TextBlock Grid.Column="0" Text="{Binding InvoiceHistory.Count, StringFormat='إجمالي الفواتير: {0} فاتورة'}"
                            FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
 
-                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableSourceFilters}" SelectedItem="{Binding HistorySourceFilter}" Height="36" />
-
-                <ui:TextBox Grid.Column="4" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="ابحث برقم البيان أو اسم صنف..." Height="36" KeyDown="SearchBox_KeyDown" />
-
-                <ui:Button Grid.Column="6" Content="بحث" Appearance="Secondary" Height="36" Command="{Binding LoadHistoryCommand}" />
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ComboBox Width="155" ItemsSource="{Binding HistoryCycles}" SelectedItem="{Binding SelectedHistoryCycle}" DisplayMemberPath="Name" Height="36" Margin="0,0,8,4" ToolTip="اختر الدورة" />
+                    <ComboBox Width="145" ItemsSource="{Binding AvailableSourceFilters}" SelectedItem="{Binding HistorySourceFilter}" Height="36" Margin="0,0,8,4" />
+                    <ui:TextBox Width="210" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="ابحث برقم البيان أو اسم صنف..." Height="36" Margin="0,0,8,4" KeyDown="SearchBox_KeyDown" />
+                    <ui:Button Content="بحث" Appearance="Secondary" Height="36" Margin="0,0,0,4" Command="{Binding LoadHistoryCommand}" />
+                </WrapPanel>
             </Grid>
         </Border>
 
         <!-- Visible Status Banner -->
         <Border Grid.Row="3"
-                Background="#1E10B981"
-                BorderBrush="{DynamicResource AccentEmeraldBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,8"
+                Style="{StaticResource StatusBannerBorderStyle}"
                 Margin="0,0,0,10"
                 Visibility="{Binding StatusMessage, Converter={StaticResource NotEmptyToVis}}">
             <TextBlock Text="{Binding StatusMessage}"
-                       Foreground="{DynamicResource AccentEmeraldBrush}"
-                       FontSize="12.5"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
         <!-- Full-Height Invoice History List -->
         <Border Grid.Row="4" Style="{StaticResource ModernCardStyle}" Padding="12">
             <Grid>
-                <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding InvoiceHistory}" IsReadOnly="True">
+                <DataGrid Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding InvoiceHistory}" IsReadOnly="True" MinHeight="260">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="النوع" Binding="{Binding SourceType, Converter={StaticResource EnumArabic}}" Width="1.2*" ElementStyle="{StaticResource RtlCellStyle}" />
-                        <DataGridTextColumn Header="المورد" Binding="{Binding Supplier.Name}" Width="1.25*" ElementStyle="{StaticResource RtlCellStyle}" />
-                        <DataGridTextColumn Header="البيان" Binding="{Binding StatementNumber}" Width="0.6*" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptNumber}" Width="0.65*" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="0.85*" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTextColumn Header="الربح" Binding="{Binding ProfitMargin, StringFormat=N2}" Width="0.8*" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="التاريخ" Binding="{Binding InvoiceDate, StringFormat='yyyy-MM-dd'}" Width="0.85*" MinWidth="92" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="النوع" Binding="{Binding SourceType, Converter={StaticResource EnumArabic}}" Width="1.2*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
+                        <DataGridTextColumn Header="المورد" Binding="{Binding Supplier.Name}" Width="1.25*" MinWidth="110" ElementStyle="{StaticResource RtlCellStyle}" />
+                        <DataGridTextColumn Header="البيان" Binding="{Binding StatementNumber}" Width="0.6*" MinWidth="65" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptNumber}" Width="0.65*" MinWidth="68" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="0.85*" MinWidth="82" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="0.85*" MinWidth="82" ElementStyle="{StaticResource LtrCellStyle}" />
+                        <DataGridTextColumn Header="الربح" Binding="{Binding ProfitMargin, StringFormat=N2}" Width="0.8*" MinWidth="78" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                         <DataGridTemplateColumn Header="إجراءات" Width="230">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -257,4 +247,5 @@
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

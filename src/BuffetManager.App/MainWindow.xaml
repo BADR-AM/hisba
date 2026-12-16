@@ -5,10 +5,10 @@
                  xmlns:controls="clr-namespace:BuffetManager.App.Controls"
                  Title="حِسبة — إدارة الحسابات والتربيح"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="1240"
-                 Height="740"
-                 MinWidth="1024"
-                 MinHeight="640"
+                 Width="1180"
+                 Height="670"
+                 MinWidth="980"
+                 MinHeight="600"
                  WindowStartupLocation="CenterScreen"
                  FontFamily="{StaticResource AppFontFamily}"
                  Background="{DynamicResource PageBgBrush}"
@@ -48,8 +48,8 @@
                                 <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#10B981" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#10B981" />
+                                <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#047857" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -395,7 +395,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v3.1.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="LeftToRight" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v3.2.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
             </Grid>
         </Border>
     </Grid>

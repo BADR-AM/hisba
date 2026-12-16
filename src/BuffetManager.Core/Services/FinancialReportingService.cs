@@ -201,6 +201,9 @@ public class FinancialReportingService
             .ToListAsync();
 
         var returns = await _db.Returns
+            .Include(r => r.Lines)
+            .ThenInclude(l => l.CatalogItem)
+            .ThenInclude(ci => ci!.Category)
             .Where(r => r.CycleId == cycleId && r.ReturnDate.Date >= from && r.ReturnDate.Date <= to)
             .ToListAsync();
 
@@ -216,7 +219,7 @@ public class FinancialReportingService
             .Where(a => a.CycleId == cycleId && !a.IsDraft && a.AuditDate.Date >= from && a.AuditDate.Date <= to)
             .ToListAsync();
 
-        var startFloor = from <= DateTime.MinValue.AddDays(1) || from.AddDays(-1) < cycle.StartDate.Date
+        var startFloor = from <= DateTime.MinValue.AddDays(1)
             ? cycle.OpeningFloor
             : await _ledger.ComputeFloorBalanceAsync(cycleId, from.AddDays(-1));
         var endFloor = await _ledger.ComputeFloorBalanceAsync(cycleId, to == DateTime.MaxValue.Date ? null : to);
@@ -239,20 +242,47 @@ public class FinancialReportingService
         var extCashRefunds = returns.Where(r => r.SourceType == ReturnSourceType.External).Sum(r => r.CashRefunded);
         var totalNetCash = totalSalesDeducted - totalExtPaid + extCashRefunds;
 
-        var categoryGroups = allGoodsLines
-            .GroupBy(l => new
+        var categoryAcc = new Dictionary<string, CategoryProfitRow>(StringComparer.Ordinal);
+        foreach (var l in allGoodsLines)
+        {
+            var catName = l.Category?.Name ?? "أصناف غير مصنفة";
+            var isGroup = l.Category?.IsProfitGroup ?? false;
+            if (!categoryAcc.TryGetValue(catName, out var row))
             {
-                Name = l.Category?.Name ?? "أصناف غير مصنفة",
-                IsGroup = l.Category?.IsProfitGroup ?? false
-            })
-            .Select(g => new CategoryProfitRow
+                row = new CategoryProfitRow { CategoryName = catName, IsProfitGroup = isGroup };
+                categoryAcc[catName] = row;
+            }
+            if (l.PricingMode == PricingMode.ConsumableZero)
+                row.ConsumablesCost += l.TotalCost;
+            else
+                row.GoodsCost += l.TotalCost;
+            row.TotalSellValue += l.TotalSellValue;
+        }
+
+        // Subtract itemized returns / waste from their respective categories
+        foreach (var ret in returns)
+        {
+            foreach (var rl in ret.Lines)
             {
-                CategoryName = g.Key.Name,
-                IsProfitGroup = g.Key.IsGroup,
-                GoodsCost = g.Where(l => l.PricingMode != PricingMode.ConsumableZero).Sum(l => l.TotalCost),
-                ConsumablesCost = g.Where(l => l.PricingMode == PricingMode.ConsumableZero).Sum(l => l.TotalCost),
-                TotalSellValue = g.Sum(l => l.TotalSellValue)
-            })
+                var catName = rl.CatalogItem?.Category?.Name ?? "أصناف غير مصنفة";
+                var isGroup = rl.CatalogItem?.Category?.IsProfitGroup ?? false;
+                if (!categoryAcc.TryGetValue(catName, out var row))
+                {
+                    row = new CategoryProfitRow { CategoryName = catName, IsProfitGroup = isGroup };
+                    categoryAcc[catName] = row;
+                }
+                if (ret.SourceType != ReturnSourceType.WasteOrDamage)
+                {
+                    if (rl.CatalogItem?.PricingMode == PricingMode.ConsumableZero)
+                        row.ConsumablesCost -= rl.TotalCost;
+                    else
+                        row.GoodsCost -= rl.TotalCost;
+                }
+                row.TotalSellValue -= rl.TotalSellValue;
+            }
+        }
+
+        var categoryGroups = categoryAcc.Values
             .OrderByDescending(c => c.NetProfit)
             .ToList();
 
@@ -304,27 +334,27 @@ public class FinancialReportingService
             .Where(p => p.CycleId == cycleId)
             .ToListAsync();
 
-        var events = new List<(DateTime Date, int Order, string Type, string Ref, decimal Debit, decimal Credit, string? Notes)>();
+        var events = new List<(DateTime Date, int Order, int EntityId, string Type, string Ref, decimal Debit, decimal Credit, string? Notes)>();
 
         foreach (var inv in invoices)
         {
             var refStr = string.IsNullOrWhiteSpace(inv.StatementNumber)
                 ? $"فاتورة #{inv.Id}"
                 : $"بيان {inv.StatementNumber}" + (string.IsNullOrWhiteSpace(inv.ReceiptNumber) ? "" : $" / إيصال {inv.ReceiptNumber}");
-            events.Add((inv.InvoiceDate.Date, 1, "فاتورة جمعية", refStr, inv.TotalCost, 0m, inv.Notes));
+            events.Add((inv.InvoiceDate.Date, 1, inv.Id, "فاتورة جمعية", refStr, inv.TotalCost, 0m, inv.Notes));
         }
 
         foreach (var ret in returns)
         {
-            events.Add((ret.ReturnDate.Date, 2, "مرتجع للجمعية", ret.Description, 0m, ret.TotalCostReturned, ret.Notes));
+            events.Add((ret.ReturnDate.Date, 2, ret.Id, "مرتجع للجمعية", ret.Description, 0m, ret.TotalCostReturned, ret.Notes));
         }
 
         foreach (var pay in payments)
         {
-            events.Add((pay.PaymentDate.Date, 3, "دفعة سداد آجل", pay.ReceiptRef ?? $"سداد #{pay.Id}", 0m, pay.Amount, pay.Notes));
+            events.Add((pay.PaymentDate.Date, 3, pay.Id, "دفعة سداد آجل", pay.ReceiptRef ?? $"سداد #{pay.Id}", 0m, pay.Amount, pay.Notes));
         }
 
-        var ordered = events.OrderBy(e => e.Date).ThenBy(e => e.Order).ToList();
+        var ordered = events.OrderBy(e => e.Date).ThenBy(e => e.Order).ThenBy(e => e.EntityId).ToList();
 
         decimal running = cycle.OpeningGameyaDebt;
         var rows = new List<GameyaStatementRow>();
@@ -410,7 +440,7 @@ public class FinancialReportingService
         {
             var effectiveEnd = (cycle.EndDate ?? DateTime.Today).Date;
             int activeDays = Math.Max(1, (effectiveEnd - cycle.StartDate.Date).Days + 1);
-            var profitReport = await GetGeneralProfitReportAsync(cycle.Id, cycle.StartDate, effectiveEnd, cycle.Name);
+            var profitReport = await GetGeneralProfitReportAsync(cycle.Id, DateTime.MinValue, DateTime.MaxValue, cycle.Name);
 
             var purchasesCost = profitReport.TotalInvoicesCost;
             var wasteAmount = profitReport.WasteSellLoss;

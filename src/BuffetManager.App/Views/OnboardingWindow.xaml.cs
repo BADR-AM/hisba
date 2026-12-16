@@ -1,6 +1,7 @@
 using System.Windows;
 using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
+using BuffetManager.Core.Services;
 using Microsoft.Win32;
 using Wpf.Ui.Controls;
 
@@ -9,6 +10,7 @@ namespace BuffetManager.App.Views;
 public partial class OnboardingWindow : FluentWindow
 {
     private readonly OnboardingViewModel _vm;
+    private bool _isSubmitting;
 
     public OnboardingWindow(OnboardingViewModel vm)
     {
@@ -46,6 +48,9 @@ public partial class OnboardingWindow : FluentWindow
 
     private async void Finish_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSubmitting) return;
+        _isSubmitting = true;
+        if (sender is UIElement btn) btn.IsEnabled = false;
         try
         {
             if (await _vm.CompleteAndSaveTransactionAsync())
@@ -56,12 +61,21 @@ public partial class OnboardingWindow : FluentWindow
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("OnboardingWindow.Finish", "Failed onboarding save", ex);
             _vm.ValidationMessage = $"تعذر حفظ الإعدادات الأولية: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            if (sender is UIElement btn2) btn2.IsEnabled = true;
         }
     }
 
     private async void Skip_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSubmitting) return;
+        _isSubmitting = true;
+        if (sender is UIElement btn) btn.IsEnabled = false;
         try
         {
             await _vm.SkipAndMarkCompletedAsync();
@@ -70,7 +84,13 @@ public partial class OnboardingWindow : FluentWindow
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("OnboardingWindow.Skip", "Failed onboarding skip", ex);
             _vm.ValidationMessage = $"تعذر تخطي المعالج: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            if (sender is UIElement btn2) btn2.IsEnabled = true;
         }
     }
 }

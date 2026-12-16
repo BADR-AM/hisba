@@ -115,14 +115,16 @@ public class NullOrEmptyToVisibilityConverter : IValueConverter
 
 public class PositiveNegativeBrushConverter : IValueConverter
 {
-    private static readonly SolidColorBrush PositiveBrush = new(Color.FromRgb(0x10, 0xB9, 0x81));
-    private static readonly SolidColorBrush NegativeBrush = new(Color.FromRgb(0xEF, 0x44, 0x44));
+    private static readonly SolidColorBrush PositiveFallback = new(Color.FromRgb(0x34, 0xD3, 0x99));
+    private static readonly SolidColorBrush NegativeFallback = new(Color.FromRgb(0xF8, 0x71, 0x71));
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is decimal d)
-            return d >= 0 ? PositiveBrush : NegativeBrush;
-        return PositiveBrush;
+        bool isPositive = value is not decimal d || d >= 0;
+        var key = isPositive ? "AccentGreenBrush" : "AccentRedBrush";
+        if (Application.Current?.TryFindResource(key) is Brush dynamicBrush)
+            return dynamicBrush;
+        return isPositive ? PositiveFallback : NegativeFallback;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

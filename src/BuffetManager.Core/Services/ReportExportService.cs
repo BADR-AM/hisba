@@ -88,12 +88,14 @@ public static class ReportExportService
                     {
                         table.ColumnsDefinition(cols =>
                         {
-                            cols.ConstantColumn(65); // التاريخ
+                            cols.ConstantColumn(62); // التاريخ
                             cols.RelativeColumn();   // جمعية تكلفة
                             cols.RelativeColumn();   // جمعية متربح
                             cols.RelativeColumn();   // خارجي فوري
                             cols.RelativeColumn();   // مصروفات
+                            cols.RelativeColumn();   // إضافة للأرضية
                             cols.RelativeColumn();   // مرتجعات
+                            cols.RelativeColumn();   // كاش مسترد
                             cols.RelativeColumn();   // مبيعات مخصومة
                             cols.RelativeColumn();   // صافي الكاش
                             cols.RelativeColumn();   // سداد جمعية
@@ -102,33 +104,35 @@ public static class ReportExportService
                         });
 
                         static IContainer HeaderCell(IContainer c) =>
-                            c.Background("#0F172A").Padding(5).AlignCenter().AlignMiddle();
+                            c.Background("#0F172A").Padding(4).AlignCenter().AlignMiddle();
 
                         static IContainer BodyCell(IContainer c, string bg) =>
-                            c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter().AlignMiddle();
+                            c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(3.5f).AlignCenter().AlignMiddle();
 
                         table.Header(h =>
                         {
                             string[] headers =
                             {
                                 "التاريخ", "جمعية (تكلفة)", "جمعية (متربح)", "خارجي (فوري)",
-                                "مصروفات", "مرتجعات", "مبيعات مخصومة", "صافي الكاش",
+                                "مصروفات", "مضاف للأرضية", "مرتجعات", "كاش مسترد", "مبيعات مخصومة", "صافي الكاش",
                                 "سداد جمعية", "الأرضية", "دين الجمعية"
                             };
                             foreach (var hdr in headers)
-                                h.Cell().Element(HeaderCell).Text(hdr).Bold().FontSize(8).FontColor(Colors.White);
+                                h.Cell().Element(HeaderCell).Text(hdr).Bold().FontSize(7.5f).FontColor(Colors.White);
                         });
 
                         int idx = 0;
                         foreach (var row in report.Rows)
                         {
                             var bg = idx++ % 2 == 0 ? "#FFFFFF" : "#F8FAFC";
-                            table.Cell().Element(c => BodyCell(c, bg)).Text(row.Date.ToString("yyyy-MM-dd")).FontSize(8);
+                            table.Cell().Element(c => BodyCell(c, bg)).Text(row.Date.ToString("yyyy-MM-dd")).FontSize(7.5f);
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.GameyaInvoicesCost));
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.GameyaInvoicesSell));
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.ExternalGoodsCost)).FontColor("#DC2626");
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.OperatingExpenses)).FontColor("#DC2626");
+                            table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.TotalFloorAdded)).FontColor("#1D4ED8");
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.ReturnsSellDeducted));
+                            table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.CashRefunded)).FontColor("#059669");
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.FloorSalesDeducted)).Bold();
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.NetCashCollected)).Bold().FontColor("#059669");
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.GameyaPaymentsMade));
@@ -136,18 +140,20 @@ public static class ReportExportService
                             table.Cell().Element(c => BodyCell(c, bg)).Text(Fmt(row.GameyaDebtEndOfDay)).FontColor("#D97706");
                         }
 
-                        // Totals Row
+                        var totalCashRefunded = report.Rows.Sum(r => r.CashRefunded);
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text("الإجمالي").Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalGameyaCost)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalGameyaSell)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalExternalGoodsCost)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalOperatingExpenses)).Bold();
+                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalFloorAdded)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalReturnsDeducted)).Bold();
+                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(totalCashRefunded)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalFloorSalesDeducted)).Bold();
                         table.Cell().Element(c => BodyCell(c, "#D1FAE5")).Text(Fmt(report.TotalNetCashCollected)).Bold().FontColor("#065F46");
                         table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(Fmt(report.TotalGameyaPayments)).Bold();
-                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text("-");
-                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text("-");
+                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(report.Rows.Any() ? Fmt(report.Rows[^1].FloorEndOfDay) : "-").Bold();
+                        table.Cell().Element(c => BodyCell(c, "#E2E8F0")).Text(report.Rows.Any() ? Fmt(report.Rows[^1].GameyaDebtEndOfDay) : "-").Bold();
                     });
 
                     col.Item().PaddingTop(10).Background("#F1F5F9").Padding(8).Text(
@@ -530,12 +536,12 @@ public static class ReportExportService
         var ws = wb.Worksheets.Add("الإيراد اليومي");
 
         ws.Cell(1, 1).Value = $"تقرير الإيراد اليومي الشهري — {report.MonthLabel} ({report.CycleName})";
-        ws.Range(1, 1, 1, 11).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+        ws.Range(1, 1, 1, 13).Merge().Style.Font.SetBold().Font.SetFontSize(13);
 
         string[] headers =
         {
             "التاريخ", "جمعية (تكلفة)", "جمعية (متربح)", "خارجي بضاعة (تكلفة)",
-            "مصروفات تشغيلية", "إضافة للأرضية", "مرتجعات مخصومة", "المبيعات المخصومة",
+            "مصروفات تشغيلية", "إضافة للأرضية", "مرتجعات مخصومة", "كاش مسترد", "المبيعات المخصومة",
             "صافي الكاش المستلم", "سداد الجمعية", "الأرضية آخر اليوم", "دين الجمعية آخر اليوم"
         };
 
@@ -558,12 +564,13 @@ public static class ReportExportService
             ws.Cell(r, 5).Value = row.OperatingExpenses;
             ws.Cell(r, 6).Value = row.TotalFloorAdded;
             ws.Cell(r, 7).Value = row.ReturnsSellDeducted;
-            ws.Cell(r, 8).Value = row.FloorSalesDeducted;
-            ws.Cell(r, 9).Value = row.NetCashCollected;
-            ws.Cell(r, 10).Value = row.GameyaPaymentsMade;
-            ws.Cell(r, 11).Value = row.FloorEndOfDay;
-            ws.Cell(r, 12).Value = row.GameyaDebtEndOfDay;
-            ws.Range(r, 2, r, 12).Style.NumberFormat.Format = "#,##0.00";
+            ws.Cell(r, 8).Value = row.CashRefunded;
+            ws.Cell(r, 9).Value = row.FloorSalesDeducted;
+            ws.Cell(r, 10).Value = row.NetCashCollected;
+            ws.Cell(r, 11).Value = row.GameyaPaymentsMade;
+            ws.Cell(r, 12).Value = row.FloorEndOfDay;
+            ws.Cell(r, 13).Value = row.GameyaDebtEndOfDay;
+            ws.Range(r, 2, r, 13).Style.NumberFormat.Format = "#,##0.00";
             r++;
         }
 
@@ -574,11 +581,14 @@ public static class ReportExportService
         ws.Cell(r, 5).Value = report.TotalOperatingExpenses;
         ws.Cell(r, 6).Value = report.TotalFloorAdded;
         ws.Cell(r, 7).Value = report.TotalReturnsDeducted;
-        ws.Cell(r, 8).Value = report.TotalFloorSalesDeducted;
-        ws.Cell(r, 9).Value = report.TotalNetCashCollected;
-        ws.Cell(r, 10).Value = report.TotalGameyaPayments;
-        ws.Range(r, 1, r, 12).Style.Font.Bold = true;
-        ws.Range(r, 2, r, 12).Style.NumberFormat.Format = "#,##0.00";
+        ws.Cell(r, 8).Value = report.Rows.Sum(x => x.CashRefunded);
+        ws.Cell(r, 9).Value = report.TotalFloorSalesDeducted;
+        ws.Cell(r, 10).Value = report.TotalNetCashCollected;
+        ws.Cell(r, 11).Value = report.TotalGameyaPayments;
+        ws.Cell(r, 12).Value = report.Rows.Any() ? report.Rows[^1].FloorEndOfDay : 0m;
+        ws.Cell(r, 13).Value = report.Rows.Any() ? report.Rows[^1].GameyaDebtEndOfDay : 0m;
+        ws.Range(r, 1, r, 13).Style.Font.Bold = true;
+        ws.Range(r, 2, r, 13).Style.NumberFormat.Format = "#,##0.00";
 
         ws.Columns().AdjustToContents();
         wb.SaveAs(outputPath);
@@ -606,7 +616,7 @@ public static class ReportExportService
             ("فواتير الجمعية (آجل)", report.GameyaCost, report.GameyaSell, report.GameyaMargin),
             ("فواتير خارجية (بضاعة تتربح)", report.ExternalGoodsCost, report.ExternalGoodsSell, report.ExternalGoodsMargin),
             ("خامات تشغيل بدون تربيح (داخل الفواتير)", report.ConsumablesCostIncluded, 0, 0),
-            ("أثر المرتجعات والهالك", report.GameyaReturnsCost + report.ExternalReturnsCost, report.GameyaReturnsSell + report.ExternalReturnsSell + report.WasteSellLoss, -report.TotalReturnsProfitImpact),
+            ("أثر المرتجعات والهالك (مع كاش مسترد " + Fmt(report.ExternalReturnsCashRefunded) + ")", report.GameyaReturnsCost + report.ExternalReturnsCashRefunded, report.GameyaReturnsSell + report.ExternalReturnsSell + report.WasteSellLoss, -report.TotalReturnsProfitImpact),
             ("مصروفات تشغيلية بدون بضاعة", report.OperatingExpensesCost, 0, -report.OperatingExpensesCost),
             ("فروقات الجرد الفعلي", 0, 0, report.InventoryAuditVariance),
             ("صافي الربح المحاسبي النهائي", report.TotalInvoicesCost + report.OperatingExpensesCost, report.TotalInvoicesSell, report.NetAccountingProfit)
@@ -634,7 +644,53 @@ public static class ReportExportService
         }
         ws.Row(r - 1).Style.Font.Bold = true;
 
+        r += 1;
+        ws.Cell(r, 1).Value = "التحقق المالي الشامل (أرصدة الأرضية والكاش والديون)";
+        ws.Range(r, 1, r, 4).Merge().Style.Font.SetBold();
+        r++;
+        ws.Cell(r, 1).Value = "أرضية أول المدة";
+        ws.Cell(r, 2).Value = report.PeriodStartFloor;
+        ws.Cell(r, 3).Value = "أرضية آخر المدة";
+        ws.Cell(r, 4).Value = report.PeriodEndFloor;
+        ws.Range(r, 1, r, 4).Style.NumberFormat.Format = "#,##0.00";
+        r++;
+        ws.Cell(r, 1).Value = "صافي الكاش المحصل";
+        ws.Cell(r, 2).Value = report.TotalNetCashCollected;
+        ws.Cell(r, 3).Value = "ربح معادلة التحقق";
+        ws.Cell(r, 4).Value = report.BalanceVerificationProfit;
+        ws.Range(r, 1, r, 4).Style.NumberFormat.Format = "#,##0.00";
+        ws.Row(r).Style.Font.Bold = true;
+
         ws.Columns().AdjustToContents();
+
+        if (report.CategoryBreakdown.Any())
+        {
+            var wsCat = wb.Worksheets.Add("تحليل المجموعات");
+            wsCat.Cell(1, 1).Value = $"تحليل الأرباح حسب المجموعات — {report.PeriodLabel}";
+            wsCat.Range(1, 1, 1, 6).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+            string[] catHeaders = { "المجموعة / الفئة", "تكلفة البضاعة", "تكلفة الخامات", "إجمالي المتربح", "صافي الربح", "الربح %" };
+            for (int i = 0; i < catHeaders.Length; i++)
+            {
+                var c = wsCat.Cell(3, i + 1);
+                c.Value = catHeaders[i];
+                c.Style.Font.Bold = true;
+                c.Style.Fill.BackgroundColor = XLColor.FromHtml("#334155");
+                c.Style.Font.FontColor = XLColor.White;
+            }
+            int cr = 4;
+            foreach (var cat in report.CategoryBreakdown)
+            {
+                wsCat.Cell(cr, 1).Value = cat.CategoryName;
+                wsCat.Cell(cr, 2).Value = cat.GoodsCost;
+                wsCat.Cell(cr, 3).Value = cat.ConsumablesCost;
+                wsCat.Cell(cr, 4).Value = cat.TotalSellValue;
+                wsCat.Cell(cr, 5).Value = cat.NetProfit;
+                wsCat.Cell(cr, 6).Value = $"{cat.ProfitPercent}%";
+                wsCat.Range(cr, 2, cr, 5).Style.NumberFormat.Format = "#,##0.00";
+                cr++;
+            }
+            wsCat.Columns().AdjustToContents();
+        }
 
         if (comparison != null && comparison.Cycles.Count >= 2)
         {
@@ -742,6 +798,40 @@ public static class ReportExportService
                             }
                         });
                     }
+
+                    if (report.TopWasteItems.Any())
+                    {
+                        col.Item().PaddingTop(6).Text("ثالثاً: أكثر البنود والأصناف هالكاً").Bold().FontSize(11).FontColor("#B91C1C");
+                        col.Item().Table(t =>
+                        {
+                            t.ColumnsDefinition(c =>
+                            {
+                                c.RelativeColumn(1.6f);
+                                c.RelativeColumn(1.1f);
+                                c.RelativeColumn();
+                                c.RelativeColumn();
+                            });
+
+                            static IContainer HdrW(IContainer c) => c.Background("#7F1D1D").Padding(5).AlignCenter();
+                            static IContainer CellW(IContainer c, string bg) => c.Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignCenter();
+
+                            t.Header(h =>
+                            {
+                                foreach (var hdr in new[] { "البند / السبب", "الدورة", "تكلفة الهالك", "القيمة المتربحة" })
+                                    h.Cell().Element(HdrW).Text(hdr).Bold().FontSize(8.5f).FontColor(Colors.White);
+                            });
+
+                            int idx3 = 0;
+                            foreach (var w in report.TopWasteItems)
+                            {
+                                var bg = idx3++ % 2 == 0 ? "#FFFFFF" : "#FEF2F2";
+                                t.Cell().Element(x => CellW(x, bg)).Text(w.ItemName).Bold();
+                                t.Cell().Element(x => CellW(x, bg)).Text(w.CycleName);
+                                t.Cell().Element(x => CellW(x, bg)).Text(Fmt(w.WasteCost));
+                                t.Cell().Element(x => CellW(x, bg)).Text(Fmt(w.WasteSellValue)).FontColor("#DC2626").Bold();
+                            }
+                        });
+                    }
                 });
 
                 page.Footer().AlignCenter().Text(t =>
@@ -786,6 +876,33 @@ public static class ReportExportService
             cr++;
         }
         wsCat.Columns().AdjustToContents();
+
+        if (report.TopWasteItems.Any())
+        {
+            var wsW = wb.Worksheets.Add("أكثر الهالك");
+            wsW.Cell(1, 1).Value = "أكثر البنود والأصناف هالكاً";
+            wsW.Range(1, 1, 1, 4).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+            string[] wHeaders = { "البند / السبب", "الدورة", "تكلفة الهالك", "القيمة المتربحة" };
+            for (int i = 0; i < wHeaders.Length; i++)
+            {
+                var c = wsW.Cell(3, i + 1);
+                c.Value = wHeaders[i];
+                c.Style.Font.Bold = true;
+                c.Style.Fill.BackgroundColor = XLColor.FromHtml("#7F1D1D");
+                c.Style.Font.FontColor = XLColor.White;
+            }
+            int wr = 4;
+            foreach (var w in report.TopWasteItems)
+            {
+                wsW.Cell(wr, 1).Value = w.ItemName;
+                wsW.Cell(wr, 2).Value = w.CycleName;
+                wsW.Cell(wr, 3).Value = w.WasteCost;
+                wsW.Cell(wr, 4).Value = w.WasteSellValue;
+                wsW.Range(wr, 3, wr, 4).Style.NumberFormat.Format = "#,##0.00";
+                wr++;
+            }
+            wsW.Columns().AdjustToContents();
+        }
 
         wb.SaveAs(outputPath);
     }
@@ -944,19 +1061,33 @@ public static class ReportExportService
         var ws = wb.Worksheets.Add("كشف حساب الجمعية");
 
         ws.Cell(1, 1).Value = $"كشف حساب دين الجمعية — {report.CycleName}";
-        ws.Range(1, 1, 1, 7).Merge().Style.Font.SetBold().Font.SetFontSize(13);
+        ws.Range(1, 1, 1, 8).Merge().Style.Font.SetBold().Font.SetFontSize(13);
 
-        string[] headers = { "التاريخ", "الحركة", "البيان/المرجع", "الرصيد قبل", "مدين (+)", "دائن (-)", "الرصيد بعد" };
+        ws.Cell(2, 1).Value = "افتتاحي:";
+        ws.Cell(2, 2).Value = report.OpeningDebt;
+        ws.Cell(2, 3).Value = "مسحوبات:";
+        ws.Cell(2, 4).Value = report.TotalInvoicesDebit;
+        ws.Cell(2, 5).Value = "مرتجع:";
+        ws.Cell(2, 6).Value = report.TotalReturnsCredit;
+        ws.Cell(2, 7).Value = "سداد:";
+        ws.Cell(2, 8).Value = report.TotalPaymentsCredit;
+        ws.Range(2, 1, 2, 8).Style.Font.Bold = true;
+        ws.Range(2, 2, 2, 2).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(2, 4, 2, 4).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(2, 6, 2, 6).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(2, 8, 2, 8).Style.NumberFormat.Format = "#,##0.00";
+
+        string[] headers = { "التاريخ", "الحركة", "البيان/المرجع", "الرصيد قبل", "مدين (+)", "دائن (-)", "الرصيد بعد", "ملاحظات" };
         for (int i = 0; i < headers.Length; i++)
         {
-            var c = ws.Cell(3, i + 1);
+            var c = ws.Cell(4, i + 1);
             c.Value = headers[i];
             c.Style.Font.Bold = true;
             c.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             c.Style.Font.FontColor = XLColor.White;
         }
 
-        int r = 4;
+        int r = 5;
         foreach (var row in report.Rows)
         {
             ws.Cell(r, 1).Value = row.Date.ToString("yyyy-MM-dd");
@@ -966,9 +1097,15 @@ public static class ReportExportService
             ws.Cell(r, 5).Value = row.DebitAdded;
             ws.Cell(r, 6).Value = row.CreditDeducted;
             ws.Cell(r, 7).Value = row.BalanceAfter;
+            ws.Cell(r, 8).Value = row.Notes ?? string.Empty;
             ws.Range(r, 4, r, 7).Style.NumberFormat.Format = "#,##0.00";
             r++;
         }
+
+        ws.Cell(r, 1).Value = "الرصيد الختامي المتبقي";
+        ws.Cell(r, 7).Value = report.ClosingDebt;
+        ws.Range(r, 1, r, 8).Style.Font.Bold = true;
+        ws.Cell(r, 7).Style.NumberFormat.Format = "#,##0.00";
 
         ws.Columns().AdjustToContents();
         wb.SaveAs(outputPath);
