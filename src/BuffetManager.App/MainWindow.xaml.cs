@@ -165,6 +165,18 @@ public partial class MainWindow : FluentWindow
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.M && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            OpenVoiceDraftDialog();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.I && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            OpenAskHisbaDialog();
+            e.Handled = true;
+            return;
+        }
 
         switch (e.Key)
         {
@@ -427,6 +439,8 @@ public partial class MainWindow : FluentWindow
         NavLabelSettings.Visibility = textVis;
         NavShortcutSettings.Visibility = textVis;
 
+        AskHisbaLabel.Visibility = textVis;
+        VoiceDraftLabel.Visibility = textVis;
         CommandPaletteLabel.Visibility = textVis;
         QuickBackupText.Visibility = textVis;
         ThemeButtonText.Visibility = textVis;
@@ -441,6 +455,8 @@ public partial class MainWindow : FluentWindow
         NavIconReports.Margin = iconMargin;
         NavIconCycles.Margin = iconMargin;
         NavIconSettings.Margin = iconMargin;
+        AskHisbaIcon.Margin = isCompact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
+        VoiceDraftIcon.Margin = isCompact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
         CommandPaletteIcon.Margin = footerMargin;
         QuickBackupIcon.Margin = footerMargin;
         ThemeToggleIcon.Margin = footerMargin;
@@ -453,6 +469,59 @@ public partial class MainWindow : FluentWindow
         var nextCompact = !_isSidebarCollapsed;
         _manualCompactOverride = nextCompact;
         SetSidebarCompactState(nextCompact);
+    }
+
+    private void AskHisbaButton_Click(object sender, RoutedEventArgs e) => OpenAskHisbaDialog();
+
+    private void VoiceDraftButton_Click(object sender, RoutedEventArgs e) => OpenVoiceDraftDialog();
+
+    private void OpenAskHisbaDialog()
+    {
+        if (_appState.IsModalDialogOpen) return;
+        _appState.IsModalDialogOpen = true;
+        try
+        {
+            var dlg = new Controls.AskHisbaDialog(
+                App.Services.GetRequiredService<BuffetManager.Core.OfflineAi.LocalAiAssistantService>(),
+                App.Services.GetRequiredService<BuffetManager.Core.OfflineAi.ILocalAiProvider>())
+            {
+                Owner = this
+            };
+            dlg.ShowDialog();
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
+        }
+    }
+
+    private void OpenVoiceDraftDialog()
+    {
+        if (_appState.IsModalDialogOpen) return;
+        _appState.IsModalDialogOpen = true;
+        BuffetManager.Core.OfflineAi.VoiceCommandDraft? accepted = null;
+        try
+        {
+            var dlg = new Controls.VoiceDraftDialog(
+                _dbFactory,
+                App.Services.GetRequiredService<BuffetManager.Core.OfflineAi.VoiceCommandService>())
+            {
+                Owner = this
+            };
+            if (dlg.ShowDialog() == true)
+                accepted = dlg.AcceptedDraft;
+        }
+        finally
+        {
+            _appState.IsModalDialogOpen = false;
+        }
+
+        if (accepted == null) return;
+        _appState.PendingVoiceDraft = accepted;
+        if (accepted.Intent == BuffetManager.Core.OfflineAi.VoiceDraftIntent.DailySettlementDraft)
+            _appState.RequestNavigate("settlement", "VoiceDraft");
+        else if (accepted.Intent == BuffetManager.Core.OfflineAi.VoiceDraftIntent.InvoiceDraft)
+            _appState.RequestNavigate("invoices", "VoiceDraft");
     }
 
     private void CommandPaletteButton_Click(object sender, RoutedEventArgs e) => OpenCommandPalette();
@@ -485,6 +554,12 @@ public partial class MainWindow : FluentWindow
                 break;
             case "theme":
                 ThemeToggleButton_Click(this, new RoutedEventArgs());
+                break;
+            case "ask-hisba":
+                OpenAskHisbaDialog();
+                break;
+            case "voice-draft":
+                OpenVoiceDraftDialog();
                 break;
             case "server":
                 App.SetLocalSyncServerEnabled(!_syncServer.IsRunning);

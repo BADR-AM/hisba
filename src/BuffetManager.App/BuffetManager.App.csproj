@@ -27,7 +27,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>Hisba</AssemblyName>
-    <Version>3.4.0</Version>
+    <Version>4.0.0</Version>
     <ApplicationIcon>Resources\Hisba.ico</ApplicationIcon>
     <AssemblyTitle>حِسبة | HISBA</AssemblyTitle>
     <Product>حِسبة — إدارة الحسابات والتربيح</Product>

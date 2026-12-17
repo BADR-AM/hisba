@@ -4,6 +4,7 @@ using System.IO;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
+using BuffetManager.Core.OfflineAi;
 using BuffetManager.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -28,6 +29,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly GeminiInvoiceScannerService _scanner;
     private readonly LocalSyncServerService _syncServer;
     private readonly AppUpdateService _updateService;
+    private readonly ModelManagerService _modelManager;
+    private readonly ILocalAiProvider _localAi;
     private UpdateInfo? _pendingUpdateInfo;
     private string? _pendingInstallerUrl;
     private CancellationTokenSource? _auditSearchCts;
@@ -41,13 +44,17 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         AppStateService appState,
         GeminiInvoiceScannerService scanner,
         LocalSyncServerService syncServer,
-        AppUpdateService updateService)
+        AppUpdateService updateService,
+        ModelManagerService modelManager,
+        ILocalAiProvider localAi)
     {
         _dbFactory = dbFactory;
         _appState = appState;
         _scanner = scanner;
         _syncServer = syncServer;
         _updateService = updateService;
+        _modelManager = modelManager;
+        _localAi = localAi;
         _appVersionDisplay = $"v{_updateService.CurrentVersion}";
         Attach();
     }
@@ -136,6 +143,18 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<string> AvailableGeminiModels { get; } = new(GeminiInvoiceScannerService.RecommendedModels);
 
+    // Offline AI Suite (#28, #29, #30, ModelManagerService)
+    [ObservableProperty] private string _ollamaEndpoint = "http://localhost:11434";
+    [ObservableProperty] private string _ollamaChatModel = "qwen2.5:7b";
+    [ObservableProperty] private string _ollamaVisionModel = "qwen2.5vl";
+    [ObservableProperty] private bool _enableOfflineOcrFallback = true;
+    [ObservableProperty] private string _ollamaStatusText = string.Empty;
+    [ObservableProperty] private ObservableCollection<ManagedAiModelInfo> _managedModels = new();
+    [ObservableProperty] private string _modelsDiskUsageText = "0 MB";
+    [ObservableProperty] private bool _isDownloadingModel;
+    [ObservableProperty] private double _modelDownloadPercent;
+    [ObservableProperty] private string _modelDownloadStatus = string.Empty;
+
     // Change Password
     [ObservableProperty] private string _currentPassword = string.Empty;
     [ObservableProperty] private string _newPassword = string.Empty;
@@ -210,6 +229,13 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         PrinterSerialPort = printerCfg.SerialPortName;
         PrinterSerialBaudRate = printerCfg.SerialBaudRate;
         PrinterSharedPath = printerCfg.SharedOrDevicePath;
+
+        var offlineAiCfg = _modelManager.LoadConfig();
+        OllamaEndpoint = offlineAiCfg.OllamaEndpoint;
+        OllamaChatModel = offlineAiCfg.OllamaChatModel;
+        OllamaVisionModel = offlineAiCfg.OllamaVisionModel;
+        EnableOfflineOcrFallback = offlineAiCfg.EnableOfflineOcrFallback;
+        RefreshManagedModelsList();
 
         RefreshSyncSecurityInfo();
         await RefreshAuditLogsAsync();
@@ -807,6 +833,79 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         finally
         {
             IsPrintingReceipt = false;
+        }
+    }
+
+    private void RefreshManagedModelsList()
+    {
+        ManagedModels = new ObservableCollection<ManagedAiModelInfo>(_modelManager.ListManagedModels());
+        double mb = _modelManager.GetTotalDiskUsageBytes() / (1024.0 * 1024.0);
+        ModelsDiskUsageText = $"{mb:N1} MB ({_modelManager.ModelsDirectory})";
+    }
+
+    [RelayCommand]
+    private void SaveOfflineAiConfig()
+    {
+        var current = _modelManager.LoadConfig();
+        current.OllamaEndpoint = OllamaEndpoint;
+        current.OllamaChatModel = OllamaChatModel;
+        current.OllamaVisionModel = OllamaVisionModel;
+        current.EnableOfflineOcrFallback = EnableOfflineOcrFallback;
+        _modelManager.SaveConfig(current);
+        SetStatus("تم حفظ إعدادات الذكاء الاصطناعي المحلي بنجاح.");
+        _appState.ShowToast(StatusMessage);
+    }
+
+    [RelayCommand]
+    private async Task CheckOllamaConnectionAsync()
+    {
+        SaveOfflineAiConfig();
+        OllamaStatusText = "جاري فحص اتصال Ollama المحلي...";
+        var avail = await _localAi.CheckAvailabilityAsync();
+        OllamaStatusText = avail.IsOllamaReachable
+            ? $"متصل بـ Ollama ({avail.InstalledModels.Count} نموذج محلي: {string.Join(", ", avail.InstalledModels.Take(4))})"
+            : $"غير متصل بـ Ollama: {avail.ErrorMessage}";
+        _appState.ShowToast(OllamaStatusText, isError: !avail.IsOllamaReachable);
+    }
+
+    [RelayCommand]
+    private async Task DownloadManagedModelAsync(ManagedAiModelInfo? model)
+    {
+        if (model == null || IsDownloadingModel) return;
+        IsDownloadingModel = true;
+        ModelDownloadPercent = 0;
+        ModelDownloadStatus = $"جاري تنزيل {model.DisplayName}...";
+        try
+        {
+            var progress = new Progress<ModelDownloadProgress>(p =>
+            {
+                ModelDownloadPercent = p.Percent;
+                ModelDownloadStatus = $"تنزيل {model.FileName}: {p.Percent:N1}% ({p.BytesDownloaded / (1024.0 * 1024.0):N1} MB)";
+            });
+            await _modelManager.DownloadModelAsync(model.Kind, progress);
+            RefreshManagedModelsList();
+            ModelDownloadStatus = $"تم تثبيت {model.DisplayName} بنجاح.";
+            _appState.ShowToast(ModelDownloadStatus);
+        }
+        catch (Exception ex)
+        {
+            ModelDownloadStatus = $"تعذر تنزيل النموذج: {ex.Message}";
+            _appState.ShowToast(ModelDownloadStatus, isError: true);
+        }
+        finally
+        {
+            IsDownloadingModel = false;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteManagedModel(ManagedAiModelInfo? model)
+    {
+        if (model == null) return;
+        if (_modelManager.DeleteModel(model.Kind))
+        {
+            RefreshManagedModelsList();
+            _appState.ShowToast($"تم حذف النموذج {model.FileName} وتوفير المساحة.");
         }
     }
 }

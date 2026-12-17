@@ -32,6 +32,8 @@ public partial class CommandPaletteDialog : FluentWindow
             new CommandPaletteEntry("التقفيل الليلي لليوم", "أمر سريع • إدخال مبيعات اليوم وإغلاق الدرج", "F3", "nav", "settlement:FocusInput"),
             new CommandPaletteEntry("تسجيل سداد أو مرتجع", "أمر سريع • كشف حساب الجمعية والمرتجعات", "F4", "nav", "returns"),
             new CommandPaletteEntry("تبديل المظهر (ليلي / نهاري)", "أمر سريع • تطبيق الثيم المريح فوراً", "", "theme"),
+            new CommandPaletteEntry("اسأل حِسبة — المساعد المالي المحلي", "أمر سريع • استعلام قراءة فقط من الأرباح والسيولة", "Ctrl+I", "ask-hisba"),
+            new CommandPaletteEntry("الإملاء الصوتي العربي (أوفلاين)", "أمر سريع • تسجيل فاتورة أو تقفيل كمسودة للمراجعة", "Ctrl+M", "voice-draft"),
             new CommandPaletteEntry("تشغيل / إيقاف خادم الموبايل", "أمر سريع • المزامنة الميدانية (/hisba-sync)", "", "server"),
             new CommandPaletteEntry("نسخ احتياطي سريع لقاعدة البيانات", "أمر سريع • حفظ نسخة فورية آمنة", "", "backup"),
             new CommandPaletteEntry("لوحة التحكم والملخص المالي", "شاشة رئيسية", "F1", "nav", "dashboard"),

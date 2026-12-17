@@ -38,6 +38,7 @@ public class AppStateService
     public decimal LiveGameyaDebt { get; private set; }
     public int PendingInvoicesBadgeCount { get; private set; }
     public int PendingDraftAuditsBadgeCount { get; private set; }
+    public BuffetManager.Core.OfflineAi.VoiceCommandDraft? PendingVoiceDraft { get; set; }
 
     public event Action? StateChanged;
     public event Action<string>? NavigateRequested;

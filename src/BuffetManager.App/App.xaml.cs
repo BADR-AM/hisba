@@ -7,6 +7,7 @@ using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using BuffetManager.App.Views;
 using BuffetManager.Core.Data;
+using BuffetManager.Core.OfflineAi;
 using BuffetManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -95,6 +96,11 @@ public partial class App : Application
 
             services.AddSingleton<AppStateService>();
             services.AddSingleton<AppUpdateService>();
+            services.AddSingleton<ModelManagerService>();
+            services.AddSingleton<ILocalAiProvider, OllamaLocalAiProvider>();
+            services.AddSingleton<IOfflineInvoiceOcrService, LocalOcrInvoiceService>();
+            services.AddSingleton<LocalAiAssistantService>();
+            services.AddSingleton<VoiceCommandService>();
             services.AddSingleton<GeminiInvoiceScannerService>();
             services.AddSingleton<OfflineScanQueueService>();
             services.AddSingleton<LocalSyncServerService>();

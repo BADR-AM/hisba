@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="EchoSharp" Version="0.2.0-preview1" />
     <PackageReference Include="ESCPOS_NET" Version="3.0.0" />
     <PackageReference Include="Humanizer.Core.ar" Version="3.0.10" />
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
@@ -22,9 +23,12 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
     <PackageReference Include="Microsoft.ML.TimeSeries" Version="6.0.0" />
+    <PackageReference Include="OllamaSharp" Version="5.5.3" ExcludeAssets="analyzers" />
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
   </ItemGroup>
 

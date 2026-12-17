@@ -34,6 +34,15 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
     {
         Dispatcher.BeginInvoke(() =>
         {
+            if (string.Equals(navigationParameter, "VoiceDraft", StringComparison.OrdinalIgnoreCase) &&
+                _appState.PendingVoiceDraft is { } draft)
+            {
+                _appState.PendingVoiceDraft = null;
+                if (draft.SettlementSalesAmount is > 0m)
+                    _vm.FloorSalesDeducted = draft.SettlementSalesAmount.Value;
+                _vm.Notes = $"مسودة إملاء صوتي: {draft.RawTranscript}";
+                _appState.ShowToast("تمت تعبئة مسودة التقفيل الصوتي — راجع المبلغ ثم احفظ.");
+            }
             FloorSalesBox.Focus();
             FloorSalesBox.SelectAll();
         });

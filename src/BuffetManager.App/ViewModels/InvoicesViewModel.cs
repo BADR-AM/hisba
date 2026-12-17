@@ -1115,6 +1115,46 @@ public partial class InvoicesViewModel : ObservableObject
             : "لا توجد أصناف بكميات مقترحة أكبر من صفر.";
     }
 
+    public void LoadDraftFromVoice(BuffetManager.Core.OfflineAi.VoiceCommandDraft draft)
+    {
+        ClearForm();
+        SourceType = draft.SourceTypeHint ?? InvoiceSourceType.Gameya;
+        SelectedSupplier = SourceType == InvoiceSourceType.Gameya
+            ? Suppliers.FirstOrDefault(s => s.IsGameya) ?? Suppliers.FirstOrDefault()
+            : Suppliers.FirstOrDefault(s => !s.IsGameya) ?? Suppliers.FirstOrDefault();
+        InvoiceDate = DateTime.Today;
+        Notes = $"مسودة إملاء صوتي: {draft.RawTranscript}";
+        Lines.Clear();
+
+        var catById = CatalogItems.ToDictionary(c => c.Id);
+        foreach (var vl in draft.Lines)
+        {
+            var catItem = vl.MatchedCatalogItemId.HasValue && catById.TryGetValue(vl.MatchedCatalogItemId.Value, out var found)
+                ? found
+                : null;
+            var line = new InvoiceLineVm
+            {
+                CatalogItemId = catItem?.Id,
+                ItemName = catItem?.Name ?? vl.ItemName,
+                CategoryId = catItem?.CategoryId ?? Categories.FirstOrDefault()?.Id,
+                Quantity = vl.Quantity > 0m ? vl.Quantity : 1m,
+                UnitCostPrice = vl.UnitCostPrice ?? catItem?.DefaultCostPrice ?? 0m,
+                PricingMode = catItem?.PricingMode ?? PricingMode.UnitBased,
+                UnitsPerPack = Math.Max(1, catItem?.UnitsPerPack ?? 1),
+                UnitSellPrice = catItem != null
+                    ? (catItem.PricingMode == PricingMode.DirectPrice ? catItem.DefaultSellPrice : catItem.DefaultUnitSellPrice)
+                    : 0m,
+                TotalsChanged = RecalculateInvoiceSummary
+            };
+            line.RecalculateFromUnitInputs();
+            Lines.Add(line);
+        }
+
+        RecalculateInvoiceSummary();
+        IsStatusError = false;
+        StatusMessage = "تم تحميل مسودة الإملاء الصوتي — راجع البنود والأسعار ثم اعتمد الفاتورة.";
+    }
+
     public async Task<(bool Ok, bool MissingKey, string Message)> ScanInvoiceFromImageAsync(string sourceFilePath)
     {
         if (IsScanningImage)

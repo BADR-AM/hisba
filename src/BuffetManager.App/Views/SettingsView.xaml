@@ -429,6 +429,94 @@
                                            FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
+
+                        <!-- حزمة الذكاء الاصطناعي الأوفلاين الاختيارية (v4.0.0) -->
+                        <Border Style="{StaticResource ModernCardStyle}" Margin="0,14,0,0" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.2">
+                            <StackPanel>
+                                <TextBlock Text="الذكاء المحلي الأوفلاين (Ollama + Whisper + OCR)" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="إضافات اختيارية تعمل بدون إنترنت. تُخزن النماذج في %LocalAppData%\Hisba\Models\ لإبقاء حجم المثبت خفيفاً."
+                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.2*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="رابط Ollama المحلي" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                        <ui:TextBox Text="{Binding OllamaEndpoint, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="36" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="نموذج المحادثة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                        <ui:TextBox Text="{Binding OllamaChatModel, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="36" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="نموذج الرؤية (OCR)" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
+                                        <ui:TextBox Text="{Binding OllamaVisionModel, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="36" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <CheckBox Content="تفعيل قراءة الفواتير أوفلاين (Vision Fallback) تلقائياً عند انقطاع الإنترنت عن Gemini"
+                                          IsChecked="{Binding EnableOfflineOcrFallback}" Margin="0,0,0,8" />
+
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <ui:Button Content="حفظ الإعدادات المحلية" Appearance="Secondary" Height="34" Margin="0,0,8,4" Command="{Binding SaveOfflineAiConfigCommand}" />
+                                    <ui:Button Content="فحص اتصال Ollama" Appearance="Primary" Height="34" Margin="0,0,0,4" Command="{Binding CheckOllamaConnectionCommand}" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding OllamaStatusText}" Visibility="{Binding OllamaStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                           FontSize="12" Foreground="{DynamicResource AccentCyanBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                                <Separator Margin="0,4,0,10" Background="{DynamicResource CardBorderBrush}" />
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="نماذج الإملاء الصوتي العربي (Whisper.net)" FontSize="13.5" FontWeight="Bold" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ModelsDiskUsageText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="LeftToRight" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding ManagedModels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource CompactCardStyle}" Padding="10,7" Margin="0,0,0,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" FontSize="12.5" />
+                                                        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="مثبّت ✔" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                                   Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
+                                                        <ui:Button Content="تنزيل" Appearance="Primary" Padding="10,4" Margin="0,0,6,0"
+                                                                   Visibility="{Binding IsInstalled, Converter={StaticResource InvBoolToVis}}"
+                                                                   IsEnabled="{Binding DataContext.IsDownloadingModel, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InvertBool}}"
+                                                                   Command="{Binding DataContext.DownloadManagedModelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                   CommandParameter="{Binding}" />
+                                                        <ui:Button Content="حذف" Appearance="Danger" Padding="10,4"
+                                                                   Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}"
+                                                                   Command="{Binding DataContext.DeleteManagedModelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                   CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <StackPanel Visibility="{Binding IsDownloadingModel, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                                    <ProgressBar Value="{Binding ModelDownloadPercent}" Maximum="100" Height="6" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding ModelDownloadStatus}" FontSize="11.5" Foreground="{DynamicResource AccentCyanBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- القسم 4: الأمان وسجل التدقيق المالي -->

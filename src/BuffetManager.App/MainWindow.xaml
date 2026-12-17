@@ -313,6 +313,36 @@
 
                     <!-- SidebarFooter -->
                     <StackPanel Grid.Row="3">
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:Button x:Name="AskHisbaButton" Grid.Column="0"
+                                       HorizontalAlignment="Stretch"
+                                       Appearance="Primary"
+                                       Click="AskHisbaButton_Click"
+                                       ToolTip="اسأل حِسبة — المساعد المالي المحلي (Ctrl+I)"
+                                       Height="34">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon x:Name="AskHisbaIcon" Symbol="ChatSparkle24" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="AskHisbaLabel" Text="اسأل حِسبة" FontSize="11.5" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button x:Name="VoiceDraftButton" Grid.Column="2"
+                                       HorizontalAlignment="Stretch"
+                                       Appearance="Secondary"
+                                       Click="VoiceDraftButton_Click"
+                                       ToolTip="الإملاء الصوتي العربي للمراجعة (Ctrl+M)"
+                                       Height="34">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon x:Name="VoiceDraftIcon" Symbol="Mic24" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="VoiceDraftLabel" Text="إملاء صوتي" FontSize="11.5" />
+                                </StackPanel>
+                            </ui:Button>
+                        </Grid>
+
                         <ui:Button x:Name="CommandPaletteButton"
                                    HorizontalAlignment="Stretch"
                                    Appearance="Secondary"

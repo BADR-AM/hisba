@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
+using BuffetManager.Core.OfflineAi;
 using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.Core.Services;
@@ -14,6 +15,7 @@ public sealed class OfflineScanQueueService : IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly GeminiInvoiceScannerService _scanner;
+    private readonly IOfflineInvoiceOcrService? _offlineOcrFallback;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _activeJobTokens = new();
     private readonly ConcurrentDictionary<int, byte> _cancelledJobIds = new();
@@ -22,10 +24,12 @@ public sealed class OfflineScanQueueService : IDisposable
 
     public OfflineScanQueueService(
         IDbContextFactory<BuffetDbContext> dbFactory,
-        GeminiInvoiceScannerService scanner)
+        GeminiInvoiceScannerService scanner,
+        IOfflineInvoiceOcrService? offlineOcrFallback = null)
     {
         _dbFactory = dbFactory;
         _scanner = scanner;
+        _offlineOcrFallback = offlineOcrFallback;
     }
 
     public event Action? QueueChanged;
@@ -63,7 +67,7 @@ public sealed class OfflineScanQueueService : IDisposable
         {
             try
             {
-                if (NetworkInterface.GetIsNetworkAvailable())
+                if (_offlineOcrFallback != null || NetworkInterface.GetIsNetworkAvailable())
                 {
                     await ProcessPendingJobsAsync(ct);
                 }
@@ -184,7 +188,7 @@ public sealed class OfflineScanQueueService : IDisposable
 
             var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
             var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
-            if (string.IsNullOrWhiteSpace(apiKey))
+            if (string.IsNullOrWhiteSpace(apiKey) && _offlineOcrFallback == null)
                 return 0;
 
             var candidateIds = await db.PendingScanJobs
@@ -234,17 +238,20 @@ public sealed class OfflineScanQueueService : IDisposable
             var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
             var model = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings?.GeminiModel);
 
-            if (string.IsNullOrWhiteSpace(apiKey))
-            {
-                job.Status = PendingScanStatus.Failed;
-                job.ErrorMessage = "مفتاح Gemini API غير مضبوط في الإعدادات.";
-                return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
-            }
-
             if (!File.Exists(job.ImageFilePath))
             {
                 job.Status = PendingScanStatus.Failed;
                 job.ErrorMessage = "ملف الصورة غير موجود على القرص.";
+                return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
+            }
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                if (await TryRunOfflineOcrFallbackAsync(db, job, jobCts.Token))
+                    return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
+
+                job.Status = PendingScanStatus.Failed;
+                job.ErrorMessage = "مفتاح Gemini API غير مضبوط في الإعدادات.";
                 return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
             }
 
@@ -277,6 +284,9 @@ public sealed class OfflineScanQueueService : IDisposable
             }
             catch (Exception ex) when (IsTransientOrNetworkException(ex))
             {
+                if (await TryRunOfflineOcrFallbackAsync(db, job, jobCts.Token))
+                    return await TrySaveJobAsync(db, job, CancellationToken.None) ? job : null;
+
                 job.Status = PendingScanStatus.Failed;
                 if (ex is HttpRequestException { StatusCode: null })
                 {
@@ -301,6 +311,37 @@ public sealed class OfflineScanQueueService : IDisposable
         finally
         {
             _activeJobTokens.TryRemove(new KeyValuePair<int, CancellationTokenSource>(jobId, jobCts));
+        }
+    }
+
+    private async Task<bool> TryRunOfflineOcrFallbackAsync(
+        BuffetDbContext db,
+        PendingScanJob job,
+        CancellationToken ct)
+    {
+        if (_offlineOcrFallback == null || !File.Exists(job.ImageFilePath))
+            return false;
+
+        try
+        {
+            var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(ct);
+            var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync(ct);
+            var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync(ct);
+
+            var res = await _offlineOcrFallback.TryExtractInvoiceOfflineAsync(
+                job.ImageFilePath, catalog, aliases, categories, ct);
+            if (!res.Success || string.IsNullOrWhiteSpace(res.RawJson))
+                return false;
+
+            job.RawJsonResult = res.RawJson;
+            job.Status = PendingScanStatus.NeedsReview;
+            job.ErrorMessage = res.WarningMessage;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("OfflineScanQueue.OcrFallback", ex.Message);
+            return false;
         }
     }
 

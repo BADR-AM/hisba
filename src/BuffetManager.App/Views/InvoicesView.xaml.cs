@@ -41,6 +41,14 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                 _vm.ClearForm();
                 OpenWizardDialog(initialStep: 1);
             }
+            else if (string.Equals(navigationParameter, "VoiceDraft", StringComparison.OrdinalIgnoreCase) &&
+                     _appState.PendingVoiceDraft != null)
+            {
+                var voiceDraft = _appState.PendingVoiceDraft;
+                _appState.PendingVoiceDraft = null;
+                _vm.LoadDraftFromVoice(voiceDraft);
+                OpenWizardDialog(initialStep: voiceDraft.Lines.Count > 0 ? 2 : 1);
+            }
             else if (string.Equals(navigationParameter, "MobileInbox", StringComparison.OrdinalIgnoreCase))
             {
                 MobileInboxCard.BringIntoView();

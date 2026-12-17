@@ -1,0 +1,127 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using BuffetManager.Core.OfflineAi;
+using Wpf.Ui.Controls;
+
+namespace BuffetManager.App.Controls;
+
+public sealed record AssistantMessageVm(
+    string SenderLabel,
+    string MetaLabel,
+    string Body,
+    Brush SenderBrush,
+    Brush BubbleBg,
+    Brush BubbleBorder);
+
+public partial class AskHisbaDialog : FluentWindow
+{
+    private readonly LocalAiAssistantService _assistant;
+    private readonly ILocalAiProvider _provider;
+    private readonly ObservableCollection<AssistantMessageVm> _messages = new();
+    private bool _isAsking;
+
+    public AskHisbaDialog(LocalAiAssistantService assistant, ILocalAiProvider provider)
+    {
+        _assistant = assistant;
+        _provider = provider;
+        InitializeComponent();
+        MessagesList.ItemsSource = _messages;
+        Loaded += OnLoaded;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        QuestionBox.Focus();
+        try
+        {
+            var avail = await _provider.CheckAvailabilityAsync();
+            ProviderBadgeText.Text = avail.IsOllamaReachable && avail.InstalledModels.Count > 0
+                ? $"Ollama متصل ({avail.InstalledModels[0]})"
+                : "وضع القراءة المحلية الفوري";
+        }
+        catch
+        {
+            ProviderBadgeText.Text = "وضع القراءة المحلية الفوري";
+        }
+    }
+
+    private void QuickChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string q)
+        {
+            QuestionBox.Text = q;
+            _ = SubmitQuestionAsync();
+        }
+    }
+
+    private void QuestionBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            _ = SubmitQuestionAsync();
+        }
+    }
+
+    private void Send_Click(object sender, RoutedEventArgs e) => _ = SubmitQuestionAsync();
+
+    private async Task SubmitQuestionAsync()
+    {
+        var q = QuestionBox.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(q) || _isAsking)
+            return;
+
+        _isAsking = true;
+        SendBtn.IsEnabled = false;
+        QuestionBox.Text = string.Empty;
+
+        _messages.Add(new AssistantMessageVm(
+            SenderLabel: "أنت",
+            MetaLabel: DateTime.Now.ToString("HH:mm"),
+            Body: q,
+            SenderBrush: (Brush)FindResource("AccentCyanBrush"),
+            BubbleBg: (Brush)FindResource("CardBgBrush"),
+            BubbleBorder: (Brush)FindResource("AccentCyanBrush")));
+        ChatScroll.ScrollToEnd();
+
+        try
+        {
+            var ans = await _assistant.AskAsync(q);
+            _messages.Add(new AssistantMessageVm(
+                SenderLabel: "حِسبة",
+                MetaLabel: $"{ans.ModelUsed} • {ans.ReadOnlyDataTimestamp}",
+                Body: ans.AnswerText,
+                SenderBrush: (Brush)FindResource("AccentEmeraldBrush"),
+                BubbleBg: (Brush)FindResource("EmeraldKpiBgBrush"),
+                BubbleBorder: (Brush)FindResource("AccentEmeraldBrush")));
+        }
+        catch (Exception ex)
+        {
+            _messages.Add(new AssistantMessageVm(
+                SenderLabel: "حِسبة",
+                MetaLabel: "خطأ",
+                Body: $"تعذر معالجة السؤال: {ex.Message}",
+                SenderBrush: (Brush)FindResource("AccentRedBrush"),
+                BubbleBg: (Brush)FindResource("CardBgBrush"),
+                BubbleBorder: (Brush)FindResource("AccentRedBrush")));
+        }
+        finally
+        {
+            ChatScroll.ScrollToEnd();
+            _isAsking = false;
+            SendBtn.IsEnabled = true;
+            QuestionBox.Focus();
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Close();
+            e.Handled = true;
+        }
+    }
+}
