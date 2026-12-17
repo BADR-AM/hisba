@@ -8,7 +8,7 @@
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="ModernCardStyle" TargetType="Border">

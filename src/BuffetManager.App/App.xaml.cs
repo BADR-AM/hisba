@@ -17,8 +17,52 @@ namespace BuffetManager.App;
 public partial class App : Application
 {
     public static ServiceProvider Services { get; private set; } = null!;
+    private static bool _cultureConfigured;
 
     private Action? _syncBroadcastHandler;
+
+    public static void ConfigureProcessCultureAndNumberSubstitution()
+    {
+        var arCulture = new CultureInfo("ar-EG");
+        arCulture.NumberFormat.NativeDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+        arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
+        arCulture.NumberFormat.NumberDecimalSeparator = ".";
+        arCulture.NumberFormat.NumberGroupSeparator = ",";
+        arCulture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+
+        System.Threading.Thread.CurrentThread.CurrentCulture = arCulture;
+        System.Threading.Thread.CurrentThread.CurrentUICulture = arCulture;
+        CultureInfo.DefaultThreadCurrentCulture = arCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = arCulture;
+
+        if (_cultureConfigured)
+            return;
+        _cultureConfigured = true;
+
+        var enUsLang = XmlLanguage.GetLanguage("en-US");
+        FrameworkElement.LanguageProperty.OverrideMetadata(
+            typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(enUsLang));
+        System.Windows.Documents.TextElement.LanguageProperty.OverrideMetadata(
+            typeof(System.Windows.Documents.TextElement),
+            new FrameworkPropertyMetadata(enUsLang));
+
+        var enUsCulture = CultureInfo.GetCultureInfo("en-US");
+        foreach (var targetType in new[]
+                 {
+                     typeof(System.Windows.Controls.TextBlock),
+                     typeof(System.Windows.Controls.Control),
+                     typeof(System.Windows.Documents.TextElement)
+                 })
+        {
+            System.Windows.Media.NumberSubstitution.CultureSourceProperty.OverrideMetadata(
+                targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberCultureSource.Override));
+            System.Windows.Media.NumberSubstitution.CultureOverrideProperty.OverrideMetadata(
+                targetType, new FrameworkPropertyMetadata(enUsCulture));
+            System.Windows.Media.NumberSubstitution.SubstitutionProperty.OverrideMetadata(
+                targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberSubstitutionMethod.AsCulture));
+        }
+    }
 
     public static void SetLocalSyncServerEnabled(bool enable)
     {
@@ -55,36 +99,7 @@ public partial class App : Application
         {
             base.OnStartup(e);
             RegisterGlobalExceptionHandlers();
-            var arCulture = new CultureInfo("ar-EG");
-            arCulture.NumberFormat.NativeDigits = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-            arCulture.NumberFormat.DigitSubstitution = DigitShapes.None;
-            arCulture.NumberFormat.NumberDecimalSeparator = ".";
-            arCulture.NumberFormat.NumberGroupSeparator = ",";
-            arCulture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
-            CultureInfo.DefaultThreadCurrentCulture = arCulture;
-            CultureInfo.DefaultThreadCurrentUICulture = arCulture;
-            FrameworkElement.LanguageProperty.OverrideMetadata(
-                typeof(FrameworkElement),
-                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
-            System.Windows.Documents.TextElement.LanguageProperty.OverrideMetadata(
-                typeof(System.Windows.Documents.TextElement),
-                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
-
-            var enUsCulture = CultureInfo.GetCultureInfo("en-US");
-            foreach (var targetType in new[]
-                     {
-                         typeof(System.Windows.Controls.TextBlock),
-                         typeof(System.Windows.Controls.Control),
-                         typeof(System.Windows.Documents.TextElement)
-                     })
-            {
-                System.Windows.Media.NumberSubstitution.CultureSourceProperty.OverrideMetadata(
-                    targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberCultureSource.Override));
-                System.Windows.Media.NumberSubstitution.CultureOverrideProperty.OverrideMetadata(
-                    targetType, new FrameworkPropertyMetadata(enUsCulture));
-                System.Windows.Media.NumberSubstitution.SubstitutionProperty.OverrideMetadata(
-                    targetType, new FrameworkPropertyMetadata(System.Windows.Media.NumberSubstitutionMethod.European));
-            }
+            ConfigureProcessCultureAndNumberSubstitution();
 
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 

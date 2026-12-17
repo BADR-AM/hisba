@@ -13,7 +13,7 @@
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="LtrCellStyle" TargetType="TextBlock">
@@ -24,7 +24,7 @@
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="NumericDisplayStyle" TargetType="TextBlock">
@@ -33,7 +33,7 @@
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="LtrEditingTextBoxStyle" TargetType="TextBox">
@@ -43,7 +43,7 @@
         <Setter Property="FontFamily" Value="{StaticResource NumericFontFamily}" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="RtlCellStyle" TargetType="TextBlock">
@@ -54,7 +54,7 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
@@ -64,7 +64,7 @@
         <Setter Property="Margin" Value="8,10,8,4" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
     </Style>
 
     <Style x:Key="StatusBannerTextStyle" TargetType="TextBlock">
@@ -74,7 +74,7 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="NumberSubstitution.CultureSource" Value="Override" />
         <Setter Property="NumberSubstitution.CultureOverride" Value="en-US" />
-        <Setter Property="NumberSubstitution.Substitution" Value="European" />
+        <Setter Property="NumberSubstitution.Substitution" Value="AsCulture" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsStatusError}" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />

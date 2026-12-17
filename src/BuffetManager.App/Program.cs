@@ -14,6 +14,8 @@ public static class Program
     {
         VelopackApp.Build().Run();
 
+        App.ConfigureProcessCultureAndNumberSubstitution();
+
         _singleInstanceMutex = new Mutex(true, @"Local\Hisba_BuffetManager_SingleInstance", out bool createdNew);
         if (!createdNew)
         {

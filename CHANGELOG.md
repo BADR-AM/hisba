@@ -1,5 +1,10 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v4.0.2] - 2026-12-17
+- **إصلاح جذري نهائي لعرض الأرقام والرموز (`0-9`) في النصوص المختلطة والجداول:**
+  - نقل وتوحيد `ConfigureProcessCultureAndNumberSubstitution` لتعمل في `Program.Main` قبل تهيئة `App.xaml` مع ضبط `Thread.CurrentThread.CurrentCulture` (`DigitShapes.None`) وتوحيد `NumberSubstitution.Substitution` إلى `AsCulture` مع `CultureOverride="en-US"` في `Typography.xaml` و`Controls.xaml` و`App.xaml.cs` (مما يمنع تحول الأرقام إلى هندية واختفاء الفواصل إلى رموز مربعة في `Readex Pro` داخل الترويسة وتنبيهات الذكاء وشريط الحالة وتفاصيل الفواتير).
+  - توسيع عمود «القيمة» في جدول «آخر الحركات المسجلة» (`DashboardView.xaml`) من `96` إلى `126` لمنع قص بداية المبالغ (`+1` وجزء من `ج.م`).
+
 ## [v4.0.1] - 2026-12-17
 - **إصلاح عاجل في نافذة «اسأل حِسبة» (`AskHisbaDialog`):**
   - إصلاح خطأ `'EmeraldKpiBgBrush' resource not found` باستبداله بالمورد المعتمد `GreenKpiBgBrush` واستخدام `ResolveBrush` الآمن مع `TryFindResource` لمنع أي انهيار عند عدم توفر مفتاح لون.
