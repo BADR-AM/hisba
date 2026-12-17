@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -79,11 +80,11 @@ public partial class AskHisbaDialog : FluentWindow
 
         _messages.Add(new AssistantMessageVm(
             SenderLabel: "أنت",
-            MetaLabel: DateTime.Now.ToString("HH:mm"),
+            MetaLabel: DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
             Body: q,
-            SenderBrush: (Brush)FindResource("AccentCyanBrush"),
-            BubbleBg: (Brush)FindResource("CardBgBrush"),
-            BubbleBorder: (Brush)FindResource("AccentCyanBrush")));
+            SenderBrush: ResolveBrush("AccentCyanBrush", Colors.DeepSkyBlue),
+            BubbleBg: ResolveBrush("CardBgBrush", Color.FromRgb(17, 24, 39)),
+            BubbleBorder: ResolveBrush("AccentCyanBrush", Colors.DeepSkyBlue)));
         ChatScroll.ScrollToEnd();
 
         try
@@ -93,9 +94,9 @@ public partial class AskHisbaDialog : FluentWindow
                 SenderLabel: "حِسبة",
                 MetaLabel: $"{ans.ModelUsed} • {ans.ReadOnlyDataTimestamp}",
                 Body: ans.AnswerText,
-                SenderBrush: (Brush)FindResource("AccentEmeraldBrush"),
-                BubbleBg: (Brush)FindResource("EmeraldKpiBgBrush"),
-                BubbleBorder: (Brush)FindResource("AccentEmeraldBrush")));
+                SenderBrush: ResolveBrush("AccentEmeraldBrush", Color.FromRgb(16, 185, 129)),
+                BubbleBg: ResolveBrush("GreenKpiBgBrush", Color.FromArgb(40, 16, 185, 129)),
+                BubbleBorder: ResolveBrush("AccentEmeraldBrush", Color.FromRgb(16, 185, 129))));
         }
         catch (Exception ex)
         {
@@ -103,9 +104,9 @@ public partial class AskHisbaDialog : FluentWindow
                 SenderLabel: "حِسبة",
                 MetaLabel: "خطأ",
                 Body: $"تعذر معالجة السؤال: {ex.Message}",
-                SenderBrush: (Brush)FindResource("AccentRedBrush"),
-                BubbleBg: (Brush)FindResource("CardBgBrush"),
-                BubbleBorder: (Brush)FindResource("AccentRedBrush")));
+                SenderBrush: ResolveBrush("AccentRedBrush", Color.FromRgb(248, 113, 113)),
+                BubbleBg: ResolveBrush("CardBgBrush", Color.FromRgb(17, 24, 39)),
+                BubbleBorder: ResolveBrush("AccentRedBrush", Color.FromRgb(248, 113, 113))));
         }
         finally
         {
@@ -115,6 +116,9 @@ public partial class AskHisbaDialog : FluentWindow
             QuestionBox.Focus();
         }
     }
+
+    private Brush ResolveBrush(string resourceKey, Color fallbackColor) =>
+        TryFindResource(resourceKey) as Brush ?? new SolidColorBrush(fallbackColor);
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {

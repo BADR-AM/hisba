@@ -41,6 +41,7 @@
                 <WrapPanel Orientation="Horizontal">
                     <ui:Button Content="ليه كاش اليوم قل؟" Appearance="Secondary" Padding="10,4" Margin="0,0,6,2" FontSize="11.5" Click="QuickChip_Click" Tag="ليه كاش اليوم قل؟" />
                     <ui:Button Content="أفضل سداد للجمعية اليوم؟" Appearance="Secondary" Padding="10,4" Margin="0,0,6,2" FontSize="11.5" Click="QuickChip_Click" Tag="ما هو أفضل مبلغ لسداد الجمعية اليوم؟" />
+                    <ui:Button Content="ملخص الأصناف والكتالوج" Appearance="Secondary" Padding="10,4" Margin="0,0,6,2" FontSize="11.5" Click="QuickChip_Click" Tag="عندنا كام صنف في الكتالوج؟" />
                     <ui:Button Content="ملخص الربح وتوقع الدورة" Appearance="Secondary" Padding="10,4" Margin="0,0,0,2" FontSize="11.5" Click="QuickChip_Click" Tag="ملخص صافي الربح وتوقع الدورة الحالية" />
                 </WrapPanel>
             </StackPanel>

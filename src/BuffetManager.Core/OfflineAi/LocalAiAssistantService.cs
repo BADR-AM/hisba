@@ -130,12 +130,34 @@ public sealed class LocalAiAssistantService
         var summary = await reporting.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
         var intel = await new CycleIntelligenceService(db).AnalyzeActiveCycleAsync(DateTime.Today, ct);
 
+        var catalogStats = await db.CatalogItems
+            .AsNoTracking()
+            .GroupBy(c => c.IsActive)
+            .Select(g => new { IsActive = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        int activeCatalogCount = catalogStats.FirstOrDefault(x => x.IsActive)?.Count ?? 0;
+        int inactiveCatalogCount = catalogStats.FirstOrDefault(x => !x.IsActive)?.Count ?? 0;
+        var categoryBreakdown = await db.CatalogItems
+            .AsNoTracking()
+            .Where(c => c.IsActive)
+            .Select(c => c.Category != null ? c.Category.Name : "عام")
+            .GroupBy(n => n)
+            .Select(g => new { Category = g.Key, Count = g.Count() })
+            .OrderByDescending(g => g.Count)
+            .Take(6)
+            .ToListAsync(ct);
+        int cycleInvoicesCount = await db.Invoices.AsNoTracking().CountAsync(i => i.CycleId == cycle.Id, ct);
+
         var ctx = new
         {
-            CycleName = cycle.Name,
+            CycleName = ArabicTimeFormatter.EnforceEuropeanDigits(cycle.Name),
             ElapsedDays = intel.Projection.ElapsedDays,
             EstimatedTotalDays = intel.Projection.EstimatedTotalDays,
             Phase = intel.Projection.Phase.ToString(),
+            ActiveCatalogItemsCount = activeCatalogCount,
+            InactiveCatalogItemsCount = inactiveCatalogCount,
+            CategoryItemCounts = categoryBreakdown.Select(c => $"{c.Category}: {c.Count}"),
+            CycleInvoicesCount = cycleInvoicesCount,
             CurrentFloor = summary.CurrentFloor,
             CurrentGameyaDebt = summary.CurrentGameyaDebt,
             TodaySalesDeducted = summary.TodaySalesDeducted,
@@ -177,7 +199,11 @@ public sealed class LocalAiAssistantService
                 var response = await _provider.CompleteChatAsync(systemPrompt, userPrompt, ct: ct);
                 if (!string.IsNullOrWhiteSpace(response))
                 {
-                    return new AssistantAnswerResult(response, UsedLocalLlm: true, avail.InstalledModels[0], stamp);
+                    return new AssistantAnswerResult(
+                        ArabicTimeFormatter.EnforceEuropeanDigits(response),
+                        UsedLocalLlm: true,
+                        avail.InstalledModels[0],
+                        stamp);
                 }
             }
         }
@@ -187,7 +213,11 @@ public sealed class LocalAiAssistantService
         }
 
         var deterministic = await AnswerDeterministicallyAsync(question, ct);
-        return new AssistantAnswerResult(deterministic, UsedLocalLlm: false, "المحرك المحلي (قراءة فقط)", stamp);
+        return new AssistantAnswerResult(
+            ArabicTimeFormatter.EnforceEuropeanDigits(deterministic),
+            UsedLocalLlm: false,
+            "المحرك المحلي (قراءة فقط)",
+            stamp);
     }
 
     private async Task<string> AnswerDeterministicallyAsync(string question, CancellationToken ct)
@@ -201,6 +231,45 @@ public sealed class LocalAiAssistantService
         var intel = await new CycleIntelligenceService(db).AnalyzeActiveCycleAsync(DateTime.Today, ct);
 
         var q = GeminiInvoiceScannerService.NormalizeArabic(question);
+        if (q.Contains("صنف") || q.Contains("اصناف") || q.Contains("كتالوج") || q.Contains("بضاع"))
+        {
+            int activeCount = await db.CatalogItems.AsNoTracking().CountAsync(c => c.IsActive, ct);
+            int inactiveCount = await db.CatalogItems.AsNoTracking().CountAsync(c => !c.IsActive, ct);
+            var byCat = await db.CatalogItems
+                .AsNoTracking()
+                .Where(c => c.IsActive)
+                .Select(c => c.Category != null ? c.Category.Name : "عام")
+                .GroupBy(n => n)
+                .Select(g => new { Name = g.Key, Count = g.Count() })
+                .OrderByDescending(g => g.Count)
+                .Take(5)
+                .ToListAsync(ct);
+            var sb = new StringBuilder();
+            sb.AppendLine($"إجمالي الأصناف النشطة في الكتالوج: {activeCount} صنف" + (inactiveCount > 0 ? $" (مع {inactiveCount} صنف غير نشط)." : "."));
+            if (byCat.Count > 0)
+                sb.AppendLine("التوزيع حسب التصنيف: " + string.Join(" • ", byCat.Select(c => $"{c.Name}: {c.Count}")));
+            sb.AppendLine($"قيمة الأرضية الحالية (البضاعة المتاحة): {s.CurrentFloor:N2} ج.م.");
+            return sb.ToString().Trim();
+        }
+
+        if (q.Contains("هالك") || q.Contains("تالف") || q.Contains("توالف") || q.Contains("مرتجع"))
+        {
+            if (intel.WastagePatterns.Count == 0)
+                return $"لا توجد أنماط هالك مقلقة مسجلة في دورة «{cycle.Name}» حتى الآن.";
+            var lines = intel.WastagePatterns.Take(4)
+                .Select(w => $"• {w.ItemName}: {w.TotalWasteCost:N2} ج.م ({w.ShareOfTotalWastePercent:N1}% من الهالك)");
+            return $"أعلى أصناف الهالك في دورة «{cycle.Name}»:\n{string.Join("\n", lines)}";
+        }
+
+        if (q.Contains("سعر") || q.Contains("اسعار") || q.Contains("غلي") || q.Contains("تسلل") || q.Contains("هامش"))
+        {
+            if (intel.PriceCreeps.Count == 0)
+                return $"لم يرصد المحرك الذكي ارتفاعات حادة في أسعار الشراء داخل دورة «{cycle.Name}» حتى الآن.";
+            var lines = intel.PriceCreeps.Take(4)
+                .Select(p => $"• {p.ItemName}: ارتفعت التكلفة +{p.CostClimbPercent:N1}% (الهامش الحالي {p.CurrentMarginPercent:N1}%)");
+            return $"أصناف تأثرت بزيادة تكلفة الشراء:\n{string.Join("\n", lines)}";
+        }
+
         if (q.Contains("كاش") || q.Contains("نقد") || q.Contains("قل"))
         {
             var sb = new StringBuilder();
@@ -215,11 +284,18 @@ public sealed class LocalAiAssistantService
             return $"دين الجمعية المتبقي: {s.CurrentGameyaDebt:N2} ج.م.\n{intel.GameyaCash.Explanation}";
         }
 
+        if (q.Contains("فاتور") || q.Contains("مشتري"))
+        {
+            int invCount = await db.Invoices.AsNoTracking().CountAsync(i => i.CycleId == cycle.Id, ct);
+            return $"عدد فواتير الدورة «{cycle.Name}»: {invCount} فاتورة.\nالأرضية الحالية: {s.CurrentFloor:N2} ج.م، ودين الجمعية المتبقي: {s.CurrentGameyaDebt:N2} ج.م.";
+        }
+
         if (q.Contains("ربح") || q.Contains("توقع") || q.Contains("دورة"))
         {
             return $"صافي الربح المحاسبي المسجل بالدورة حتى الآن: {s.TotalCycleNetRealProfit:N2} ج.م، والتوقع الواقعي لإغلاق «{cycle.Name}»: {intel.Projection.ProjectedRealisticProfit:N2} ج.م.";
         }
 
-        return $"ملخص الدورة «{cycle.Name}»:\n• الأرضية الحالية: {s.CurrentFloor:N2} ج.م\n• دين الجمعية: {s.CurrentGameyaDebt:N2} ج.م\n• صافي الربح للدورة: {s.TotalCycleNetRealProfit:N2} ج.م\n• توصية السداد الآمن اليوم: {intel.GameyaCash.SuggestedSafePayment:N0} ج.م.\n(لتفعيل المحادثة الحرة بالأدوات المحلية شغّل Ollama محلياً).";
+        int totalItems = await db.CatalogItems.AsNoTracking().CountAsync(c => c.IsActive, ct);
+        return $"ملخص الدورة «{cycle.Name}»:\n• الأصناف النشطة: {totalItems} صنف\n• الأرضية الحالية: {s.CurrentFloor:N2} ج.م\n• دين الجمعية: {s.CurrentGameyaDebt:N2} ج.م\n• صافي الربح للدورة: {s.TotalCycleNetRealProfit:N2} ج.م\n• توصية السداد الآمن اليوم: {intel.GameyaCash.SuggestedSafePayment:N0} ج.م.\n(لتفعيل المحادثة الحرة بالأدوات المحلية شغّل Ollama محلياً).";
     }
 }

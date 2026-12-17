@@ -135,6 +135,10 @@ public class OfflineAiTests
             var resOffline = await offlineAssistant.AskAsync("ليه كاش اليوم كده؟");
             Assert.False(resOffline.UsedLocalLlm);
             Assert.Contains("3,200.00", resOffline.AnswerText);
+
+            // 3. Catalog count question returns exact active item count
+            var resCatalog = await offlineAssistant.AskAsync("عندنا كام صنف");
+            Assert.Contains("إجمالي الأصناف النشطة", resCatalog.AnswerText);
         }
         finally
         {
