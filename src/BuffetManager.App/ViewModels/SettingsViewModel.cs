@@ -33,6 +33,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ILocalAiProvider _localAi;
     private UpdateInfo? _pendingUpdateInfo;
     private string? _pendingInstallerUrl;
+    private string? _pendingChecksumsUrl;
     private CancellationTokenSource? _auditSearchCts;
     private int _activeCycleId;
     private bool _isAttached;
@@ -56,7 +57,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _modelManager = modelManager;
         _localAi = localAi;
         _appVersionDisplay = $"v{_updateService.CurrentVersion}";
-        Attach();
     }
 
     public void Attach()
@@ -73,7 +73,13 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _syncServer.StatusChanged -= RefreshSyncSecurityInfo;
     }
 
-    public void Dispose() => Detach();
+    public void Dispose()
+    {
+        Detach();
+        try { _auditSearchCts?.Cancel(); } catch { }
+        try { _auditSearchCts?.Dispose(); } catch { }
+        _auditSearchCts = null;
+    }
 
     // General & Backup
     [ObservableProperty] private string _buffetTitle = "حِسبة — بوفيه مركز تدريب المجندين";
@@ -95,7 +101,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v3.2.0";
+    [ObservableProperty] private string _appVersionDisplay = "v4.1.0";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;
@@ -248,7 +254,9 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     partial void OnAuditSearchTextChanged(string value)
     {
-        _auditSearchCts?.Cancel();
+        var prevCts = _auditSearchCts;
+        try { prevCts?.Cancel(); } catch { }
+        try { prevCts?.Dispose(); } catch { }
         var cts = _auditSearchCts = new CancellationTokenSource();
         _ = DebouncedAuditSearchAsync(cts.Token);
     }
@@ -343,6 +351,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         HasPendingUpdate = false;
         _pendingUpdateInfo = null;
         _pendingInstallerUrl = null;
+        _pendingChecksumsUrl = null;
         UpdateStatusText = "جاري التحقق من التحديثات عبر GitHub Releases...";
         try
         {
@@ -353,6 +362,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 _pendingUpdateInfo = res.PendingUpdate;
                 _pendingInstallerUrl = res.InstallerDownloadUrl;
+                _pendingChecksumsUrl = res.ChecksumsDownloadUrl;
                 HasPendingUpdate = true;
             }
         }
@@ -380,15 +390,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 _pendingInstallerUrl,
                 pct => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
                     UpdateStatusText = $"جاري تنزيل التحديث... {pct}%"),
-                onBeforeRestart: () =>
-                {
-                    try
-                    {
-                        App.Services.GetService<OfflineScanQueueService>()?.Stop();
-                        App.Services.GetService<LocalSyncServerService>()?.Stop();
-                    }
-                    catch { }
-                });
+                onBeforeRestart: null,
+                checksumsDownloadUrl: _pendingChecksumsUrl);
         }
         catch (Exception ex)
         {
@@ -422,7 +425,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private void ToggleLocalServer()
     {
         bool nextState = !_syncServer.IsRunning;
-        App.SetLocalSyncServerEnabled(nextState);
+        App.SetLocalSyncServerEnabled(nextState, persist: true);
         RefreshSyncSecurityInfo();
         _appState.ShowToast(nextState ? "تم تشغيل الخادم المحلي للموبايل على منفذ 8080." : "تم إيقاف الخادم المحلي للموبايل.");
     }
@@ -445,10 +448,11 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void OpenFirewallForSync()
+    private async Task OpenFirewallForSyncAsync()
     {
         int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
-        if (FirewallHelper.TryOpenFirewallWithElevation(port, out var err))
+        var (ok, err) = await FirewallHelper.TryOpenFirewallWithElevationAsync(port);
+        if (ok)
         {
             SetStatus($"تم فتح المنفذ {port} في جدار الحماية بنجاح — يمكنك مسح الـ QR من الموبايل الآن.");
             _appState.ShowToast(StatusMessage);

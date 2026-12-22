@@ -225,7 +225,7 @@ public class SecurityAndSyncTests
             Assert.Contains("\"dir\": \"rtl\"", manifest);
             var sw = await http.GetStringAsync($"{baseUrl}/hisba-sync/sw.js");
             Assert.Contains("CACHE_NAME", sw);
-            Assert.Contains("hisba-pwa-v3.3.0", sw);
+            Assert.Matches(@"hisba-pwa-v\d+\.\d+\.\d+", sw);
             var shellSection = sw.Split("];")[0];
             Assert.DoesNotContain("'/hisba-sync/'", shellSection);
             Assert.Contains("url.pathname === '/hisba-sync/'", sw);

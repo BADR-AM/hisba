@@ -60,6 +60,8 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     private bool _isInitializing;
     private decimal _activeWasteToDate;
+    private int _reportsSeq;
+    private int _compareSeq;
 
     // Tab 5: Cycle Intelligence & What-If Simulator (#26)
     [ObservableProperty] private CycleIntelligenceSnapshot? _intelligenceSnapshot;
@@ -134,9 +136,10 @@ public partial class ReportsViewModel : ObservableObject
             await using var db = await _dbFactory.CreateDbContextAsync();
             var svc = new CycleIntelligenceService(db);
             var snap = await svc.AnalyzeActiveCycleAsync(DateTime.Today);
-            _activeWasteToDate = await db.Returns
+            _activeWasteToDate = (await db.Returns
                 .Where(r => r.CycleId == snap.Projection.ActiveCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
-                .SumAsync(r => (decimal?)r.TotalCostReturned) ?? 0m;
+                .Select(r => r.TotalCostReturned)
+                .ToListAsync()).Sum();
 
             IntelligenceSnapshot = snap;
             IntelligencePhaseSummary = snap.Projection.IsColdStartLearning
@@ -170,16 +173,17 @@ public partial class ReportsViewModel : ObservableObject
     public async Task GenerateAllReportsAsync()
     {
         if (SelectedCycle == null) return;
+        int seq = Interlocked.Increment(ref _reportsSeq);
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
 
-        DailyRevenueReport = await acct.GetMonthlyDailyRevenueReportAsync(SelectedCycle.Id, SelectedYear, SelectedMonth);
-        GeneralProfitReport = await acct.GetGeneralProfitReportAsync(
+        var dailyRev = await acct.GetMonthlyDailyRevenueReportAsync(SelectedCycle.Id, SelectedYear, SelectedMonth);
+        var generalProfit = await acct.GetGeneralProfitReportAsync(
             SelectedCycle.Id,
             ProfitFromDate,
             ProfitToDate,
             $"من {ProfitFromDate:yyyy-MM-dd} إلى {ProfitToDate:yyyy-MM-dd}");
-        GameyaStatement = await acct.GetGameyaStatementAsync(SelectedCycle.Id, GameyaFromDate, GameyaToDate);
+        var gameya = await acct.GetGameyaStatementAsync(SelectedCycle.Id, GameyaFromDate, GameyaToDate);
 
         var prev = await db.TrainingCycles
             .Where(c => c.Id != SelectedCycle.Id && c.StartDate <= SelectedCycle.StartDate)
@@ -187,14 +191,22 @@ public partial class ReportsViewModel : ObservableObject
             .ThenByDescending(c => c.Id)
             .FirstOrDefaultAsync();
 
-        PreviousCycleComparison = prev != null
+        var prevCmp = prev != null
             ? await acct.CompareCyclesAsync(new[] { prev.Id, SelectedCycle.Id })
             : null;
+
+        if (seq != Volatile.Read(ref _reportsSeq)) return;
+
+        DailyRevenueReport = dailyRev;
+        GeneralProfitReport = generalProfit;
+        GameyaStatement = gameya;
+        PreviousCycleComparison = prevCmp;
     }
 
     [RelayCommand]
     public async Task RunCycleComparisonAsync()
     {
+        int seq = Interlocked.Increment(ref _compareSeq);
         var ids = SelectableCycles.Where(c => c.IsSelected).Select(c => c.Cycle.Id).ToList();
         if (ids.Count == 0 && Cycles.Count >= 2)
             ids = Cycles.Take(2).Select(c => c.Id).ToList();
@@ -207,7 +219,9 @@ public partial class ReportsViewModel : ObservableObject
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
-        CycleComparison = await acct.CompareCyclesAsync(ids);
+        var cmp = await acct.CompareCyclesAsync(ids);
+        if (seq == Volatile.Read(ref _compareSeq))
+            CycleComparison = cmp;
     }
 
     [RelayCommand]

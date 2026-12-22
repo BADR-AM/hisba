@@ -11,11 +11,13 @@ public partial class ReturnsAndPaymentsView : UserControl, IAsyncLoadable, IKeyb
 {
     private readonly ReturnsAndPaymentsViewModel _vm;
     private readonly AppStateService _appState;
+    private readonly IDialogService _dialogs;
 
-    public ReturnsAndPaymentsView(ReturnsAndPaymentsViewModel vm, AppStateService appState)
+    public ReturnsAndPaymentsView(ReturnsAndPaymentsViewModel vm, AppStateService appState, IDialogService dialogs)
     {
         _vm = vm;
         _appState = appState;
+        _dialogs = dialogs;
         DataContext = vm;
         InitializeComponent();
     }
@@ -71,51 +73,33 @@ public partial class ReturnsAndPaymentsView : UserControl, IAsyncLoadable, IKeyb
 
     private async void DeletePaymentConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is GameyaPayment payment)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.Tag is GameyaPayment payment &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف دفعة سداد بقيمة {payment.Amount:N2} ج.م؟", "تأكيد الحذف", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف دفعة سداد بقيمة {payment.Amount:N2} ج.م؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeletePaymentCommand.ExecuteAsync(payment);
+                await _vm.DeletePaymentCommand.ExecuteAsync(payment);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف الدفعة: {ex.Message}", isError: true);
         }
     }
 
     private async void DeleteReturnConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is ReturnRecord record)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.Tag is ReturnRecord record &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف سجل المرتجع/التالف «{record.Description}»؟", "تأكيد الحذف", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف سجل المرتجع/التالف «{record.Description}»؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeleteReturnCommand.ExecuteAsync(record);
+                await _vm.DeleteReturnCommand.ExecuteAsync(record);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف المرتجع: {ex.Message}", isError: true);
         }
     }
 
@@ -130,37 +114,15 @@ public partial class ReturnsAndPaymentsView : UserControl, IAsyncLoadable, IKeyb
 
     private void OpenPaymentDialog()
     {
-        if (_appState.IsModalDialogOpen) return;
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var dlg = new GameyaPaymentDialog(_vm)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dlg.ShowDialog();
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        var result = _dialogs.ShowModal(() => new GameyaPaymentDialog(_vm), Window.GetWindow(this));
+        if (result != true)
+            _vm.BeginNewPayment();
     }
 
     private void OpenReturnWizard()
     {
-        if (_appState.IsModalDialogOpen) return;
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var dlg = new ReturnWizardDialog(_vm)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dlg.ShowDialog();
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        var result = _dialogs.ShowModal(() => new ReturnWizardDialog(_vm), Window.GetWindow(this));
+        if (result != true)
+            _vm.BeginNewReturn();
     }
 }

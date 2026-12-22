@@ -33,13 +33,21 @@ public partial class VoiceDraftDialog : FluentWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        _catalog = await db.CatalogItems.AsNoTracking().Where(c => c.IsActive).ToListAsync();
-        _aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            _catalog = await db.CatalogItems.AsNoTracking().Where(c => c.IsActive).ToListAsync();
+            _aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
 
-        var hasModel = _voiceService.GetInstalledWhisperModelPath() != null;
-        if (!hasModel)
-            StatusText.Text = "تنبيه: نموذج Whisper غير مثبت بعد (نزّله من الإعدادات للتسجيل الصوتي، أو اكتب الجملة للاختبار).";
+            var hasModel = _voiceService.GetInstalledWhisperModelPath() != null;
+            if (!hasModel)
+                StatusText.Text = "تنبيه: نموذج Whisper غير مثبت بعد (نزّله من الإعدادات للتسجيل الصوتي، أو اكتب الجملة للاختبار).";
+        }
+        catch (Exception ex)
+        {
+            BuffetManager.Core.Services.AppLogger.LogWarning("VoiceDraftDialog.Load", ex.Message);
+            StatusText.Text = $"تعذر تحميل الكتالوج: {ex.Message}";
+        }
     }
 
     private async void RecordToggle_Click(object sender, RoutedEventArgs e)

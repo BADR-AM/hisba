@@ -259,9 +259,26 @@ public class FinancialReportingService
             row.TotalSellValue += l.TotalSellValue;
         }
 
-        // Subtract itemized returns / waste from their respective categories
+        // Subtract itemized and lump-sum returns / waste consistently with NetAccountingProfit
         foreach (var ret in returns)
         {
+            if (ret.Lines.Count == 0)
+            {
+                const string unallocatedCat = "مرتجعات/هالك عام";
+                if (!categoryAcc.TryGetValue(unallocatedCat, out var row))
+                {
+                    row = new CategoryProfitRow { CategoryName = unallocatedCat, IsProfitGroup = false };
+                    categoryAcc[unallocatedCat] = row;
+                }
+                if (ret.SourceType == ReturnSourceType.Gameya)
+                    row.GoodsCost -= ret.TotalCostReturned;
+                else if (ret.SourceType == ReturnSourceType.External)
+                    row.GoodsCost -= ret.CashRefunded;
+                row.TotalSellValue -= ret.TotalSellReturned;
+                continue;
+            }
+
+            decimal totalLineSell = ret.Lines.Sum(x => x.TotalSellValue);
             foreach (var rl in ret.Lines)
             {
                 var catName = rl.CatalogItem?.Category?.Name ?? "أصناف غير مصنفة";
@@ -271,12 +288,23 @@ public class FinancialReportingService
                     row = new CategoryProfitRow { CategoryName = catName, IsProfitGroup = isGroup };
                     categoryAcc[catName] = row;
                 }
-                if (ret.SourceType != ReturnSourceType.WasteOrDamage)
+
+                if (ret.SourceType == ReturnSourceType.Gameya)
                 {
                     if (rl.CatalogItem?.PricingMode == PricingMode.ConsumableZero)
                         row.ConsumablesCost -= rl.TotalCost;
                     else
                         row.GoodsCost -= rl.TotalCost;
+                }
+                else if (ret.SourceType == ReturnSourceType.External)
+                {
+                    decimal allocatedRefund = totalLineSell > 0m
+                        ? Math.Round(ret.CashRefunded * (rl.TotalSellValue / totalLineSell), 2)
+                        : (ret.Lines.Count > 0 ? Math.Round(ret.CashRefunded / ret.Lines.Count, 2) : 0m);
+                    if (rl.CatalogItem?.PricingMode == PricingMode.ConsumableZero)
+                        row.ConsumablesCost -= allocatedRefund;
+                    else
+                        row.GoodsCost -= allocatedRefund;
                 }
                 row.TotalSellValue -= rl.TotalSellValue;
             }

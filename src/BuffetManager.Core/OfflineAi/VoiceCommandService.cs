@@ -31,9 +31,12 @@ public sealed record VoiceCommandDraft(
 /// <summary>
 /// #30 الإدخال الصوتي العربي الأوفلاين عبر Whisper.net وتحويل الإملاء لمسودة مراجعة بشرية (لا يُعتمد تلقائياً).
 /// </summary>
-public sealed class VoiceCommandService
+public sealed class VoiceCommandService : IDisposable
 {
     private readonly ModelManagerService _models;
+    private readonly object _factoryLock = new();
+    private WhisperFactory? _cachedFactory;
+    private string? _cachedModelPath;
 
     private static readonly Dictionary<string, decimal> ArabicSpokenNumbers = new(StringComparer.Ordinal)
     {
@@ -65,12 +68,26 @@ public sealed class VoiceCommandService
         return null;
     }
 
+    private WhisperFactory GetOrLoadFactory(string modelPath)
+    {
+        lock (_factoryLock)
+        {
+            if (_cachedFactory != null && string.Equals(_cachedModelPath, modelPath, StringComparison.OrdinalIgnoreCase))
+                return _cachedFactory;
+
+            _cachedFactory?.Dispose();
+            _cachedFactory = WhisperFactory.FromPath(modelPath);
+            _cachedModelPath = modelPath;
+            return _cachedFactory;
+        }
+    }
+
     public async Task<string> TranscribeWaveStreamAsync(Stream wavStream, CancellationToken ct = default)
     {
         var modelPath = GetInstalledWhisperModelPath()
             ?? throw new InvalidOperationException("نموذج Whisper العربي غير مثبت بعد. قم بتنزيله من الإعدادات ← الذكاء المحلي.");
 
-        using var factory = WhisperFactory.FromPath(modelPath);
+        var factory = GetOrLoadFactory(modelPath);
         await using var processor = factory.CreateBuilder()
             .WithLanguage("ar")
             .Build();
@@ -92,7 +109,7 @@ public sealed class VoiceCommandService
 
         var floats = ConvertPcm16ToFloat(pcmSamples);
 
-        using var factory = WhisperFactory.FromPath(modelPath);
+        var factory = GetOrLoadFactory(modelPath);
         await using var processor = factory.CreateBuilder()
             .WithLanguage("ar")
             .Build();
@@ -105,6 +122,16 @@ public sealed class VoiceCommandService
         }
 
         return ArabicTimeFormatter.EnforceEuropeanDigits(sb.ToString().Trim());
+    }
+
+    public void Dispose()
+    {
+        lock (_factoryLock)
+        {
+            _cachedFactory?.Dispose();
+            _cachedFactory = null;
+            _cachedModelPath = null;
+        }
     }
 
     private static float[] ConvertPcm16ToFloat(ReadOnlyMemory<short> pcmSamples)

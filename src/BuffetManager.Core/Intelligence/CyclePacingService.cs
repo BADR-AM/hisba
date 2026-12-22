@@ -18,7 +18,8 @@ public static class CyclePacingService
         IReadOnlyList<ReturnRecord> activeReturns,
         IReadOnlyList<GameyaPayment> activePayments,
         decimal currentGameyaDebt,
-        DateTime referenceDate)
+        DateTime referenceDate,
+        decimal? activeInventoryVarianceOverride = null)
     {
         var today = referenceDate.Date;
         var startDate = activeCycle.StartDate.Date;
@@ -39,8 +40,15 @@ public static class CyclePacingService
             .Sum(i => i.TotalCost);
         decimal wasteLoss = activeReturns
             .Where(r => r.SourceType == ReturnSourceType.WasteOrDamage)
-            .Sum(r => r.TotalCostReturned);
-        decimal netProfitToDate = goodsProfit - opExp - wasteLoss + (activeCycle.InventoryVariance ?? 0m);
+            .Sum(r => r.TotalSellReturned);
+        decimal gameyaReturnsMarginImpact = activeReturns
+            .Where(r => r.SourceType == ReturnSourceType.Gameya)
+            .Sum(r => r.TotalSellReturned - r.TotalCostReturned);
+        decimal extReturnsMarginImpact = activeReturns
+            .Where(r => r.SourceType == ReturnSourceType.External)
+            .Sum(r => r.TotalSellReturned - r.CashRefunded);
+        decimal invVariance = activeInventoryVarianceOverride ?? activeCycle.InventoryVariance ?? 0m;
+        decimal netProfitToDate = goodsProfit - opExp - wasteLoss - gameyaReturnsMarginImpact - extReturnsMarginImpact + invVariance;
 
         CyclePhase phase = progressPercent < 20m
             ? CyclePhase.SetupFoundation
@@ -81,8 +89,9 @@ public static class CyclePacingService
             spreadFactor = Math.Clamp(nearestBucket?.StdDevRatio ?? 0.10m, 0.06m, 0.25m);
         }
 
-        decimal optimisticProfit = Math.Round(realisticProfit * (1m + spreadFactor), 2);
-        decimal conservativeProfit = Math.Round(realisticProfit * (1m - spreadFactor), 2);
+        decimal spread = Math.Abs(realisticProfit) * spreadFactor;
+        decimal optimisticProfit = Math.Round(realisticProfit + spread, 2);
+        decimal conservativeProfit = Math.Round(realisticProfit - spread, 2);
 
         DateTime projectedClosing = startDate.AddDays(estimatedTotalDays - 1);
 

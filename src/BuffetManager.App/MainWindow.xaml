@@ -410,7 +410,7 @@
                         Visibility="Collapsed"
                         IsHitTestVisible="False">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon x:Name="ToastIcon" Symbol="CheckmarkCircle24" Foreground="#34D399" Margin="0,0,8,0" FontSize="18" />
+                        <ui:SymbolIcon x:Name="ToastIcon" Symbol="CheckmarkCircle24" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,0,8,0" FontSize="18" />
                         <TextBlock x:Name="ToastText" Text="" Foreground="White" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" />
                     </StackPanel>
                 </Border>
@@ -442,7 +442,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v3.2.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.1.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
             </Grid>
         </Border>
     </Grid>

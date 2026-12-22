@@ -48,7 +48,7 @@
 
     <Style x:Key="RtlCellStyle" TargetType="TextBlock">
         <Setter Property="FlowDirection" Value="RightToLeft" />
-        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="TextAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />

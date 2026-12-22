@@ -23,9 +23,11 @@ namespace BuffetManager.Core.Migrations
                 WHERE NormalizedName IS NULL OR TRIM(NormalizedName) = '';
 
                 UPDATE Invoices
-                SET SupplierId = NULL
-                WHERE SupplierId IS NOT NULL
-                  AND SupplierId NOT IN (SELECT Id FROM Suppliers);
+                SET SupplierId = COALESCE(
+                    (SELECT Id FROM Suppliers WHERE IsGameya = (CASE WHEN Invoices.SourceType = 1 THEN 1 ELSE 0 END) LIMIT 1),
+                    (SELECT Id FROM Suppliers LIMIT 1))
+                WHERE SupplierId NOT IN (SELECT Id FROM Suppliers)
+                  AND EXISTS (SELECT 1 FROM Suppliers);
 
                 UPDATE Returns
                 SET SupplierId = NULL

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
@@ -200,6 +202,26 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         Assert.False(GeminiInvoiceScannerService.ShouldFallbackOnStatus(System.Net.HttpStatusCode.Unauthorized));
     }
 
+    private sealed class StubGeminiHandler : HttpMessageHandler
+    {
+        private readonly Queue<(HttpStatusCode Status, string Body)> _responses = new();
+        public int CallCount { get; private set; }
+
+        public void Enqueue(HttpStatusCode status, string body) => _responses.Enqueue((status, body));
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            CallCount++;
+            var (status, body) = _responses.Count > 0
+                ? _responses.Dequeue()
+                : (HttpStatusCode.ServiceUnavailable, "{\"error\":{\"message\":\"stub exhausted\"}}");
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
     [Fact]
     public async Task OfflineScanQueue_RecoversStaleProcessingJobs_AndHandlesMissingDeletedJobSafely()
     {
@@ -226,7 +248,14 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
                 await initDb.SaveChangesAsync();
             }
 
-            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService());
+            var stubHandler = new StubGeminiHandler();
+            // Retryable 503 then 429 then permanent 401 -> scanner fails cleanly without live internet call
+            stubHandler.Enqueue(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"message\":\"overloaded\"}}");
+            stubHandler.Enqueue(HttpStatusCode.TooManyRequests, "{\"error\":{\"message\":\"rate limited\"}}");
+            stubHandler.Enqueue(HttpStatusCode.Unauthorized, "{\"error\":{\"message\":\"bad key\"}}");
+
+            using var fakeHttp = new HttpClient(stubHandler);
+            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService(fakeHttp));
 
             // Processing a non-existent/deleted job ID must return null without DbUpdateConcurrencyException
             var missing = await queue.ProcessSingleJobAsync(999999);
@@ -235,11 +264,34 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
             await queue.DeleteJobAsync(999999);
             await queue.MarkJobCompletedAsync(999999);
 
-            // Stale Processing job must be recovered so ProcessPendingJobsAsync processes/updates it
+            // Stale Processing job must be recovered and fail on HTTP 401 without network calls
             await queue.ProcessPendingJobsAsync();
-            await using var verifyDb = await factory.CreateDbContextAsync();
-            var recovered = await verifyDb.PendingScanJobs.FirstAsync();
-            Assert.NotEqual(PendingScanStatus.Processing, recovered.Status);
+            Assert.True(stubHandler.CallCount >= 1);
+            await using (var verifyDb = await factory.CreateDbContextAsync())
+            {
+                var recovered = await verifyDb.PendingScanJobs.FirstAsync();
+                Assert.Equal(PendingScanStatus.Failed, recovered.Status);
+            }
+
+            // Now enqueue valid 200 Gemini JSON response and verify job transitions to NeedsReview
+            stubHandler.Enqueue(HttpStatusCode.OK, """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      { "text": "{\"statementNumber\":\"ST-99\",\"lines\":[{\"itemName\":\"شاي العروسة\",\"quantity\":2,\"unitCostPrice\":68,\"totalCost\":136}]}" }
+                    ]
+                  }
+                }
+              ]
+            }
+            """);
+            var job2 = await queue.EnqueueAsync(imgTemp, InvoiceSourceType.Gameya, "اختبار 200");
+            var processed2 = await queue.ProcessSingleJobAsync(job2.Id);
+            Assert.NotNull(processed2);
+            Assert.Equal(PendingScanStatus.NeedsReview, processed2!.Status);
+            Assert.Contains("ST-99", processed2.RawJsonResult);
         }
         finally
         {

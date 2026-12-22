@@ -43,11 +43,17 @@ public sealed class CycleIntelligenceService : ICycleIntelligenceService
             .Where(p => p.CycleId == activeCycle.Id)
             .ToListAsync(ct);
 
+        var activeAuditsVariance = (await _db.InventoryAudits
+            .AsNoTracking()
+            .Where(a => a.CycleId == activeCycle.Id && !a.IsDraft)
+            .Select(a => a.Variance)
+            .ToListAsync(ct)).Sum();
+
         decimal currentDebt = await ledger.ComputeGameyaDebtAtCycleEndAsync(activeCycle.Id);
 
         var rhythm = CycleRhythmProfiler.BuildProfile(closedCycles, allSettlements, allInvoices, allReturns);
         var projection = CyclePacingService.ProjectActiveCycle(
-            activeCycle, rhythm, activeSettlements, activeInvoices, activeReturns, activePayments, currentDebt, today);
+            activeCycle, rhythm, activeSettlements, activeInvoices, activeReturns, activePayments, currentDebt, today, activeAuditsVariance);
 
         var activeCatalog = await _db.CatalogItems
             .AsNoTracking()
@@ -71,9 +77,15 @@ public sealed class CycleIntelligenceService : ICycleIntelligenceService
             .ToListAsync(ct);
         var wastagePatterns = PatternAndAnomalyDetector.DetectWastagePatterns(returnLines, auditLines);
 
-        decimal totalNetCashCollected = activeSettlements.Sum(s => s.NetCashCollected);
+        decimal totalSalesDeducted = activeSettlements.Sum(s => s.FloorSalesDeducted);
+        decimal totalExtImmediatePaid = activeInvoices
+            .Where(i => i.SourceType == InvoiceSourceType.ExternalGoods || i.SourceType == InvoiceSourceType.ExternalExpense)
+            .Sum(i => i.TotalCost);
+        decimal extCashRefunds = activeReturns
+            .Where(r => r.SourceType == ReturnSourceType.External)
+            .Sum(r => r.CashRefunded);
         decimal totalPaidFromCash = activePayments.Where(p => p.PaidFromBuffetCash).Sum(p => p.Amount);
-        decimal availableCash = Math.Max(0m, totalNetCashCollected - totalPaidFromCash);
+        decimal availableCash = Math.Max(0m, totalSalesDeducted - totalExtImmediatePaid + extCashRefunds - totalPaidFromCash);
         var gameyaCash = PatternAndAnomalyDetector.ComputeSafeGameyaPayment(
             availableCash, currentDebt, activeInvoices, today);
 

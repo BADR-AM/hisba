@@ -141,9 +141,11 @@ public partial class ScanReviewLineVm : ObservableObject
     }
 }
 
-public partial class InvoiceScanReviewViewModel : ObservableObject
+public partial class InvoiceScanReviewViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
+    private readonly SemaphoreSlim _aliasWriteLock = new(1, 1);
+    private bool _disposed;
 
     public InvoiceScanReviewViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -203,52 +205,11 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
                 TotalsChanged = RecalculateSummary
             };
 
-            if (isExpenseOnly || sLine.IsLikelyConsumable)
-            {
-                vm.PricingMode = PricingMode.ConsumableZero;
-                vm.UnitsPerPack = 1;
-                vm.UnitSellPrice = 0m;
-            }
-            else if (sLine.HandwrittenTotalSellValue is > 0)
-            {
-                var totalHandwritten = sLine.HandwrittenTotalSellValue.Value;
-                var units = cat?.PricingMode == PricingMode.UnitBased
-                    ? Math.Max(1, cat.UnitsPerPack)
-                    : Math.Max(1, sLine.DetectedUnitsPerPack);
-
-                var unitSellCandidate = (units > 1 && sLine.Quantity > 0)
-                    ? Math.Round(totalHandwritten / (sLine.Quantity * units), 2)
-                    : 0m;
-                bool fitsUnitBased = units > 1 && sLine.Quantity > 0 &&
-                    Math.Abs(Math.Round(unitSellCandidate * units * sLine.Quantity, 2) - totalHandwritten) <= 0.05m;
-
-                if (fitsUnitBased)
-                {
-                    vm.PricingMode = PricingMode.UnitBased;
-                    vm.UnitsPerPack = units;
-                    vm.UnitSellPrice = unitSellCandidate;
-                }
-                else
-                {
-                    vm.PricingMode = PricingMode.DirectPrice;
-                    vm.UnitsPerPack = 1;
-                    vm.UnitSellPrice = sLine.Quantity > 0 ? Math.Round(totalHandwritten / sLine.Quantity, 2) : totalHandwritten;
-                }
-            }
-            else if (cat != null)
-            {
-                vm.PricingMode = cat.PricingMode;
-                vm.UnitsPerPack = Math.Max(1, cat.UnitsPerPack);
-                vm.UnitSellPrice = cat.PricingMode == PricingMode.DirectPrice
-                    ? cat.DefaultSellPrice
-                    : cat.DefaultUnitSellPrice;
-            }
-            else
-            {
-                vm.PricingMode = PricingMode.DirectPrice;
-                vm.UnitsPerPack = Math.Max(1, sLine.DetectedUnitsPerPack);
-                vm.UnitSellPrice = 0m;
-            }
+            var (pricingMode, unitsPerPack, unitSellPrice) =
+                BuffetManager.App.Services.ScanLineMappingHelper.ResolveScannedLinePricing(sLine, cat, isExpenseOnly);
+            vm.PricingMode = pricingMode;
+            vm.UnitsPerPack = unitsPerPack;
+            vm.UnitSellPrice = unitSellPrice;
 
             vm.Recalculate();
             Lines.Add(vm);
@@ -394,24 +355,41 @@ public partial class InvoiceScanReviewViewModel : ObservableObject
         var rawAlias = LinkingLine.RawExtractedName;
         LinkingLine.LinkToCatalogItem(selected);
         if (!string.IsNullOrWhiteSpace(rawAlias))
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await using var db = await _dbFactory.CreateDbContextAsync();
-                    await new AccountingService(db).LearnCatalogAliasAsync(selected.Id, rawAlias, "ManualLink");
-                }
-                catch
-                {
-                    // Non-critical self-learning alias write
-                }
-            });
-        }
+            _ = PersistCatalogAliasSerializedAsync(selected.Id, rawAlias);
         StatusMessage = $"تم ربط السطر بصنف الكتالوج: {selected.Name}";
         IsLinkingPanelOpen = false;
         LinkingLine = null;
         RecalculateSummary();
+    }
+
+    private async Task PersistCatalogAliasSerializedAsync(int catalogItemId, string rawAlias)
+    {
+        if (_disposed) return;
+        bool acquired = false;
+        try
+        {
+            await _aliasWriteLock.WaitAsync();
+            acquired = true;
+            if (_disposed) return;
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            await new AccountingService(db).LearnCatalogAliasAsync(catalogItemId, rawAlias, "ManualLink");
+        }
+        catch
+        {
+            // Non-critical self-learning alias write
+        }
+        finally
+        {
+            if (acquired)
+                _aliasWriteLock.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _aliasWriteLock.Dispose();
     }
 
     [RelayCommand]

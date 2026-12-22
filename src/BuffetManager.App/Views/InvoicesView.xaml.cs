@@ -18,16 +18,32 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 {
     private readonly InvoicesViewModel _vm;
     private readonly AppStateService _appState;
+    private readonly IDialogService _dialogs;
+    private readonly Action<PendingScanJob> _reviewRequestedHandler;
     private PendingScanJob? _deferredBackgroundJob;
 
-    public InvoicesView(InvoicesViewModel vm, AppStateService appState)
+    public InvoicesView(InvoicesViewModel vm, AppStateService appState, IDialogService dialogs)
     {
         _vm = vm;
         _appState = appState;
+        _dialogs = dialogs;
         DataContext = vm;
         InitializeComponent();
 
-        _vm.ReviewJobRequested += job => Dispatcher.InvokeAsync(() => OpenReviewDialogForJobAsync(job));
+        _reviewRequestedHandler = job => Dispatcher.InvokeAsync(() => OpenReviewDialogForJobAsync(job));
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _vm.ReviewJobRequested -= _reviewRequestedHandler;
+        _vm.ReviewJobRequested += _reviewRequestedHandler;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _vm.ReviewJobRequested -= _reviewRequestedHandler;
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
@@ -159,20 +175,14 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async void OpenWizardDialog(int initialStep)
     {
-        if (_appState.IsModalDialogOpen) return;
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var dlg = new InvoiceWizardDialog(_vm, _appState, initialStep, ScanFromWizardAsync)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dlg.ShowDialog();
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        bool wasEditing = _vm.EditingInvoiceId > 0;
+        var res = _dialogs.ShowModal(
+            () => new InvoiceWizardDialog(_vm, _appState, initialStep, ScanFromWizardAsync),
+            Window.GetWindow(this));
+        if (res == null) return;
+
+        if (res != true && wasEditing)
+            _vm.ClearForm();
 
         if (_deferredBackgroundJob != null)
         {
@@ -358,23 +368,12 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         if (reviewVm == null) return;
 
         bool openWizardAfter = false;
-        _appState.IsModalDialogOpen = true;
-        try
+        var reviewRes = _dialogs.ShowModal(() => new InvoiceScanReviewDialog(reviewVm), Window.GetWindow(this));
+        if (reviewRes == true)
         {
-            var dlg = new InvoiceScanReviewDialog(reviewVm)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            if (dlg.ShowDialog() == true)
-            {
-                bool replace = ConfirmReplaceOrAppendIfLinesExist();
-                await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
-                openWizardAfter = true;
-            }
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
+            bool replace = ConfirmReplaceOrAppendIfLinesExist();
+            await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
+            openWizardAfter = true;
         }
 
         if (openWizardAfter)
@@ -396,32 +395,20 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
     private async void DeleteInvoiceConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is Invoice inv)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
-            {
-                var res = System.Windows.MessageBox.Show(
+            if (sender is FrameworkElement fe && fe.Tag is Invoice inv &&
+                _dialogs.Confirm(
                     $"هل أنت متأكد من حذف الفاتورة ({inv.InvoiceDate:yyyy-MM-dd} — تكلفة {inv.TotalCost:N2} ج.م)؟",
                     "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (res == MessageBoxResult.Yes)
-                {
-                    await _vm.DeleteInvoiceCommand.ExecuteAsync(inv);
-                }
-            }
-            catch (Exception ex)
+                    MessageBoxImage.Warning))
             {
-                _appState.ShowToast($"تعذر حذف الفاتورة: {ex.Message}", isError: true);
+                await _vm.DeleteInvoiceCommand.ExecuteAsync(inv);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف الفاتورة: {ex.Message}", isError: true);
         }
     }
 

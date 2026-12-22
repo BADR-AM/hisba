@@ -242,7 +242,7 @@ public static class ThermalPrintService
                 };
                 var netPrinter = new ImmediateNetworkPrinter(netSettings);
                 ct.ThrowIfCancellationRequested();
-                await netPrinter.WriteAsync(payload);
+                await netPrinter.WriteAsync(payload).WaitAsync(ct);
                 return new ThermalPrintResult(true, previewPath, pngBytes,
                     $"تم إرسال الإيصال إلى الطابعة الشبكية ({cfg.NetworkHost}:{cfg.NetworkPort}).");
 
@@ -284,6 +284,18 @@ public static class ThermalPrintService
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"receipt_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
         File.WriteAllBytes(path, pngBytes);
+
+        try
+        {
+            foreach (var stale in new DirectoryInfo(dir).GetFiles("receipt_*.png")
+                .OrderByDescending(f => f.CreationTimeUtc)
+                .Skip(40))
+            {
+                stale.Delete();
+            }
+        }
+        catch { }
+
         return path;
     }
 }

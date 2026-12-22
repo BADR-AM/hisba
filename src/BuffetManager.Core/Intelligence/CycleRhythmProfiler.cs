@@ -17,7 +17,6 @@ public static class CycleRhythmProfiler
         IReadOnlyList<ReturnRecord> allReturns)
     {
         bool isColdStart = closedCycles.Count == 0;
-        var closedIds = closedCycles.Select(c => c.Id).ToHashSet();
 
         // حساب معاملات أيام الأسبوع من كل التسويات المتاحة (>= 3 عينات)
         var settlementsByDay = allSettlements
@@ -88,10 +87,17 @@ public static class CycleRhythmProfiler
             decimal opExp = cycleInvs
                 .Where(i => i.SourceType == InvoiceSourceType.ExternalExpense)
                 .Sum(i => i.TotalCost);
-            decimal wasteLoss = allReturns
-                .Where(r => r.CycleId == cycle.Id && r.SourceType == ReturnSourceType.WasteOrDamage)
-                .Sum(r => r.TotalCostReturned);
-            decimal netProfit = goodsProfit - opExp - wasteLoss + (cycle.InventoryVariance ?? 0m);
+            var cycleReturns = allReturns.Where(r => r.CycleId == cycle.Id).ToList();
+            decimal wasteLoss = cycleReturns
+                .Where(r => r.SourceType == ReturnSourceType.WasteOrDamage)
+                .Sum(r => r.TotalSellReturned);
+            decimal gameyaReturnsMarginImpact = cycleReturns
+                .Where(r => r.SourceType == ReturnSourceType.Gameya)
+                .Sum(r => r.TotalSellReturned - r.TotalCostReturned);
+            decimal extReturnsMarginImpact = cycleReturns
+                .Where(r => r.SourceType == ReturnSourceType.External)
+                .Sum(r => r.TotalSellReturned - r.CashRefunded);
+            decimal netProfit = goodsProfit - opExp - wasteLoss - gameyaReturnsMarginImpact - extReturnsMarginImpact + (cycle.InventoryVariance ?? 0m);
             cycleNetProfitList.Add((double)netProfit);
 
             for (int b = 0; b < BucketCount; b++)

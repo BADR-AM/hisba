@@ -127,7 +127,7 @@ public partial class InvoiceLineVm : ObservableObject
     }
 }
 
-public partial class InvoicesViewModel : ObservableObject
+public partial class InvoicesViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
@@ -135,6 +135,7 @@ public partial class InvoicesViewModel : ObservableObject
     private readonly OfflineScanQueueService _scanQueue;
     private int? _pendingSourceJobId;
     private int? _pendingSourceInboxId;
+    private int _historyLoadSeq;
 
     public InvoicesViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -241,9 +242,19 @@ public partial class InvoicesViewModel : ObservableObject
 
     partial void OnHistorySearchTextChanged(string value)
     {
-        _historySearchCts?.Cancel();
+        var oldCts = _historySearchCts;
+        try { oldCts?.Cancel(); } catch { }
+        try { oldCts?.Dispose(); } catch { }
         var cts = _historySearchCts = new CancellationTokenSource();
         _ = DebouncedHistorySearchAsync(cts.Token);
+    }
+
+    public void Dispose()
+    {
+        var cts = _historySearchCts;
+        _historySearchCts = null;
+        try { cts?.Cancel(); } catch { }
+        try { cts?.Dispose(); } catch { }
     }
 
     private async Task DebouncedHistorySearchAsync(CancellationToken ct)
@@ -369,6 +380,7 @@ public partial class InvoicesViewModel : ObservableObject
     [RelayCommand]
     public async Task LoadHistoryAsync()
     {
+        int seq = Interlocked.Increment(ref _historyLoadSeq);
         await using var db = await _dbFactory.CreateDbContextAsync();
         var acct = new AccountingService(db);
         var activeCycle = await acct.GetOrCreateActiveCycleAsync();
@@ -401,6 +413,7 @@ public partial class InvoicesViewModel : ObservableObject
             .ThenByDescending(i => i.Id)
             .ToListAsync();
 
+        if (seq != Volatile.Read(ref _historyLoadSeq)) return;
         InvoiceHistory = new ObservableCollection<Invoice>(list);
 
         var inbox = await db.MobileInboxItems
@@ -1201,46 +1214,11 @@ public partial class InvoicesViewModel : ObservableObject
                     TotalsChanged = RecalculateInvoiceSummary
                 };
 
-                if (IsExpenseOnly || sLine.IsLikelyConsumable)
-                {
-                    lineVm.PricingMode = PricingMode.ConsumableZero;
-                    lineVm.UnitsPerPack = 1;
-                    lineVm.UnitSellPrice = 0m;
-                }
-                else if (sLine.HandwrittenTotalSellValue is > 0)
-                {
-                    var totalHandwritten = sLine.HandwrittenTotalSellValue.Value;
-                    var units = cat?.PricingMode == PricingMode.UnitBased
-                        ? Math.Max(1, cat.UnitsPerPack)
-                        : Math.Max(1, sLine.DetectedUnitsPerPack);
-
-                    if (units > 1 && sLine.Quantity > 0 && (totalHandwritten % (sLine.Quantity * units) == 0))
-                    {
-                        lineVm.PricingMode = PricingMode.UnitBased;
-                        lineVm.UnitsPerPack = units;
-                        lineVm.UnitSellPrice = Math.Round(totalHandwritten / (sLine.Quantity * units), 2);
-                    }
-                    else
-                    {
-                        lineVm.PricingMode = PricingMode.DirectPrice;
-                        lineVm.UnitsPerPack = 1;
-                        lineVm.UnitSellPrice = sLine.Quantity > 0 ? Math.Round(totalHandwritten / sLine.Quantity, 2) : totalHandwritten;
-                    }
-                }
-                else if (cat != null)
-                {
-                    lineVm.PricingMode = cat.PricingMode;
-                    lineVm.UnitsPerPack = Math.Max(1, cat.UnitsPerPack);
-                    lineVm.UnitSellPrice = cat.PricingMode == PricingMode.DirectPrice
-                        ? cat.DefaultSellPrice
-                        : cat.DefaultUnitSellPrice;
-                }
-                else
-                {
-                    lineVm.PricingMode = PricingMode.DirectPrice;
-                    lineVm.UnitsPerPack = Math.Max(1, sLine.DetectedUnitsPerPack);
-                    lineVm.UnitSellPrice = 0m;
-                }
+                var (pricingMode, unitsPerPack, unitSellPrice) =
+                    ScanLineMappingHelper.ResolveScannedLinePricing(sLine, cat, IsExpenseOnly);
+                lineVm.PricingMode = pricingMode;
+                lineVm.UnitsPerPack = unitsPerPack;
+                lineVm.UnitSellPrice = unitSellPrice;
 
                 lineVm.RecalculateFromUnitInputs();
                 Lines.Add(lineVm);

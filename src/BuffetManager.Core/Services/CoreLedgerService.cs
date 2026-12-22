@@ -1,5 +1,6 @@
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.Core.Services;
@@ -86,6 +87,24 @@ public class CoreLedgerService
             return;
         }
 
+        if (_db.Database.GetDbConnection() is SqliteConnection sqliteConn)
+        {
+            if (sqliteConn.State != System.Data.ConnectionState.Open)
+                await sqliteConn.OpenAsync();
+            await using var sqliteTx = sqliteConn.BeginTransaction(deferred: false);
+            await _db.Database.UseTransactionAsync(sqliteTx);
+            try
+            {
+                await action();
+                await sqliteTx.CommitAsync();
+            }
+            finally
+            {
+                await _db.Database.UseTransactionAsync(null);
+            }
+            return;
+        }
+
         await using var tx = await _db.Database.BeginTransactionAsync();
         await action();
         await tx.CommitAsync();
@@ -95,6 +114,24 @@ public class CoreLedgerService
     {
         if (_db.Database.CurrentTransaction != null || !_db.Database.IsRelational())
             return await action();
+
+        if (_db.Database.GetDbConnection() is SqliteConnection sqliteConn)
+        {
+            if (sqliteConn.State != System.Data.ConnectionState.Open)
+                await sqliteConn.OpenAsync();
+            await using var sqliteTx = sqliteConn.BeginTransaction(deferred: false);
+            await _db.Database.UseTransactionAsync(sqliteTx);
+            try
+            {
+                var res = await action();
+                await sqliteTx.CommitAsync();
+                return res;
+            }
+            finally
+            {
+                await _db.Database.UseTransactionAsync(null);
+            }
+        }
 
         await using var tx = await _db.Database.BeginTransactionAsync();
         var result = await action();
@@ -197,6 +234,8 @@ public class CoreLedgerService
             .Select(c => (bool?)c.IsClosed)
             .FirstOrDefaultAsync();
 
+        if (isClosed == null)
+            throw new InvalidOperationException("الدورة التدريبية المحددة غير موجودة.");
         if (isClosed == true)
             throw new InvalidOperationException("لا يمكن إضافة أو تعديل أو حذف بيانات داخل دورة مغلقة.");
     }
@@ -441,8 +480,7 @@ public class CoreLedgerService
                 existingInv.ImagePath = invoice.ImagePath;
                 existingInv.Notes = invoice.Notes;
 
-                _db.InvoiceLines.RemoveRange(existingInv.Lines);
-                existingInv.Lines = invoice.Lines.Select(l => new InvoiceLine
+                var incomingLines = invoice.Lines.Select(l => new InvoiceLine
                 {
                     CatalogItemId = l.CatalogItemId,
                     CatalogItem = l.CatalogItem,
@@ -459,6 +497,9 @@ public class CoreLedgerService
                     LineProfit = l.LineProfit
                 }).ToList();
 
+                _db.InvoiceLines.RemoveRange(existingInv.Lines);
+                existingInv.Lines = incomingLines;
+
                 ComputeInvoiceTotals(existingInv);
                 invoice = existingInv;
             }
@@ -469,7 +510,12 @@ public class CoreLedgerService
                 _db.CatalogPriceHistories.Add(ph);
             }
 
+            bool catalogDirty = _db.ChangeTracker.Entries<CatalogItem>()
+                .Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+
             await _db.SaveChangesAsync();
+            if (catalogDirty)
+                await CatalogSearchService.InvalidateIndexAsync(_db);
             await RecalculateDailySettlementsAsync(invoice.CycleId);
             return invoice;
         });
@@ -661,6 +707,11 @@ public class CoreLedgerService
     public async Task<ReturnRecord> RecordReturnAsync(ReturnRecord record)
     {
         await EnsureCycleNotClosedAsync(record.CycleId);
+        if (record.SupplierId.HasValue && await _db.Suppliers.FindAsync(record.SupplierId.Value) == null)
+            throw new InvalidOperationException("المورد المحدد غير موجود.");
+        if (record.OriginalInvoiceId.HasValue && await _db.Invoices.FindAsync(record.OriginalInvoiceId.Value) == null)
+            throw new InvalidOperationException("الفاتورة الأصلية المحددة غير موجودة.");
+
         if (record.Lines.Any())
         {
             if (record.Lines.Any(l => l.Quantity <= 0m || l.UnitCostPrice < 0m || l.UnitSellPrice < 0m))
@@ -674,9 +725,16 @@ public class CoreLedgerService
             record.TotalCostReturned = record.Lines.Sum(l => l.TotalCost);
             record.TotalSellReturned = record.Lines.Sum(l => l.TotalSellValue);
         }
+        else if (record.TotalCostReturned <= 0m && record.TotalSellReturned <= 0m && record.CashRefunded <= 0m)
+        {
+            throw new InvalidOperationException("يجب إدخال قيمة موجبة أو بند واحد على الأقل في سجل المرتجع/الهالك.");
+        }
 
         if (record.TotalCostReturned < 0m || record.TotalSellReturned < 0m || record.CashRefunded < 0m)
             throw new InvalidOperationException("قيم المرتجع والمبلغ المسترد لا يمكن أن تكون سالبة.");
+
+        if (record.SourceType == ReturnSourceType.WasteOrDamage)
+            record.CashRefunded = 0m;
 
         return await ExecuteInTransactionAsync(async () =>
         {
@@ -704,8 +762,7 @@ public class CoreLedgerService
                 existing.CashRefunded = record.CashRefunded;
                 existing.Notes = record.Notes;
 
-                _db.ReturnLines.RemoveRange(existing.Lines);
-                existing.Lines = record.Lines.Select(l => new ReturnLine
+                var incomingReturnLines = record.Lines.Select(l => new ReturnLine
                 {
                     CatalogItemId = l.CatalogItemId,
                     ItemName = l.ItemName,
@@ -715,6 +772,9 @@ public class CoreLedgerService
                     UnitSellPrice = l.UnitSellPrice,
                     TotalSellValue = l.TotalSellValue
                 }).ToList();
+
+                _db.ReturnLines.RemoveRange(existing.Lines);
+                existing.Lines = incomingReturnLines;
 
                 record = existing;
             }
@@ -764,65 +824,68 @@ public class CoreLedgerService
             var draftAudits = await _db.InventoryAudits
                 .Where(a => a.CycleId == cycleId && a.IsDraft)
                 .ToListAsync();
-            if (draftAudits.Count > 0)
-            {
-                using (_db.BeginAuditSuppressedScope())
-                    _db.InventoryAudits.RemoveRange(draftAudits);
-            }
 
             var expectedFloor = await ComputeFloorBalanceAsync(cycleId);
             var variance = actualClosingFloor - expectedFloor;
 
-            var closingAudit = new InventoryAudit
+            InventoryAudit closingAudit;
+            TrainingCycle createdNextCycle;
+            using (_db.BeginAuditSuppressedScope())
             {
-                CycleId = cycleId,
-                AuditDate = DateTime.Today,
-                ExpectedFloor = expectedFloor,
-                ActualFloor = actualClosingFloor,
-                Variance = variance,
-                Notes = notes,
-                Lines = auditLines?.Select(l => new InventoryAuditLine
+                if (draftAudits.Count > 0)
+                    _db.InventoryAudits.RemoveRange(draftAudits);
+
+                closingAudit = new InventoryAudit
                 {
-                    CatalogItemId = l.CatalogItemId,
-                    ItemName = l.ItemName,
-                    ExpectedQty = l.ExpectedQty,
-                    ActualQty = l.ActualQty,
-                    UnitCostValue = l.UnitCostValue,
-                    UnitSellValue = l.UnitSellValue,
-                    VarianceAmount = l.VarianceAmount
-                }).ToList() ?? new List<InventoryAuditLine>()
-            };
-            _db.InventoryAudits.Add(closingAudit);
+                    CycleId = cycleId,
+                    AuditDate = DateTime.Today,
+                    ExpectedFloor = expectedFloor,
+                    ActualFloor = actualClosingFloor,
+                    Variance = variance,
+                    Notes = notes,
+                    Lines = auditLines?.Select(l => new InventoryAuditLine
+                    {
+                        CatalogItemId = l.CatalogItemId,
+                        ItemName = l.ItemName,
+                        ExpectedQty = l.ExpectedQty,
+                        ActualQty = l.ActualQty,
+                        UnitCostValue = l.UnitCostValue,
+                        UnitSellValue = l.UnitSellValue,
+                        VarianceAmount = l.VarianceAmount
+                    }).ToList() ?? new List<InventoryAuditLine>()
+                };
+                _db.InventoryAudits.Add(closingAudit);
 
-            cycle.IsClosed = true;
-            cycle.EndDate = DateTime.Today;
-            cycle.ActualClosingFloor = actualClosingFloor;
-            cycle.InventoryVariance = priorAuditsVariance + variance;
-            cycle.Notes = string.IsNullOrWhiteSpace(notes) ? cycle.Notes : notes;
+                cycle.IsClosed = true;
+                cycle.EndDate = DateTime.Today;
+                cycle.ActualClosingFloor = actualClosingFloor;
+                cycle.InventoryVariance = priorAuditsVariance + variance;
+                cycle.Notes = string.IsNullOrWhiteSpace(notes) ? cycle.Notes : notes;
 
-            var closingDebt = await ComputeGameyaDebtAtCycleEndAsync(cycleId);
+                var closingDebt = await ComputeGameyaDebtAtCycleEndAsync(cycleId);
 
-            var createdNextCycle = new TrainingCycle
-            {
-                Name = string.IsNullOrWhiteSpace(newCycleName) ? $"دورة {DateTime.Today:yyyy-MM}" : newCycleName.Trim(),
-                StartDate = DateTime.Today,
-                OpeningFloor = actualClosingFloor,
-                OpeningGameyaDebt = closingDebt,
-                IsClosed = false
-            };
-            _db.TrainingCycles.Add(createdNextCycle);
+                createdNextCycle = new TrainingCycle
+                {
+                    Name = string.IsNullOrWhiteSpace(newCycleName) ? $"دورة {DateTime.Today:yyyy-MM}" : newCycleName.Trim(),
+                    StartDate = DateTime.Today,
+                    OpeningFloor = actualClosingFloor,
+                    OpeningGameyaDebt = closingDebt,
+                    IsClosed = false
+                };
+                _db.TrainingCycles.Add(createdNextCycle);
 
-            await _db.SaveChangesAsync();
-            await RecalculateDailySettlementsAsync(cycleId);
+                await _db.SaveChangesAsync();
+                await RecalculateDailySettlementsAsync(cycleId);
 
-            var auditSvc = new AuditLogService(_db);
-            await auditSvc.RecordAsync(
-                AuditActionType.CloseCycle,
-                nameof(TrainingCycle),
-                cycle.Id,
-                cycle.Id,
-                $"تقفيل الدورة «{cycle.Name}» (المتوقع {expectedFloor:N2}، الفعلي {actualClosingFloor:N2}، الفرق {variance:N2} ج.م) وفتح «{createdNextCycle.Name}»",
-                newValues: new { cycle.Name, expectedFloor, actualClosingFloor, variance, totalCycleVariance = cycle.InventoryVariance, closingDebt, nextCycle = createdNextCycle.Name });
+                var auditSvc = new AuditLogService(_db);
+                await auditSvc.RecordAsync(
+                    AuditActionType.CloseCycle,
+                    nameof(TrainingCycle),
+                    cycle.Id,
+                    cycle.Id,
+                    $"تقفيل الدورة «{cycle.Name}» (المتوقع {expectedFloor:N2}، الفعلي {actualClosingFloor:N2}، الفرق {variance:N2} ج.م) وفتح «{createdNextCycle.Name}»",
+                    newValues: new { cycle.Name, expectedFloor, actualClosingFloor, variance, totalCycleVariance = cycle.InventoryVariance, closingDebt, nextCycle = createdNextCycle.Name });
+            }
 
             return (closingAudit, createdNextCycle);
         });
@@ -964,7 +1027,10 @@ public class CoreLedgerService
         }
 
         if (added > 0 || updated > 0)
+        {
             await _db.SaveChangesAsync();
+            await CatalogSearchService.InvalidateIndexAsync(_db);
+        }
 
         return new CatalogImportResult(added, updated, skipped, resolvedList);
     }
@@ -999,7 +1065,9 @@ public class CoreLedgerService
         var oldBarcode = item.Barcode;
         item.Barcode = normalized;
         item.UpdatedAt = DateTime.Now;
-        await _db.SaveChangesAsync();
+        using (_db.BeginAuditSuppressedScope())
+            await _db.SaveChangesAsync();
+        await CatalogSearchService.InvalidateIndexAsync(_db);
 
         var auditSvc = new AuditLogService(_db);
         await auditSvc.RecordAsync(

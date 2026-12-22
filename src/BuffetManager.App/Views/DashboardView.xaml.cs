@@ -15,7 +15,12 @@ public partial class DashboardView : UserControl, IAsyncLoadable
         DataContext = vm;
         InitializeComponent();
         Loaded += (_, _) => _vm.Attach();
-        Unloaded += (_, _) => _vm.Detach();
+        Unloaded += (_, _) =>
+        {
+            _vm.IsSyncPopoverOpen = false;
+            SyncQrPopup.IsOpen = false;
+            _vm.Detach();
+        };
     }
 
     public Task LoadAsync() => _vm.LoadAsync();

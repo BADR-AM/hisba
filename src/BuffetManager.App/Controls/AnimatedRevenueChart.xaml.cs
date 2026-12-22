@@ -33,8 +33,18 @@ public partial class AnimatedRevenueChart : UserControl
     public AnimatedRevenueChart()
     {
         InitializeComponent();
-        Loaded += (_, _) => RedrawLines();
+        Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (Points is INotifyCollectionChanged ncc)
+        {
+            ncc.CollectionChanged -= OnCollectionChanged;
+            ncc.CollectionChanged += OnCollectionChanged;
+        }
+        RedrawLines();
     }
 
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
@@ -89,8 +99,10 @@ public partial class AnimatedRevenueChart : UserControl
             floorPts.Add(new Point(x, yFloor));
         }
 
-        DrawSmoothSplineWithArea(floorPts, h, Color.FromRgb(0x25, 0x63, 0xEB), areaAlpha: 38);
-        DrawSmoothSplineWithArea(cashPts, h, Color.FromRgb(0x06, 0xB6, 0xD4), areaAlpha: 44);
+        var floorColor = (TryFindResource("AccentBlueBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x25, 0x63, 0xEB);
+        var cashColor = (TryFindResource("AccentCyanBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x06, 0xB6, 0xD4);
+        DrawSmoothSplineWithArea(floorPts, h, floorColor, areaAlpha: 38);
+        DrawSmoothSplineWithArea(cashPts, h, cashColor, areaAlpha: 44);
     }
 
     private void DrawSmoothSplineWithArea(List<Point> pts, double bottomY, Color color, byte areaAlpha)

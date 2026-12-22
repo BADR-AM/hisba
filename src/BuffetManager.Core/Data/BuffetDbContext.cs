@@ -97,7 +97,7 @@ public class BuffetDbContext : DbContext
     public DbSet<PendingScanJob> PendingScanJobs => Set<PendingScanJob>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
-    private int _auditSuppressDepth;
+    private readonly AsyncLocal<int> _auditSuppressDepth = new();
     private bool _isWritingAuditLogs;
     private readonly AsyncLocal<string?> _auditActorOverride = new();
     private string _defaultAuditActor = "الضابط المسؤول";
@@ -117,8 +117,9 @@ public class BuffetDbContext : DbContext
 
     public IDisposable BeginAuditSuppressedScope()
     {
-        _auditSuppressDepth++;
-        return new AuditScope(() => _auditSuppressDepth = Math.Max(0, _auditSuppressDepth - 1));
+        var previous = _auditSuppressDepth.Value;
+        _auditSuppressDepth.Value = previous + 1;
+        return new AuditScope(() => _auditSuppressDepth.Value = previous);
     }
 
     private sealed class AuditScope(Action onDispose) : IDisposable
@@ -135,6 +136,11 @@ public class BuffetDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<AppSettings>(e =>
+        {
+            e.Property(x => x.EnableLocalSyncServer).HasDefaultValue(true);
+        });
 
         modelBuilder.Entity<TrainingCycle>(e =>
         {
@@ -409,24 +415,41 @@ public class BuffetDbContext : DbContext
 
     private List<PendingAuditSnapshot> CapturePendingAuditEntries()
     {
-        if (_isWritingAuditLogs || _auditSuppressDepth > 0)
+        if (_isWritingAuditLogs || _auditSuppressDepth.Value > 0)
             return [];
+
+        var dirtyInvoiceLineParents = ChangeTracker.Entries<InvoiceLine>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.InvoiceId)
+            .Where(id => id > 0)
+            .ToHashSet();
+        var dirtyReturnLineParents = ChangeTracker.Entries<ReturnLine>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.ReturnRecordId)
+            .Where(id => id > 0)
+            .ToHashSet();
 
         var list = new List<PendingAuditSnapshot>();
         foreach (var entry in ChangeTracker.Entries())
         {
-            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            bool parentHasDirtyLines =
+                (entry.Entity is Invoice inv && inv.Id > 0 && dirtyInvoiceLineParents.Contains(inv.Id)) ||
+                (entry.Entity is ReturnRecord ret && ret.Id > 0 && dirtyReturnLineParents.Contains(ret.Id));
+
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted) && !parentHasDirtyLines)
                 continue;
             if (!AuditedEntityTypes.Contains(entry.Entity.GetType()))
                 continue;
 
-            var action = entry.State switch
-            {
-                EntityState.Added => AuditActionType.Create,
-                EntityState.Modified => AuditActionType.Update,
-                EntityState.Deleted => AuditActionType.Delete,
-                _ => AuditActionType.Update
-            };
+            var action = (entry.State == EntityState.Unchanged && parentHasDirtyLines)
+                ? AuditActionType.Update
+                : entry.State switch
+                {
+                    EntityState.Added => AuditActionType.Create,
+                    EntityState.Modified => AuditActionType.Update,
+                    EntityState.Deleted => AuditActionType.Delete,
+                    _ => AuditActionType.Update
+                };
 
             string? oldJson = null;
             string? newJson = null;
@@ -436,6 +459,14 @@ public class BuffetDbContext : DbContext
 
             if (entry.State is EntityState.Added or EntityState.Modified)
                 newJson = SerializeProperties(entry, useOriginal: false, onlyModified: entry.State == EntityState.Modified);
+
+            if (parentHasDirtyLines && (newJson is null or "{}"))
+            {
+                if (entry.Entity is Invoice dirtyInv)
+                    newJson = JsonSerializer.Serialize(new { LinesModifiedCount = dirtyInv.Lines.Count, TotalCost = dirtyInv.TotalCost, TotalSellValue = dirtyInv.TotalSellValue }, AuditJsonOptions);
+                else if (entry.Entity is ReturnRecord dirtyRet)
+                    newJson = JsonSerializer.Serialize(new { LinesModifiedCount = dirtyRet.Lines.Count, dirtyRet.TotalCostReturned, dirtyRet.TotalSellReturned }, AuditJsonOptions);
+            }
 
             if (entry.State == EntityState.Modified && oldJson == "{}" && newJson == "{}")
                 continue;

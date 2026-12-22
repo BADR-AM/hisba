@@ -250,6 +250,7 @@ public partial class OnboardingViewModel : ObservableObject
             ? null
             : SecretProtectionService.Protect(GeminiApiKey.Trim());
         settings.GeminiModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(GeminiModel);
+        settings.EnableLocalSyncServer = EnableLocalSyncServer;
         settings.IsOnboardingCompleted = true;
 
         var existingEmptyCycle = await db.TrainingCycles

@@ -187,6 +187,8 @@ public sealed class OfflineScanQueueService : IDisposable
             }
 
             var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+            await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
+
             var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
             if (string.IsNullOrWhiteSpace(apiKey) && _offlineOcrFallback == null)
                 return 0;
@@ -208,8 +210,6 @@ public sealed class OfflineScanQueueService : IDisposable
                         processedCount++;
                 }
             }
-
-            await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
         }
         finally
         {
@@ -472,5 +472,17 @@ public sealed class OfflineScanQueueService : IDisposable
             HttpStatusCode.Unauthorized or
             HttpStatusCode.Forbidden);
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        foreach (var kv in _activeJobTokens)
+        {
+            if (_activeJobTokens.TryRemove(kv.Key, out var cts))
+            {
+                try { cts.Cancel(); } catch { }
+                try { cts.Dispose(); } catch { }
+            }
+        }
+        try { _gate.Dispose(); } catch { }
+    }
 }

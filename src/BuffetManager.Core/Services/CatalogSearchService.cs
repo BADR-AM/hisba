@@ -2,6 +2,7 @@ using System.Data;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BuffetManager.Core.Services;
 
@@ -28,13 +29,40 @@ public static class CatalogSearchService
             """, ct);
     }
 
+    public static async Task InvalidateIndexAsync(BuffetDbContext db, CancellationToken ct = default)
+    {
+        try
+        {
+            if (!db.Database.IsRelational())
+                return;
+
+            var conn = db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open)
+                await conn.OpenAsync(ct);
+
+            await using var checkCmd = conn.CreateCommand();
+            checkCmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='CatalogFts';";
+            var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct)) > 0;
+            if (!exists) return;
+
+            await using var delCmd = conn.CreateCommand();
+            delCmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            delCmd.CommandText = "DELETE FROM CatalogFts;";
+            await delCmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CatalogSearchService.InvalidateIndex", ex.Message);
+        }
+    }
+
     public static async Task RebuildIndexAsync(BuffetDbContext db, CancellationToken ct = default)
     {
         await EnsureFtsTableAsync(db, ct);
 
         var items = await db.CatalogItems
             .AsNoTracking()
-            .Where(c => c.IsActive)
             .Select(c => new { c.Id, c.Name, c.NormalizedName, c.Barcode })
             .ToListAsync(ct);
 
@@ -53,7 +81,9 @@ public static class CatalogSearchService
         if (conn.State != ConnectionState.Open)
             await conn.OpenAsync(ct);
 
-        await using var tx = await conn.BeginTransactionAsync(ct);
+        var activeDbTx = db.Database.CurrentTransaction?.GetDbTransaction();
+        await using var ownedTx = activeDbTx == null ? await conn.BeginTransactionAsync(ct) : null;
+        var tx = activeDbTx ?? ownedTx;
         await using (var delCmd = conn.CreateCommand())
         {
             delCmd.Transaction = tx;
@@ -87,7 +117,8 @@ public static class CatalogSearchService
             }
         }
 
-        await tx.CommitAsync(ct);
+        if (ownedTx != null)
+            await ownedTx.CommitAsync(ct);
     }
 
     public static async Task<List<CatalogSearchHit>> SearchAsync(
@@ -149,8 +180,18 @@ public static class CatalogSearchService
             AppLogger.LogWarning("CatalogSearchService.FtsFallback", ex.Message);
         }
 
-        // Fallback & fuzzy typo tolerance (Levenshtein + token substring)
+        // Fallback & fuzzy typo tolerance (Levenshtein + token substring + learned aliases)
         var all = await activeQuery.OrderBy(c => c.Name).ToListAsync(ct);
+        var aliasesByCatalogId = (await db.CatalogItemAliases
+                .AsNoTracking()
+                .Select(a => new { a.CatalogItemId, a.AliasName, a.NormalizedAlias })
+                .ToListAsync(ct))
+            .GroupBy(a => a.CatalogItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(a => string.IsNullOrWhiteSpace(a.NormalizedAlias)
+                    ? GeminiInvoiceScannerService.NormalizeArabic(a.AliasName)
+                    : a.NormalizedAlias).ToList());
         var normQuery = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
         var queryTokens = normQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -167,10 +208,15 @@ public static class CatalogSearchService
             var normName = string.IsNullOrWhiteSpace(item.NormalizedName)
                 ? GeminiInvoiceScannerService.NormalizeArabic(item.Name)
                 : item.NormalizedName;
+            var itemAliases = aliasesByCatalogId.GetValueOrDefault(item.Id);
 
             if (normName.Contains(normQuery, StringComparison.Ordinal))
             {
                 scored.Add(new CatalogSearchHit(item, 80.0, "ExactNormalized"));
+            }
+            else if (itemAliases != null && itemAliases.Any(al => al.Contains(normQuery, StringComparison.Ordinal)))
+            {
+                scored.Add(new CatalogSearchHit(item, 75.0, "Alias"));
             }
             else if (queryTokens.Length > 0 && queryTokens.All(t => normName.Contains(t, StringComparison.Ordinal)))
             {
@@ -198,7 +244,7 @@ public static class CatalogSearchService
             await conn.OpenAsync(ct);
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT (SELECT COUNT(1) FROM CatalogFts), (SELECT COUNT(1) FROM CatalogItems WHERE IsActive = 1);";
+        cmd.CommandText = "SELECT (SELECT COUNT(1) FROM CatalogFts), (SELECT COUNT(1) FROM CatalogItems);";
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         if (await reader.ReadAsync(ct))
         {
@@ -240,6 +286,7 @@ public static class CatalogSearchService
             await conn.OpenAsync(ct);
 
         await using var cmd = conn.CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         cmd.CommandText = """
             SELECT CAST(CatalogItemId AS INTEGER), bm25(CatalogFts) AS score
             FROM CatalogFts

@@ -4,6 +4,10 @@ obj/
 publish/
 publish*/
 dist/
+releases/
+Hisba-*.zip
+*.nupkg
+*.snupkg
 installer/Output/
 .vs/
 *.user

@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <Version>4.1.0</Version>
+    <AssemblyVersion>4.1.0.0</AssemblyVersion>
+    <FileVersion>4.1.0.0</FileVersion>
+    <InformationalVersion>4.1.0</InformationalVersion>
+    <Company>BADR-AM</Company>
+    <Authors>BADR-AM</Authors>
+    <Copyright>Copyright © 2026 BADR-AM</Copyright>
+  </PropertyGroup>
+
+  <Target Name="StripIncompatibleAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'OllamaSharp.SourceGenerators'" />
+    </ItemGroup>
+  </Target>
+</Project>

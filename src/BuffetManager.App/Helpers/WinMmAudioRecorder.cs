@@ -65,52 +65,78 @@ public sealed class WinMmAudioRecorder : IDisposable
     private readonly object _sync = new();
     private readonly IntPtr[] _hdrPtrs = new IntPtr[BufferCount];
     private readonly GCHandle[] _bufHandles = new GCHandle[BufferCount];
-    private bool _isRecording;
+    private readonly object _lifecycleLock = new();
+    private volatile bool _isRecording;
+    private bool _disposed;
 
     public bool IsRecording => _isRecording;
 
     public void Start()
     {
-        if (_isRecording) return;
-        lock (_sync) _recordedPcm.Clear();
-
-        var fmt = new WAVEFORMATEX
+        lock (_lifecycleLock)
         {
-            wFormatTag = 1, // PCM
-            nChannels = Channels,
-            nSamplesPerSec = SampleRate,
-            wBitsPerSample = BitsPerSample,
-            nBlockAlign = Channels * (BitsPerSample / 8),
-            nAvgBytesPerSec = SampleRate * Channels * (BitsPerSample / 8),
-            cbSize = 0
-        };
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_isRecording) return;
+            lock (_sync) _recordedPcm.Clear();
 
-        _callback = OnWaveInCallback;
-        const uint CALLBACK_FUNCTION = 0x00030000;
-        const uint WAVE_MAPPER = 0xFFFFFFFF;
-
-        int res = waveInOpen(out _hWaveIn, WAVE_MAPPER, ref fmt, _callback, IntPtr.Zero, CALLBACK_FUNCTION);
-        if (res != 0 || _hWaveIn == IntPtr.Zero)
-            throw new InvalidOperationException("تعذر فتح الميكروفون أو لا يوجد ميكروفون متصل.");
-
-        uint hdrSize = (uint)Marshal.SizeOf<WAVEHDR>();
-        for (int i = 0; i < BufferCount; i++)
-        {
-            var data = new byte[BufferBytes];
-            _bufHandles[i] = GCHandle.Alloc(data, GCHandleType.Pinned);
-            var hdr = new WAVEHDR
+            var fmt = new WAVEFORMATEX
             {
-                lpData = _bufHandles[i].AddrOfPinnedObject(),
-                dwBufferLength = (uint)BufferBytes
+                wFormatTag = 1, // PCM
+                nChannels = Channels,
+                nSamplesPerSec = SampleRate,
+                wBitsPerSample = BitsPerSample,
+                nBlockAlign = Channels * (BitsPerSample / 8),
+                nAvgBytesPerSec = SampleRate * Channels * (BitsPerSample / 8),
+                cbSize = 0
             };
-            _hdrPtrs[i] = Marshal.AllocHGlobal((int)hdrSize);
-            Marshal.StructureToPtr(hdr, _hdrPtrs[i], false);
-            waveInPrepareHeader(_hWaveIn, _hdrPtrs[i], hdrSize);
-            waveInAddBuffer(_hWaveIn, _hdrPtrs[i], hdrSize);
-        }
 
-        _isRecording = true;
-        waveInStart(_hWaveIn);
+            _callback = OnWaveInCallback;
+            const uint CALLBACK_FUNCTION = 0x00030000;
+            const uint WAVE_MAPPER = 0xFFFFFFFF;
+
+            int res = waveInOpen(out _hWaveIn, WAVE_MAPPER, ref fmt, _callback, IntPtr.Zero, CALLBACK_FUNCTION);
+            if (res != 0 || _hWaveIn == IntPtr.Zero)
+                throw new InvalidOperationException("تعذر فتح الميكروفون أو لا يوجد ميكروفون متصل.");
+
+            try
+            {
+                uint hdrSize = (uint)Marshal.SizeOf<WAVEHDR>();
+                for (int i = 0; i < BufferCount; i++)
+                {
+                    var data = new byte[BufferBytes];
+                    _bufHandles[i] = GCHandle.Alloc(data, GCHandleType.Pinned);
+                    var hdr = new WAVEHDR
+                    {
+                        lpData = _bufHandles[i].AddrOfPinnedObject(),
+                        dwBufferLength = (uint)BufferBytes
+                    };
+                    _hdrPtrs[i] = Marshal.AllocHGlobal((int)hdrSize);
+                    Marshal.StructureToPtr(hdr, _hdrPtrs[i], false);
+
+                    int prepRes = waveInPrepareHeader(_hWaveIn, _hdrPtrs[i], hdrSize);
+                    if (prepRes != 0)
+                        throw new InvalidOperationException($"تعذر تهيئة ذاكرة الصوت (WinMM={prepRes}).");
+
+                    int addRes = waveInAddBuffer(_hWaveIn, _hdrPtrs[i], hdrSize);
+                    if (addRes != 0)
+                        throw new InvalidOperationException($"تعذر إضافة مخزن الصوت (WinMM={addRes}).");
+                }
+
+                _isRecording = true;
+                int startRes = waveInStart(_hWaveIn);
+                if (startRes != 0)
+                {
+                    _isRecording = false;
+                    throw new InvalidOperationException($"تعذر بدء التسجيل من الميكروفون (WinMM={startRes}).");
+                }
+            }
+            catch
+            {
+                _isRecording = false;
+                CleanupDevice();
+                throw;
+            }
+        }
     }
 
     private void OnWaveInCallback(IntPtr hwi, int uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2)
@@ -118,36 +144,46 @@ public sealed class WinMmAudioRecorder : IDisposable
         if (uMsg != MM_WIM_DATA || !_isRecording || dwParam1 == IntPtr.Zero)
             return;
 
-        var hdr = Marshal.PtrToStructure<WAVEHDR>(dwParam1);
-        if (hdr.dwBytesRecorded > 0 && hdr.lpData != IntPtr.Zero)
+        try
         {
-            var chunk = new byte[hdr.dwBytesRecorded];
-            Marshal.Copy(hdr.lpData, chunk, 0, chunk.Length);
-            lock (_sync) _recordedPcm.AddRange(chunk);
-        }
+            var hdr = Marshal.PtrToStructure<WAVEHDR>(dwParam1);
+            if (hdr.dwBytesRecorded > 0 && hdr.lpData != IntPtr.Zero)
+            {
+                var chunk = new byte[hdr.dwBytesRecorded];
+                Marshal.Copy(hdr.lpData, chunk, 0, chunk.Length);
+                lock (_sync) _recordedPcm.AddRange(chunk);
+            }
 
-        if (_isRecording && _hWaveIn != IntPtr.Zero)
+            if (_isRecording && _hWaveIn != IntPtr.Zero)
+            {
+                _ = waveInAddBuffer(_hWaveIn, dwParam1, (uint)Marshal.SizeOf<WAVEHDR>());
+            }
+        }
+        catch
         {
-            waveInAddBuffer(_hWaveIn, dwParam1, (uint)Marshal.SizeOf<WAVEHDR>());
+            // Swallow transient callback errors during teardown
         }
     }
 
     public short[] StopAndGetPcm16Samples()
     {
-        if (!_isRecording)
-            return Array.Empty<short>();
+        lock (_lifecycleLock)
+        {
+            if (!_isRecording)
+                return Array.Empty<short>();
 
-        _isRecording = false;
-        CleanupDevice();
+            _isRecording = false;
+            CleanupDevice();
 
-        byte[] raw;
-        lock (_sync)
-            raw = _recordedPcm.ToArray();
+            byte[] raw;
+            lock (_sync)
+                raw = _recordedPcm.ToArray();
 
-        int count = raw.Length / 2;
-        var samples = new short[count];
-        Buffer.BlockCopy(raw, 0, samples, 0, count * 2);
-        return samples;
+            int count = raw.Length / 2;
+            var samples = new short[count];
+            Buffer.BlockCopy(raw, 0, samples, 0, count * 2);
+            return samples;
+        }
     }
 
     private void CleanupDevice()
@@ -175,9 +211,26 @@ public sealed class WinMmAudioRecorder : IDisposable
         }
     }
 
+    ~WinMmAudioRecorder() => Dispose(false);
+
     public void Dispose()
     {
-        _isRecording = false;
-        CleanupDevice();
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    private void Dispose(bool disposing)
+    {
+        lock (_lifecycleLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _isRecording = false;
+            CleanupDevice();
+            if (disposing)
+            {
+                lock (_sync) _recordedPcm.Clear();
+            }
+        }
     }
 }

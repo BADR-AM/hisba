@@ -199,10 +199,10 @@ public static class DatabaseInitializer
             bool hasCatalogIsActive = await ColumnExistsAsync(conn, "CatalogItems", "IsActive");
             bool hasAuditIsDraft = await ColumnExistsAsync(conn, "InventoryAudits", "IsDraft");
             bool hasAuditLogs = await TableExistsAsync(conn, "AuditLogs");
-            bool hasAuditTriggers = await TriggerExistsAsync(conn, "trg_AuditLogs_PreventUpdate");
             bool hasV300Aliases = await TableExistsAsync(conn, "CatalogItemAliases");
             bool hasV300AuditLines = await TableExistsAsync(conn, "InventoryAuditLines");
             bool hasCatalogBarcode = await ColumnExistsAsync(conn, "CatalogItems", "Barcode");
+            bool hasSyncPreference = await ColumnExistsAsync(conn, "AppSettings", "EnableLocalSyncServer");
 
             foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
             {
@@ -211,7 +211,8 @@ public static class DatabaseInitializer
                     (migId.Contains("V160", StringComparison.OrdinalIgnoreCase) && hasCatalogIsActive && hasAuditIsDraft) ||
                     (migId.Contains("V200", StringComparison.OrdinalIgnoreCase) && hasAuditLogs) ||
                     (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines) ||
-                    (migId.Contains("V330", StringComparison.OrdinalIgnoreCase) && hasCatalogBarcode);
+                    (migId.Contains("V330", StringComparison.OrdinalIgnoreCase) && hasCatalogBarcode) ||
+                    (migId.Contains("V410", StringComparison.OrdinalIgnoreCase) && hasSyncPreference);
 
                 if (alreadyApplied)
                 {
@@ -301,14 +302,6 @@ public static class DatabaseInitializer
                 """);
     }
 
-    private static async Task<bool> TriggerExistsAsync(System.Data.Common.DbConnection conn, string triggerName)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='{triggerName.Replace("'", "''")}';";
-        var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        return count > 0;
-    }
-
     private static async Task<bool> TableExistsAsync(System.Data.Common.DbConnection conn, string tableName)
     {
         await using var cmd = conn.CreateCommand();
@@ -317,7 +310,7 @@ public static class DatabaseInitializer
         return count > 0;
     }
 
-    private static async Task<bool> EnsureLegacyColumnsAsync(BuffetDbContext db, System.Data.Common.DbConnection conn)
+    private static async Task EnsureLegacyColumnsAsync(BuffetDbContext db, System.Data.Common.DbConnection conn)
     {
         var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await using (var cmd = conn.CreateCommand())
@@ -348,7 +341,5 @@ public static class DatabaseInitializer
                 IsProcessed INTEGER NOT NULL DEFAULT 0
             );
         """);
-
-        return existingCols.Contains("HighWasteItemThresholdPercent") && await TableExistsAsync(conn, "PendingScanJobs");
     }
 }

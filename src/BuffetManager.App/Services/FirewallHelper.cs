@@ -10,13 +10,13 @@ public static class FirewallHelper
     public static string GetPortRuleName(int port) => $"Hisba Local Sync Port {port}";
     public const string AppRuleName = "Hisba Local Sync";
 
-    public static bool IsPortAllowed(int port)
+    public static async Task<bool> IsPortAllowedAsync(int port, CancellationToken ct = default)
     {
         try
         {
-            if (QueryRuleExists(GetPortRuleName(port)))
+            if (await QueryRuleExistsAsync(GetPortRuleName(port), ct).ConfigureAwait(false))
                 return true;
-            if (QueryRuleExists(AppRuleName))
+            if (await QueryRuleExistsAsync(AppRuleName, ct).ConfigureAwait(false))
                 return true;
             return false;
         }
@@ -26,7 +26,7 @@ public static class FirewallHelper
         }
     }
 
-    private static bool QueryRuleExists(string ruleName)
+    private static async Task<bool> QueryRuleExistsAsync(string ruleName, CancellationToken ct)
     {
         using var proc = Process.Start(new ProcessStartInfo
         {
@@ -38,14 +38,27 @@ public static class FirewallHelper
             RedirectStandardError = true
         });
         if (proc == null) return false;
-        var output = proc.StandardOutput.ReadToEnd();
-        proc.WaitForExit(3000);
-        return proc.ExitCode == 0 && output.Contains(ruleName, StringComparison.OrdinalIgnoreCase);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            var outputTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            var output = await outputTask.ConfigureAwait(false);
+            return proc.ExitCode == 0 && output.Contains(ruleName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            return false;
+        }
     }
 
-    public static bool TryOpenFirewallWithElevation(int port, out string errorMessage)
+    public static async Task<(bool Success, string ErrorMessage)> TryOpenFirewallWithElevationAsync(
+        int port,
+        CancellationToken ct = default)
     {
-        errorMessage = string.Empty;
         try
         {
             var ruleName = GetPortRuleName(port);
@@ -69,28 +82,28 @@ public static class FirewallHelper
                 WindowStyle = ProcessWindowStyle.Hidden
             });
             if (proc == null)
-            {
-                errorMessage = "تعذر تشغيل أداة الجدار الناري.";
-                return false;
-            }
-            proc.WaitForExit(15000);
+                return (false, "تعذر تشغيل أداة الجدار الناري.");
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(25));
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
             if (proc.ExitCode != 0)
-            {
-                errorMessage = $"لم يتم حفظ قاعدة الجدار الناري (ExitCode={proc.ExitCode}).";
-                return false;
-            }
-            return true;
+                return (false, $"لم يتم حفظ قاعدة الجدار الناري (ExitCode={proc.ExitCode}).");
+
+            return (true, string.Empty);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            errorMessage = "تم إلغاء طلب صلاحية المسؤول (UAC).";
-            return false;
+            return (false, "تم إلغاء طلب صلاحية المسؤول (UAC).");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "انتهت مهلة انتظار أداة الجدار الناري.");
         }
         catch (Exception ex)
         {
             AppLogger.LogWarning("FirewallHelper.Open", ex.Message);
-            errorMessage = ex.Message;
-            return false;
+            return (false, ex.Message);
         }
     }
 }

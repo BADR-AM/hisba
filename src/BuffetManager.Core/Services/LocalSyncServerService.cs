@@ -23,8 +23,13 @@ public class LocalSyncServerService : IDisposable
     }
 
     private const int MaxUploadedImageBytes = 5 * 1024 * 1024;
+    private const int MaxConcurrentClients = 32;
+    private const int MaxWebSocketClients = 16;
+    private const int PreAuthBodyLimitBytes = 64 * 1024;
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly ConcurrentDictionary<Guid, WsClientEntry> _wsClients = new();
+    private readonly SemaphoreSlim _connSemaphore = new(MaxConcurrentClients, MaxConcurrentClients);
+    private readonly ConcurrentDictionary<string, (int Count, DateTime WindowStartUtc)> _failedAuthByIp = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private DateTime _lastMobileActivityUtc = DateTime.MinValue;
@@ -293,7 +298,16 @@ public class LocalSyncServerService : IDisposable
             try
             {
                 var client = await _listener.AcceptTcpClientAsync(ct);
-                _ = Task.Run(() => HandleClientAsync(client, ct), ct);
+                if (!await _connSemaphore.WaitAsync(0, ct))
+                {
+                    client.Dispose();
+                    continue;
+                }
+                _ = Task.Run(async () =>
+                {
+                    try { await HandleClientAsync(client, ct); }
+                    finally { try { _connSemaphore.Release(); } catch { } }
+                }, ct);
             }
             catch (OperationCanceledException)
             {
@@ -306,22 +320,106 @@ public class LocalSyncServerService : IDisposable
         }
     }
 
+    private bool IsIpRateLimited(string remoteIp)
+    {
+        if (string.IsNullOrEmpty(remoteIp)) return false;
+        if (_failedAuthByIp.TryGetValue(remoteIp, out var entry))
+        {
+            if ((DateTime.UtcNow - entry.WindowStartUtc).TotalSeconds <= 60)
+                return entry.Count >= 12;
+            _failedAuthByIp.TryRemove(remoteIp, out _);
+        }
+        return false;
+    }
+
+    private void RecordFailedAuth(string remoteIp)
+    {
+        if (string.IsNullOrEmpty(remoteIp)) return;
+        var now = DateTime.UtcNow;
+        _failedAuthByIp.AddOrUpdate(
+            remoteIp,
+            _ => (1, now),
+            (_, old) => (now - old.WindowStartUtc).TotalSeconds > 60 ? (1, now) : (old.Count + 1, old.WindowStartUtc));
+    }
+
+    private void ClearFailedAuth(string remoteIp)
+    {
+        if (!string.IsNullOrEmpty(remoteIp))
+            _failedAuthByIp.TryRemove(remoteIp, out _);
+    }
+
+    private string? GetAllowedCorsOrigin(Dictionary<string, string> headers)
+    {
+        if (!headers.TryGetValue("origin", out var origin) || string.IsNullOrWhiteSpace(origin))
+            return null;
+        if (Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var uri))
+        {
+            if (uri.Port == BoundPort &&
+                (string.Equals(uri.Host, LocalIpAddress, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"{uri.Scheme}://{uri.Authority}";
+            }
+        }
+        return null;
+    }
+
     private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
     {
         using (client)
         {
+            string? corsOrigin = null;
             try
             {
                 client.ReceiveTimeout = 15000;
                 client.SendTimeout = 15000;
+                var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? string.Empty;
                 using var stream = client.GetStream();
+
+                if (IsIpRateLimited(remoteIp))
+                {
+                    // Drain pending request bytes briefly so Windows TCP stack sends FIN rather than RST
+                    try
+                    {
+                        using var drainCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        drainCts.CancelAfter(50);
+                        var drainBuf = new byte[2048];
+                        if (client.Available > 0 || stream.DataAvailable)
+                            _ = await stream.ReadAsync(drainBuf, drainCts.Token);
+                        else
+                        {
+                            await Task.Delay(5, drainCts.Token);
+                            if (client.Available > 0)
+                                _ = await stream.ReadAsync(drainBuf, drainCts.Token);
+                        }
+                    }
+                    catch { }
+
+                    await WriteHttpResponseAsync(stream, 429, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes("{\"error\":\"TooManyRequests\",\"message\":\"محاولات دخول متكررة، انتظر دقيقة\"}"));
+                    try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
+                    return;
+                }
+
                 using var reqTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 reqTimeoutCts.CancelAfter(TimeSpan.FromSeconds(20));
 
                 SimpleHttpRequest? req;
                 try
                 {
-                    req = await ReadHttpRequestAsync(stream, reqTimeoutCts.Token);
+                    req = await ReadHttpRequestAsync(stream, PreAuthBodyLimitBytes, (path, hdrs, qTok) =>
+                    {
+                        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                        hdrs.TryGetValue("X-Hisba-Token", out var hTok);
+                        return IsRawTokenValid(hTok) || IsRawTokenValid(qTok);
+                    }, reqTimeoutCts.Token);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    await WriteUnauthorizedAsync(stream, remoteIp);
+                    return;
                 }
                 catch (InvalidOperationException ex) when (ex.Message == "PayloadTooLarge")
                 {
@@ -337,21 +435,46 @@ public class LocalSyncServerService : IDisposable
                 }
                 if (req == null) return;
 
+                corsOrigin = GetAllowedCorsOrigin(req.Headers);
+
                 if (req.Method == "OPTIONS")
                 {
-                    await WriteHttpResponseAsync(stream, 204, "text/plain", Array.Empty<byte>());
+                    await WriteHttpResponseAsync(stream, 204, "text/plain", Array.Empty<byte>(), corsOrigin);
                     return;
                 }
 
-                // WebSocket upgrade on /ws (requires ?token=... or X-Hisba-Token)
+                // WebSocket upgrade on /ws (requires ?token=... or X-Hisba-Token, Upgrade header, valid 16-byte key, and local Origin if present)
                 if (req.Path.StartsWith("/ws", StringComparison.OrdinalIgnoreCase) &&
                     req.Headers.TryGetValue("sec-websocket-key", out var wsKey))
                 {
-                    if (!IsTokenValid(req, allowQueryToken: true))
+                    if (!req.Headers.TryGetValue("upgrade", out var upg) || !upg.Contains("websocket", StringComparison.OrdinalIgnoreCase))
                     {
-                        await WriteUnauthorizedAsync(stream);
+                        await WriteHttpResponseAsync(stream, 400, "text/plain", Array.Empty<byte>(), corsOrigin);
                         return;
                     }
+                    if (req.Headers.ContainsKey("origin") && corsOrigin == null)
+                    {
+                        await WriteUnauthorizedAsync(stream, remoteIp, corsOrigin);
+                        return;
+                    }
+                    bool validWsKey = false;
+                    try { validWsKey = Convert.FromBase64String(wsKey.Trim()).Length == 16; } catch { }
+                    if (!validWsKey)
+                    {
+                        await WriteHttpResponseAsync(stream, 400, "text/plain", Array.Empty<byte>(), corsOrigin);
+                        return;
+                    }
+                    if (!IsTokenValid(req, allowQueryToken: true))
+                    {
+                        await WriteUnauthorizedAsync(stream, remoteIp, corsOrigin);
+                        return;
+                    }
+                    if (_wsClients.Count >= MaxWebSocketClients)
+                    {
+                        await WriteHttpResponseAsync(stream, 429, "text/plain", Array.Empty<byte>(), corsOrigin);
+                        return;
+                    }
+                    ClearFailedAuth(remoteIp);
                     await HandleWebSocketClientAsync(stream, wsKey, ct);
                     return;
                 }
@@ -413,7 +536,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -441,7 +564,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -470,7 +593,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -492,7 +615,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -505,7 +628,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -530,7 +653,7 @@ public class LocalSyncServerService : IDisposable
                     await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
                 }
-                catch (Exception ex) when (ex is JsonException or FormatException)
+                catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
                     await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"تنسيق البيانات المرسلة غير صالح\"}"));
@@ -542,7 +665,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -559,7 +682,7 @@ public class LocalSyncServerService : IDisposable
                     AuditDraftReceived?.Invoke(audit);
                     _ = BroadcastStateAsync();
                 }
-                catch (Exception ex) when (ex is JsonException or FormatException)
+                catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
                     await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"بيانات مسودة الجرد غير صالحة\"}"));
@@ -572,7 +695,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -585,7 +708,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -600,7 +723,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -617,7 +740,7 @@ public class LocalSyncServerService : IDisposable
                     await WriteHttpResponseAsync(stream, 413, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"PayloadTooLarge\",\"message\":\"حجم الصورة يتجاوز الحد الأقصى (5 MB)\"}"));
                 }
-                catch (Exception ex) when (ex is JsonException or FormatException)
+                catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
                     await WriteHttpResponseAsync(stream, 400, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes("{\"error\":\"BadRequest\",\"message\":\"تنسيق البيانات المرسلة غير صالح\"}"));
@@ -629,7 +752,7 @@ public class LocalSyncServerService : IDisposable
             {
                 if (!IsTokenValid(req, allowQueryToken: false))
                 {
-                    await WriteUnauthorizedAsync(stream);
+                    await WriteUnauthorizedAsync(stream, remoteIp);
                     return;
                 }
                 MarkMobileActivity();
@@ -659,18 +782,26 @@ public class LocalSyncServerService : IDisposable
         else if (allowQueryToken && !string.IsNullOrWhiteSpace(req.QueryToken))
             provided = req.QueryToken.Trim();
 
-        if (string.IsNullOrEmpty(provided) || string.IsNullOrEmpty(_sessionToken))
+        return IsRawTokenValid(provided);
+    }
+
+    private bool IsRawTokenValid(string? provided)
+    {
+        if (string.IsNullOrWhiteSpace(provided) || string.IsNullOrEmpty(_sessionToken))
             return false;
 
         var expectedBytes = Encoding.UTF8.GetBytes(_sessionToken);
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
+        var providedBytes = Encoding.UTF8.GetBytes(provided.Trim());
         return expectedBytes.Length == providedBytes.Length &&
                CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
     }
 
-    private static Task WriteUnauthorizedAsync(NetworkStream stream) =>
-        WriteHttpResponseAsync(stream, 401, "application/json; charset=utf-8",
-            Encoding.UTF8.GetBytes("{\"error\":\"Unauthorized\",\"message\":\"رمز الجلسة X-Hisba-Token غير صالح أو مفقود\"}"));
+    private Task WriteUnauthorizedAsync(NetworkStream stream, string remoteIp, string? corsOrigin = null)
+    {
+        RecordFailedAuth(remoteIp);
+        return WriteHttpResponseAsync(stream, 401, "application/json; charset=utf-8",
+            Encoding.UTF8.GetBytes("{\"error\":\"Unauthorized\",\"message\":\"رمز الجلسة X-Hisba-Token غير صالح أو مفقود\"}"), corsOrigin);
+    }
 
     private void MarkMobileActivity()
     {
@@ -714,11 +845,25 @@ public class LocalSyncServerService : IDisposable
             var buf = new byte[1024];
             while (!ct.IsCancellationRequested)
             {
-                var read = await stream.ReadAsync(buf, ct);
+                using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                idleCts.CancelAfter(TimeSpan.FromMinutes(5));
+                var read = await stream.ReadAsync(buf, idleCts.Token);
                 if (read <= 0) break;
                 _lastMobileActivityUtc = DateTime.UtcNow;
                 int opcode = buf[0] & 0x0F;
-                if (opcode == 8) break;
+                if (opcode == 8)
+                {
+                    await entry.WriteLock.WaitAsync(ct);
+                    try
+                    {
+                        await stream.WriteAsync(new byte[] { 0x88, 0x00 }, ct);
+                    }
+                    finally
+                    {
+                        entry.WriteLock.Release();
+                    }
+                    break;
+                }
                 if (opcode == 9)
                 {
                     byte[] pongFrame = BuildWsPongFrame(buf, read);
@@ -998,8 +1143,12 @@ public class LocalSyncServerService : IDisposable
         var root = doc.RootElement;
 
         decimal actualFloor = root.TryGetProperty("actualFloor", out var afEl) && afEl.TryGetDecimal(out var af) ? af : 0m;
+        if (actualFloor < 0m)
+            throw new InvalidOperationException("قيمة الجرد الفعلي لا يمكن أن تكون سالبة.");
         string? notes = root.TryGetProperty("notes", out var nEl) ? nEl.GetString() : null;
+        if (notes != null && notes.Length > 500) notes = notes[..500];
         string? countedBy = root.TryGetProperty("countedBy", out var cbEl) ? cbEl.GetString() : "جوال الكاشير";
+        if (countedBy != null && countedBy.Length > 80) countedBy = countedBy[..80];
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var actor = string.IsNullOrWhiteSpace(countedBy) ? "جوال الكاشير" : countedBy.Trim();
@@ -1062,7 +1211,7 @@ public class LocalSyncServerService : IDisposable
             ActualFloor = actualFloor,
             Variance = actualFloor - expectedFloor,
             IsDraft = true,
-            DraftDetailsJson = json,
+            DraftDetailsJson = json.Length > 512 * 1024 ? json[..(512 * 1024)] : json,
             Notes = string.IsNullOrWhiteSpace(notes) ? $"مسودة جرد ميداني من {countedBy}" : notes.Trim(),
             Lines = auditLines
         };
@@ -1225,7 +1374,11 @@ public class LocalSyncServerService : IDisposable
         public byte[] Body { get; init; } = Array.Empty<byte>();
     }
 
-    private static async Task<SimpleHttpRequest?> ReadHttpRequestAsync(NetworkStream stream, CancellationToken ct)
+    private static async Task<SimpleHttpRequest?> ReadHttpRequestAsync(
+        NetworkStream stream,
+        int preAuthMaxBodyBytes,
+        Func<string, Dictionary<string, string>, string?, bool> isAuthorizedForLargeBody,
+        CancellationToken ct)
     {
         using var headerMs = new MemoryStream();
         var chunk = new byte[4096];
@@ -1286,25 +1439,6 @@ public class LocalSyncServerService : IDisposable
                 headers[lines[i][..colon].Trim()] = lines[i][(colon + 1)..].Trim();
         }
 
-        byte[] body = Array.Empty<byte>();
-        if (headers.TryGetValue("content-length", out var lenStr) && int.TryParse(lenStr, out var contentLen) && contentLen > 0)
-        {
-            const int maxBody = 12 * 1024 * 1024;
-            if (contentLen > maxBody) throw new InvalidOperationException("PayloadTooLarge");
-            body = new byte[contentLen];
-            int leftover = Math.Max(0, lastRead - headerEndOffset);
-            int offset = Math.Min(leftover, contentLen);
-            if (offset > 0)
-                Buffer.BlockCopy(chunk, headerEndOffset, body, 0, offset);
-
-            while (offset < contentLen)
-            {
-                int r = await stream.ReadAsync(body, offset, contentLen - offset, ct);
-                if (r <= 0) return null;
-                offset += r;
-            }
-        }
-
         var rawPath = firstParts[1];
         var qIdx = rawPath.IndexOf('?');
         var cleanPath = qIdx >= 0 ? rawPath[..qIdx] : rawPath;
@@ -1336,6 +1470,37 @@ public class LocalSyncServerService : IDisposable
             }
         }
 
+        byte[] body = Array.Empty<byte>();
+        if (headers.TryGetValue("content-length", out var lenStr))
+        {
+            if (!long.TryParse(lenStr.Trim(), out var contentLenLong) || contentLenLong < 0)
+                throw new FormatException("Invalid Content-Length");
+
+            const long maxBody = 12 * 1024 * 1024;
+            if (contentLenLong > maxBody)
+                throw new InvalidOperationException("PayloadTooLarge");
+
+            if (contentLenLong > preAuthMaxBodyBytes && !isAuthorizedForLargeBody(cleanPath, headers, queryToken))
+                throw new UnauthorizedAccessException("Pre-auth large body rejected");
+
+            int contentLen = (int)contentLenLong;
+            if (contentLen > 0)
+            {
+                body = new byte[contentLen];
+                int leftover = Math.Max(0, lastRead - headerEndOffset);
+                int offset = Math.Min(leftover, contentLen);
+                if (offset > 0)
+                    Buffer.BlockCopy(chunk, headerEndOffset, body, 0, offset);
+
+                while (offset < contentLen)
+                {
+                    int r = await stream.ReadAsync(body, offset, contentLen - offset, ct);
+                    if (r <= 0) return null;
+                    offset += r;
+                }
+            }
+        }
+
         return new SimpleHttpRequest
         {
             Method = firstParts[0].ToUpperInvariant(),
@@ -1347,7 +1512,7 @@ public class LocalSyncServerService : IDisposable
         };
     }
 
-    private static async Task WriteHttpResponseAsync(NetworkStream stream, int statusCode, string contentType, byte[] body)
+    private static async Task WriteHttpResponseAsync(NetworkStream stream, int statusCode, string contentType, byte[] body, string? allowedCorsOrigin = null)
     {
         var statusText = statusCode switch
         {
@@ -1355,14 +1520,19 @@ public class LocalSyncServerService : IDisposable
             204 => "No Content",
             400 => "Bad Request",
             401 => "Unauthorized",
+            409 => "Conflict",
             413 => "Payload Too Large",
+            429 => "Too Many Requests",
             _ => "Not Found"
         };
+        var corsLine = !string.IsNullOrEmpty(allowedCorsOrigin)
+            ? $"Access-Control-Allow-Origin: {allowedCorsOrigin}\r\nVary: Origin\r\n"
+            : string.Empty;
         var headers =
             $"HTTP/1.1 {statusCode} {statusText}\r\n" +
             $"Content-Type: {contentType}\r\n" +
             $"Content-Length: {body.Length}\r\n" +
-            "Access-Control-Allow-Origin: *\r\n" +
+            corsLine +
             "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
             "Access-Control-Allow-Headers: Content-Type, X-Hisba-Token\r\n" +
             "Connection: close\r\n\r\n";

@@ -64,9 +64,18 @@ public sealed partial class LocalOcrInvoiceService : IOfflineInvoiceOcrService
 
         try
         {
-            var rawBytes = await File.ReadAllBytesAsync(imagePath, ct);
             var ext = Path.GetExtension(imagePath).ToLowerInvariant();
-            string rawMime = ext == ".png" ? "image/png" : "image/jpeg";
+            if (ext == ".pdf")
+                return new OfflineOcrExtractionResult(false, null, null, 0, $"OllamaVision ({visionModel})", "قراءة PDF غير مدعومة في مسار الرؤية المحلي.");
+
+            string rawMime = ext switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".bmp" => "image/bmp",
+                _ => "image/jpeg"
+            };
+            var rawBytes = await File.ReadAllBytesAsync(imagePath, ct);
             var (base64, _, _) = GeminiInvoiceScannerService.PrepareImageForAi(rawBytes, rawMime);
 
             var catalogHints = string.Join(" | ", catalogItems.Where(c => c.IsActive).Take(45).Select(c => c.Name));

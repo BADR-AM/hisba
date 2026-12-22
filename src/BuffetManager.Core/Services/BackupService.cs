@@ -87,8 +87,10 @@ public static class BackupService
         var fileName = $"BuffetBackup_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db";
         var backupFile = Path.Combine(folder, fileName);
 
-        using (var sourceConn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False"))
-        using (var destConn = new SqliteConnection($"Data Source={backupFile};Pooling=False"))
+        var srcConnStr = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        var dstConnStr = new SqliteConnectionStringBuilder { DataSource = backupFile, Pooling = false }.ToString();
+        using (var sourceConn = new SqliteConnection(srcConnStr))
+        using (var destConn = new SqliteConnection(dstConnStr))
         {
             sourceConn.Open();
             destConn.Open();
@@ -154,9 +156,17 @@ public static class BackupService
             throw new InvalidOperationException("ملف النسخة الاحتياطية تالف أو غير صالح.");
 
         // Validate SQLite integrity and required schema before overwriting the live DB
-        using (var checkConn = new SqliteConnection($"Data Source={backupFilePath};Mode=ReadOnly;Pooling=False"))
+        var checkConnStr = new SqliteConnectionStringBuilder { DataSource = backupFilePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        using (var checkConn = new SqliteConnection(checkConnStr))
         {
             checkConn.Open();
+            using (var integrityCmd = checkConn.CreateCommand())
+            {
+                integrityCmd.CommandText = "PRAGMA integrity_check;";
+                var integrityResult = Convert.ToString(integrityCmd.ExecuteScalar())?.Trim();
+                if (!string.Equals(integrityResult, "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"ملف النسخة الاحتياطية فشل في فحص السلامة (integrity_check: {integrityResult}).");
+            }
             using var checkCmd = checkConn.CreateCommand();
             checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('TrainingCycles','AppSettings');";
             var tablesFound = Convert.ToInt32(checkCmd.ExecuteScalar());
@@ -178,9 +188,23 @@ public static class BackupService
         }
 
         SqliteConnection.ClearAllPools();
+        foreach (var suffix in new[] { "-wal", "-shm" })
+        {
+            var sidecar = dbPath + suffix;
+            if (File.Exists(sidecar))
+            {
+                try { File.Delete(sidecar); }
+                catch (Exception ex)
+                {
+                    AppLogger.LogWarning("BackupService.RestoreBackup", $"Could not delete sidecar file {sidecar}", ex);
+                }
+            }
+        }
 
-        using var sourceConn = new SqliteConnection($"Data Source={backupFilePath};Mode=ReadOnly;Pooling=False");
-        using var destConn = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+        var restoreSrcStr = new SqliteConnectionStringBuilder { DataSource = backupFilePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        var restoreDstStr = new SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false }.ToString();
+        using var sourceConn = new SqliteConnection(restoreSrcStr);
+        using var destConn = new SqliteConnection(restoreDstStr);
         sourceConn.Open();
         destConn.Open();
         sourceConn.BackupDatabase(destConn);

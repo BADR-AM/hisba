@@ -82,7 +82,8 @@ public static class BarcodeService
         Marshal.Copy(pixelData.Pixels, 0, bitmap.GetPixels(), pixelData.Pixels.Length);
 
         using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100)
+            ?? throw new InvalidOperationException("تعذر ترميز صورة الباركود.");
         return data.ToArray();
     }
 
@@ -95,10 +96,23 @@ public static class BarcodeService
         if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0)
             return null;
 
-        using var rgba = decoded.ColorType == SKColorType.Bgra8888
+        const int maxDecodeDim = 1800;
+        SKBitmap? resized = null;
+        if (decoded.Width > maxDecodeDim || decoded.Height > maxDecodeDim)
+        {
+            double scale = (double)maxDecodeDim / Math.Max(decoded.Width, decoded.Height);
+            int w = Math.Max(1, (int)Math.Round(decoded.Width * scale));
+            int h = Math.Max(1, (int)Math.Round(decoded.Height * scale));
+            resized = decoded.Resize(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.Medium);
+        }
+
+        using var _resizedScope = resized;
+        var baseBitmap = resized ?? decoded;
+
+        using var rgba = baseBitmap.ColorType == SKColorType.Bgra8888
             ? null
-            : decoded.Copy(SKColorType.Bgra8888);
-        var sourceBitmap = rgba ?? decoded;
+            : baseBitmap.Copy(SKColorType.Bgra8888);
+        var sourceBitmap = rgba ?? baseBitmap;
 
         var byteCount = sourceBitmap.RowBytes * sourceBitmap.Height;
         var pixels = new byte[byteCount];

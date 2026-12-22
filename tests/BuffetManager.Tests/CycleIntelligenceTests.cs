@@ -173,14 +173,23 @@ public class CycleIntelligenceTests
             Assert.Contains(snap.CashAnomalies, a => a.Date == active.StartDate.AddDays(8));
             Assert.Contains(snap.WastagePatterns, w => w.CatalogItemId == pastryItem.Id && w.CyclesAffected == 2);
             Assert.InRange(snap.DecisionBriefs.Count, 1, 3);
+            Assert.Equal(snap.DecisionBriefs.OrderByDescending(b => b.Priority).Select(b => b.Priority),
+                snap.DecisionBriefs.Select(b => b.Priority));
+            Assert.All(snap.DecisionBriefs, b =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(b.Title));
+                Assert.False(string.IsNullOrWhiteSpace(b.Description));
+            });
 
-            // التحقق من WhatIfSimulator
+            // التحقق من WhatIfSimulator وحدود الحساب الدقيقة
             var whatIf = await intel.SimulateWhatIfAsync(
                 new WhatIfScenarioInput(MarginAdjustmentPercent: 3m, WasteReductionPercent: 40m, FinalWeekPurchaseAdjustmentPercent: -25m),
                 today);
+            Assert.Equal(whatIf.SimulatedProjectedProfit - whatIf.BaselineProjectedProfit, whatIf.ProfitDelta);
             Assert.True(whatIf.ProfitDelta > 0m);
             Assert.True(whatIf.CashDelta > 0m);
             Assert.Equal(whatIf.DayIndices.Count, whatIf.SimulatedCumulativeProfit.Count);
+            Assert.True(snap.Projection.ProjectedOptimisticProfit >= snap.Projection.ProjectedConservativeProfit);
 
             // التحقق من الهبوط الآمن داخل DemandForecastService
             var forecastSvc = new DemandForecastService(db);
@@ -235,6 +244,26 @@ public class CycleIntelligenceTests
 
             var byArabicNormalized = await CatalogSearchService.SearchAsync(db, "شيبسى عائلى");
             Assert.Contains(byArabicNormalized, h => h.Item.Id == chips.Id);
+
+            // استعلام برموز خاصة يجب ألا يكسر محرك FTS5
+            var specialCharsHits = await CatalogSearchService.SearchAsync(db, "\"شيبسي\" - (اختبار)*:");
+            Assert.NotNull(specialCharsHits);
+
+            // استعلام يشمل الأصناف المعطلة
+            var disabled = new CatalogItem
+            {
+                Name = "صنف متوقف فريد اختباري",
+                NormalizedName = GeminiInvoiceScannerService.NormalizeArabic("صنف متوقف فريد اختباري"),
+                IsActive = false
+            };
+            db.CatalogItems.Add(disabled);
+            await db.SaveChangesAsync();
+            await CatalogSearchService.RebuildIndexAsync(db);
+
+            var activeOnlyHits = await CatalogSearchService.SearchAsync(db, "متوقف فريد", includeInactive: false);
+            Assert.DoesNotContain(activeOnlyHits, h => h.Item.Id == disabled.Id);
+            var allHits = await CatalogSearchService.SearchAsync(db, "متوقف فريد", includeInactive: true);
+            Assert.Contains(allHits, h => h.Item.Id == disabled.Id);
         }
         finally
         {

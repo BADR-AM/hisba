@@ -27,6 +27,8 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _vm.PropertyChanged -= OnVmPropertyChanged;
+        _appState.StateChanged -= OnAppStateChanged;
         _vm.PropertyChanged += OnVmPropertyChanged;
         _appState.StateChanged += OnAppStateChanged;
         RenderCycleComparisonPlot();
@@ -190,6 +192,18 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             path => CycleComparisonPlot.Plot.SavePng(path, 1200, 620));
 
     public Task LoadAsync() => _vm.LoadAsync();
+
+    private void ShowRevenueDetailsColsCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (ColRevGameyaCost == null || ColRevExternal == null || ColRevExpenses == null ||
+            ColRevReturns == null || ColRevGameyaPay == null) return;
+        var vis = ShowRevenueDetailsColsCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ColRevGameyaCost.Visibility = vis;
+        ColRevExternal.Visibility = vis;
+        ColRevExpenses.Visibility = vis;
+        ColRevReturns.Visibility = vis;
+        ColRevGameyaPay.Visibility = vis;
+    }
 
     public void FocusPrimaryInput(string? navigationParameter = null)
     {

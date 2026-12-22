@@ -327,7 +327,7 @@
 
                     <!-- القسم 2: التنبيهات والصور -->
                     <Border x:Name="SectionAlerts" Style="{StaticResource ModernCardStyle}" Visibility="Collapsed">
-                        <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                        <StackPanel MaxWidth="560" HorizontalAlignment="Stretch">
                             <TextBlock Text="حدود التنبيهات الذكية والاحتفاظ بالصور" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,12" />
 
                             <TextBlock Text="نسبة تنبيه الهالك العام في الدورة (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />

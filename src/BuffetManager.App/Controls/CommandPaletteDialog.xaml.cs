@@ -48,7 +48,9 @@ public partial class CommandPaletteDialog : FluentWindow
 
         Loaded += async (_, _) =>
         {
-            ResultsList.ItemsSource = _allEntries;
+            try
+            {
+                ResultsList.ItemsSource = _allEntries;
             if (ResultsList.Items.Count > 0)
                 ResultsList.SelectedIndex = 0;
 
@@ -81,13 +83,31 @@ public partial class CommandPaletteDialog : FluentWindow
                 }
             }
 
-            SearchBox.Focus();
+                SearchBox.Focus();
+            }
+            catch
+            {
+                // Palette stays functional
+            }
+        };
+
+        Closed += (_, _) =>
+        {
+            try { _ftsCts?.Cancel(); } catch { }
+            try { _ftsCts?.Dispose(); } catch { }
+            _ftsCts = null;
         };
     }
 
     private async void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
-        _ftsCts?.Cancel();
+        var oldCts = _ftsCts;
+        try { oldCts?.Cancel(); } catch { }
+        try { oldCts?.Dispose(); } catch { }
+        _ftsCts = null;
+
+        try
+        {
         var raw = SearchBox.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(raw))
         {
@@ -140,6 +160,8 @@ public partial class CommandPaletteDialog : FluentWindow
             catch (OperationCanceledException) { }
             catch { }
         }
+        }
+        catch { }
     }
 
     private void ExecuteCurrentSelection()

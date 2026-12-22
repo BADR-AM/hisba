@@ -76,11 +76,18 @@ public sealed class ModelManagerService
     public void SaveConfig(OfflineAiConfig config)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_configPath)!);
+        var endpoint = string.IsNullOrWhiteSpace(config.OllamaEndpoint)
+            ? "http://localhost:11434"
+            : config.OllamaEndpoint.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var parsedEndpoint) ||
+            (parsedEndpoint.Scheme != Uri.UriSchemeHttp && parsedEndpoint.Scheme != Uri.UriSchemeHttps))
+        {
+            endpoint = "http://localhost:11434";
+        }
+
         var clean = new OfflineAiConfig
         {
-            OllamaEndpoint = string.IsNullOrWhiteSpace(config.OllamaEndpoint)
-                ? "http://localhost:11434"
-                : config.OllamaEndpoint.Trim().TrimEnd('/'),
+            OllamaEndpoint = endpoint,
             OllamaChatModel = string.IsNullOrWhiteSpace(config.OllamaChatModel) ? "qwen2.5:7b" : config.OllamaChatModel.Trim(),
             OllamaVisionModel = string.IsNullOrWhiteSpace(config.OllamaVisionModel) ? "qwen2.5vl" : config.OllamaVisionModel.Trim(),
             SelectedWhisperModel = config.SelectedWhisperModel,
@@ -150,9 +157,7 @@ public sealed class ModelManagerService
             if (!fileInfo.Exists || fileInfo.Length < 4096)
                 throw new InvalidDataException("ملف النموذج المنزل تالف أو غير مكتمل.");
 
-            if (File.Exists(destPath))
-                File.Delete(destPath);
-            File.Move(tmpPath, destPath);
+            File.Move(tmpPath, destPath, overwrite: true);
             progress?.Report(new ModelDownloadProgress(meta.Id, fileInfo.Length, fileInfo.Length, 100.0));
             return destPath;
         }

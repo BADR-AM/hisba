@@ -18,6 +18,9 @@ public partial class App : Application
 {
     public static ServiceProvider Services { get; private set; } = null!;
     private static bool _cultureConfigured;
+    private static readonly object CrashLogLock = new();
+    private static DateTime _lastUiErrorUtc = DateTime.MinValue;
+    private static int _rapidUiErrorCount;
 
     private Action? _syncBroadcastHandler;
 
@@ -64,7 +67,7 @@ public partial class App : Application
         }
     }
 
-    public static void SetLocalSyncServerEnabled(bool enable)
+    public static void SetLocalSyncServerEnabled(bool enable, bool persist = false)
     {
         var appState = Services.GetRequiredService<AppStateService>();
         var syncServer = Services.GetRequiredService<LocalSyncServerService>();
@@ -91,6 +94,34 @@ public partial class App : Application
             if (syncServer.IsRunning)
                 syncServer.Stop();
         }
+
+        if (persist)
+        {
+            _ = PersistLocalSyncPreferenceAsync(enable);
+        }
+    }
+
+    private static async Task PersistLocalSyncPreferenceAsync(bool enable)
+    {
+        try
+        {
+            var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
+            if (dbFactory == null) return;
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var settings = await db.AppSettings.FirstOrDefaultAsync();
+            if (settings != null && settings.EnableLocalSyncServer != enable)
+            {
+                using (db.BeginAuditSuppressedScope())
+                {
+                    settings.EnableLocalSyncServer = enable;
+                    await db.SaveChangesAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("App.PersistSyncPref", ex.Message);
+        }
     }
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -110,6 +141,7 @@ public partial class App : Application
                 BuffetDbContext.ConfigureSqliteOptions(opt, $"Data Source={dbPath}"));
 
             services.AddSingleton<AppStateService>();
+            services.AddSingleton<IDialogService, WpfDialogService>();
             services.AddSingleton<AppUpdateService>();
             services.AddSingleton<ModelManagerService>();
             services.AddSingleton<ILocalAiProvider, OllamaLocalAiProvider>();
@@ -161,6 +193,7 @@ public partial class App : Application
                 {
                     var settings = await checkDb.AppSettings.AsNoTracking().FirstOrDefaultAsync();
                     onboardingPending = settings is { IsOnboardingCompleted: false };
+                    startSyncServer = settings?.EnableLocalSyncServer ?? true;
                 }
 
                 if (onboardingPending)
@@ -216,6 +249,19 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             LogCrashException("UI Dispatcher", args.Exception);
+            var now = DateTime.UtcNow;
+            if ((now - _lastUiErrorUtc).TotalSeconds <= 2.0)
+                _rapidUiErrorCount++;
+            else
+                _rapidUiErrorCount = 1;
+            _lastUiErrorUtc = now;
+
+            if (_rapidUiErrorCount > 3)
+            {
+                args.Handled = false;
+                return;
+            }
+
             args.Handled = true;
             try
             {
@@ -250,9 +296,52 @@ public partial class App : Application
         {
             var logPath = Path.Combine(BackupService.GetDefaultDataDirectory(), "crash.log");
             var entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ({source}) {ex}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
-            File.AppendAllText(logPath, entry);
+            lock (CrashLogLock)
+            {
+                File.AppendAllText(logPath, entry);
+            }
         }
         catch { }
+    }
+
+    public static void PrepareForUpdateRestart()
+    {
+        try
+        {
+            Services?.GetService<OfflineScanQueueService>()?.Stop();
+            Services?.GetService<LocalSyncServerService>()?.Stop();
+            RunExitAutoBackupAsync().Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("App.PrepareUpdateRestart", "Failed preparing update restart", ex);
+        }
+        finally
+        {
+            Program.ReleaseSingleInstanceMutex();
+        }
+    }
+
+    private static async Task RunExitAutoBackupAsync()
+    {
+        var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
+        if (dbFactory == null) return;
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings is { AutoBackupEnabled: true })
+        {
+            BackupService.CreateBackup(
+                BackupService.GetDatabasePath(),
+                settings.BackupFolderPath,
+                settings.SecondaryBackupFolderPath,
+                settings.BackupRetentionCount);
+            using (db.BeginAuditSuppressedScope())
+            {
+                settings.LastBackupAt = DateTime.Now;
+                await db.SaveChangesAsync();
+            }
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -261,32 +350,16 @@ public partial class App : Application
         {
             Services?.GetService<OfflineScanQueueService>()?.Stop();
             Services?.GetService<LocalSyncServerService>()?.Stop();
-            var dbFactory = Services?.GetService<IDbContextFactory<BuffetDbContext>>();
-            if (dbFactory != null)
-            {
-                Task.Run(async () =>
-                {
-                    await using var db = await dbFactory.CreateDbContextAsync();
-                    var settings = await db.AppSettings.FirstOrDefaultAsync();
-                    if (settings is { AutoBackupEnabled: true })
-                    {
-                        BackupService.CreateBackup(
-                            BackupService.GetDatabasePath(),
-                            settings.BackupFolderPath,
-                            settings.SecondaryBackupFolderPath,
-                            settings.BackupRetentionCount);
-                        using (db.BeginAuditSuppressedScope())
-                        {
-                            settings.LastBackupAt = DateTime.Now;
-                            await db.SaveChangesAsync();
-                        }
-                    }
-                }).Wait(TimeSpan.FromSeconds(5));
-            }
+            RunExitAutoBackupAsync().Wait(TimeSpan.FromSeconds(5));
         }
         catch (Exception ex)
         {
             AppLogger.LogError("App.OnExit", "Failed auto-backup on exit", ex);
+        }
+        finally
+        {
+            try { (Services as IDisposable)?.Dispose(); } catch { }
+            Program.ReleaseSingleInstanceMutex();
         }
         base.OnExit(e);
     }

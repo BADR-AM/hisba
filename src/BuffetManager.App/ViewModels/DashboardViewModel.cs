@@ -57,6 +57,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly AppStateService _appState;
     private readonly LocalSyncServerService _syncServer;
     private bool _isAttached;
+    private int _firewallCheckSeq;
 
     public DashboardViewModel(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -66,7 +67,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _dbFactory = dbFactory;
         _appState = appState;
         _syncServer = syncServer;
-        Attach();
     }
 
     public void Attach()
@@ -182,10 +182,25 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             SelectedLanIp = _syncServer.LocalIpAddress;
 
         int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
-        IsFirewallAllowed = FirewallHelper.IsPortAllowed(port);
-        FirewallStatusText = IsFirewallAllowed
-            ? $"الجدار الناري مفتوح (منفذ {port})"
-            : $"قد يمنع جدار الحماية اتصال الموبايل على منفذ {port}";
+        int seq = Interlocked.Increment(ref _firewallCheckSeq);
+        _ = RefreshFirewallIndicatorAsync(port, seq);
+    }
+
+    private async Task RefreshFirewallIndicatorAsync(int port, int seq)
+    {
+        bool allowed = await FirewallHelper.IsPortAllowedAsync(port).ConfigureAwait(false);
+        if (seq != Volatile.Read(ref _firewallCheckSeq)) return;
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null) return;
+        _ = dispatcher.BeginInvoke(() =>
+        {
+            if (seq != Volatile.Read(ref _firewallCheckSeq)) return;
+            IsFirewallAllowed = allowed;
+            FirewallStatusText = allowed
+                ? $"الجدار الناري مفتوح (منفذ {port})"
+                : $"قد يمنع جدار الحماية اتصال الموبايل على منفذ {port}";
+        });
     }
 
     private void BuildQrCode(string url)
@@ -419,7 +434,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     private void ToggleLocalSyncServer()
     {
         var enable = !_syncServer.IsRunning;
-        App.SetLocalSyncServerEnabled(enable);
+        App.SetLocalSyncServerEnabled(enable, persist: true);
         UpdateSyncUi();
         _appState.ShowToast(enable ? "تم تشغيل الخادم المحلي للموبايل على منفذ 8080." : "تم إيقاف الخادم المحلي للموبايل.");
     }
@@ -453,10 +468,11 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void OpenFirewallPort()
+    private async Task OpenFirewallPortAsync()
     {
         int port = _syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080;
-        if (FirewallHelper.TryOpenFirewallWithElevation(port, out var err))
+        var (ok, err) = await FirewallHelper.TryOpenFirewallWithElevationAsync(port);
+        if (ok)
         {
             RefreshNetworkAndFirewallIndicators();
             _appState.ShowToast($"تم السماح للموبايل بالاتصال عبر الجدار الناري (منفذ {port}).");

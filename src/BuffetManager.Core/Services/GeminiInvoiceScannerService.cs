@@ -79,10 +79,22 @@ public class GeminiInvoiceScannerService
         "gemini-2.5-flash"
     };
 
-    private static readonly HttpClient SharedHttpClient = new()
+    private static readonly HttpClient DefaultSharedHttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+    })
     {
         Timeout = TimeSpan.FromSeconds(60)
     };
+
+    private readonly HttpClient _http;
+
+    public GeminiInvoiceScannerService(HttpClient? httpClient = null)
+    {
+        _http = httpClient ?? DefaultSharedHttpClient;
+    }
+
+    private HttpClient SharedHttpClient => _http;
 
     public static string NormalizeModelName(string? model)
     {
@@ -721,7 +733,7 @@ public class GeminiInvoiceScannerService
         return ExtractCandidateText(rawJson);
     }
 
-    private static async Task<(bool Ok, string RawBody, System.Net.HttpStatusCode? StatusCode, string? ErrorMessage)> SendGenerateContentAsync(
+    private async Task<(bool Ok, string RawBody, System.Net.HttpStatusCode? StatusCode, string? ErrorMessage)> SendGenerateContentAsync(
         string model,
         string cleanKey,
         string requestJson,

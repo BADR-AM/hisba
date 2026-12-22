@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 permissions:
   contents: read
 
@@ -23,6 +27,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+          cache: true
 
       - name: Restore dependencies
         run: dotnet restore BuffetManager.sln
@@ -56,6 +61,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+          cache: true
 
       - name: Extract version from tag
         id: meta
@@ -90,7 +96,7 @@ jobs:
           ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
           if (-not $iscc) {
-            choco install innosetup -y --no-progress
+            choco install innosetup --version=6.3.3 -y --no-progress
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
 
@@ -123,13 +129,28 @@ jobs:
         run: |
           Compress-Archive -Path publish/win-x64-sc/* -DestinationPath "Hisba-${{ steps.meta.outputs.tag }}-win-x64.zip" -Force
 
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @()
+          $files += Get-Item "dist/Hisba-Setup-${{ steps.meta.outputs.version }}-win-x64.exe"
+          $files += Get-Item "Hisba-${{ steps.meta.outputs.tag }}-win-x64.zip"
+          $files += Get-ChildItem "releases/velopack" -File
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($f.Name)"
+          }
+          $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding ASCII
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Hisba ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist/Hisba-Setup-${{ steps.meta.outputs.version }}-win-x64.exe
             Hisba-${{ steps.meta.outputs.tag }}-win-x64.zip
             releases/velopack/*
+            SHA256SUMS.txt

@@ -92,6 +92,9 @@
                             <TextBlock Grid.Column="0" Text="{Binding Items.Count, StringFormat='عدد الأصناف المعروضة: {0}'}"
                                        FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
                             <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="ShowExtraCatalogColsCheck" Content="أعمدة إضافية" IsChecked="False"
+                                          Checked="ShowExtraCatalogColsCheck_Changed" Unchecked="ShowExtraCatalogColsCheck_Changed"
+                                          VerticalAlignment="Center" Margin="0,0,12,0" />
                                 <CheckBox Content="ارتفاع التكلفة فقط" IsChecked="{Binding ShowOnlyPriceSpike}" VerticalAlignment="Center" Margin="0,0,12,0" />
                                 <ui:TextBox Width="260" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث سريع بالاسم أو الباركود..." Height="38" />
                             </WrapPanel>
@@ -101,14 +104,14 @@
                                   SelectionMode="Single" SelectionChanged="CatalogDataGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="1.8*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="الباركود" Binding="{Binding Barcode, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn x:Name="ColBarcode" Header="الباركود" Binding="{Binding Barcode, TargetNullValue='—'}" Width="115" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="المجموعة" Binding="{Binding Category.Name}" Width="1.05*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="المورد المفضل" Binding="{Binding PreferredSupplier.Name, TargetNullValue='—'}" Width="*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn x:Name="ColSupplier" Header="المورد المفضل" Binding="{Binding PreferredSupplier.Name, TargetNullValue='—'}" Width="*" MinWidth="90" Visibility="Collapsed" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="125" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="58" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="التكلفة" Binding="{Binding DefaultCostPrice, StringFormat=N2}" Width="82" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="البيع" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="86" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTextColumn Header="حد الطلب" Binding="{Binding MinStockQuantity, StringFormat=0.#}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn x:Name="ColMinStock" Header="حد الطلب" Binding="{Binding MinStockQuantity, StringFormat=0.#}" Width="68" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="50" />
                                 <DataGridTemplateColumn Header="إجراءات" Width="140">
                                     <DataGridTemplateColumn.CellTemplate>

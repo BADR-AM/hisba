@@ -9,12 +9,12 @@ namespace BuffetManager.App.Views;
 public partial class CyclesView : UserControl, IAsyncLoadable
 {
     private readonly CyclesViewModel _vm;
-    private readonly AppStateService _appState;
+    private readonly IDialogService _dialogs;
 
-    public CyclesView(CyclesViewModel vm, AppStateService appState)
+    public CyclesView(CyclesViewModel vm, IDialogService dialogs)
     {
         _vm = vm;
-        _appState = appState;
+        _dialogs = dialogs;
         DataContext = vm;
         InitializeComponent();
     }
@@ -23,19 +23,6 @@ public partial class CyclesView : UserControl, IAsyncLoadable
 
     private void OpenCycleCloseWizard_Click(object sender, RoutedEventArgs e)
     {
-        if (_appState.IsModalDialogOpen) return;
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var dlg = new CycleCloseWizardDialog(_vm)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dlg.ShowDialog();
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        _dialogs.ShowModal(() => new CycleCloseWizardDialog(_vm), Window.GetWindow(this));
     }
 }

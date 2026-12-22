@@ -443,12 +443,12 @@ async function onBarcodePhotoPicked(ev) {
 
   // مسار بديل على الخادم عبر ZXing.Net إذا التقط الهاتف صورة بزاوية أو إضاءة صعبة
   try {
-    const dataUrl = await new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result);
-      fr.onerror = reject;
-      fr.readAsDataURL(file);
-    });
+    const dataUrl = await compressImage(file);
+    if (dataUrl && dataUrl.length * 0.75 > 5 * 1024 * 1024) {
+      st.textContent = 'حجم الصورة يتجاوز الحد الأقصى المسموح (5 MB).';
+      st.classList.add('err');
+      return;
+    }
     const res = await fetch('/api/barcode/decode-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Hisba-Token': getToken() },

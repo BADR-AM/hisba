@@ -9,10 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.App.ViewModels;
 
-public partial class DailySettlementViewModel : ObservableObject
+public partial class DailySettlementViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
+    private CancellationTokenSource? _dayContextCts;
+    private int _dayContextSeq;
 
     public DailySettlementViewModel(IDbContextFactory<BuffetDbContext> dbFactory, AppStateService appState)
     {
@@ -40,8 +42,22 @@ public partial class DailySettlementViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isStatusError;
 
-    partial void OnSelectedDateChanged(DateTime value) => _ = LoadDayContextAsync();
-    partial void OnFloorSalesDeductedChanged(decimal value) => UpdatePreview();
+    partial void OnSelectedDateChanged(DateTime value)
+    {
+        var oldCts = _dayContextCts;
+        try { oldCts?.Cancel(); } catch { }
+        try { oldCts?.Dispose(); } catch { }
+        var cts = _dayContextCts = new CancellationTokenSource();
+        _ = LoadDayContextAsync(cts.Token);
+    }
+
+    public void Dispose()
+    {
+        var cts = _dayContextCts;
+        _dayContextCts = null;
+        try { cts?.Cancel(); } catch { }
+        try { cts?.Dispose(); } catch { }
+    }
 
     public async Task LoadAsync()
     {
@@ -49,48 +65,57 @@ public partial class DailySettlementViewModel : ObservableObject
         await LoadHistoryAsync();
     }
 
-    private async Task LoadDayContextAsync()
+    private async Task LoadDayContextAsync(CancellationToken ct = default)
     {
-        await using var db = await _dbFactory.CreateDbContextAsync();
-        var acct = new AccountingService(db);
-        var cycle = await acct.GetOrCreateActiveCycleAsync();
-        var day = SelectedDate.Date;
-
-        var dayInvoices = await db.Invoices
-            .Where(i => i.CycleId == cycle.Id && i.InvoiceDate.Date == day)
-            .ToListAsync();
-
-        var dayReturns = await db.Returns
-            .Where(r => r.CycleId == cycle.Id && r.ReturnDate.Date == day)
-            .ToListAsync();
-
-        var existingSettlement = await db.DailySettlements
-            .FirstOrDefaultAsync(s => s.CycleId == cycle.Id && s.Date == day);
-
-        GameyaCostToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.Gameya).Sum(i => i.TotalCost);
-        GameyaSellToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.Gameya).Sum(i => i.TotalSellValue);
-        ExternalGoodsCostToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalGoods).Sum(i => i.TotalCost);
-        ExternalGoodsSellToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalGoods).Sum(i => i.TotalSellValue);
-        OperatingExpensesToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalExpense).Sum(i => i.TotalCost);
-        ReturnsDeductedToday = dayReturns.Sum(r => r.TotalSellReturned);
-        CashRefundedToday = dayReturns.Where(r => r.SourceType == ReturnSourceType.External).Sum(r => r.CashRefunded);
-
-        var floorUpToDay = await acct.ComputeFloorBalanceAsync(cycle.Id, day);
-        var existingSalesOnDay = existingSettlement?.FloorSalesDeducted ?? 0m;
-        CurrentFloorBeforeTodaySales = floorUpToDay + existingSalesOnDay;
-
-        if (existingSettlement != null)
+        int seq = Interlocked.Increment(ref _dayContextSeq);
+        try
         {
-            FloorSalesDeducted = existingSettlement.FloorSalesDeducted;
-            Notes = existingSettlement.Notes ?? string.Empty;
-        }
-        else
-        {
-            FloorSalesDeducted = 0m;
-            Notes = string.Empty;
-        }
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            var acct = new AccountingService(db);
+            var cycle = await acct.GetOrCreateActiveCycleAsync();
+            var day = SelectedDate.Date;
 
-        UpdatePreview();
+            var dayInvoices = await db.Invoices
+                .Where(i => i.CycleId == cycle.Id && i.InvoiceDate.Date == day)
+                .ToListAsync(ct);
+
+            var dayReturns = await db.Returns
+                .Where(r => r.CycleId == cycle.Id && r.ReturnDate.Date == day)
+                .ToListAsync(ct);
+
+            var existingSettlement = await db.DailySettlements
+                .FirstOrDefaultAsync(s => s.CycleId == cycle.Id && s.Date == day, ct);
+
+            var floorUpToDay = await acct.ComputeFloorBalanceAsync(cycle.Id, day);
+
+            if (ct.IsCancellationRequested || seq != Volatile.Read(ref _dayContextSeq))
+                return;
+
+            GameyaCostToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.Gameya).Sum(i => i.TotalCost);
+            GameyaSellToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.Gameya).Sum(i => i.TotalSellValue);
+            ExternalGoodsCostToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalGoods).Sum(i => i.TotalCost);
+            ExternalGoodsSellToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalGoods).Sum(i => i.TotalSellValue);
+            OperatingExpensesToday = dayInvoices.Where(i => i.SourceType == InvoiceSourceType.ExternalExpense).Sum(i => i.TotalCost);
+            ReturnsDeductedToday = dayReturns.Sum(r => r.TotalSellReturned);
+            CashRefundedToday = dayReturns.Where(r => r.SourceType == ReturnSourceType.External).Sum(r => r.CashRefunded);
+
+            var existingSalesOnDay = existingSettlement?.FloorSalesDeducted ?? 0m;
+            CurrentFloorBeforeTodaySales = floorUpToDay + existingSalesOnDay;
+
+            if (existingSettlement != null)
+            {
+                FloorSalesDeducted = existingSettlement.FloorSalesDeducted;
+                Notes = existingSettlement.Notes ?? string.Empty;
+            }
+            else
+            {
+                FloorSalesDeducted = 0m;
+                Notes = string.Empty;
+            }
+
+            UpdatePreview();
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void UpdatePreview()

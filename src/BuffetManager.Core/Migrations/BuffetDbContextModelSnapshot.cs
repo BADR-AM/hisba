@@ -41,6 +41,11 @@ namespace BuffetManager.Core.Migrations
                     b.Property<int>("CompletedScanImageRetentionDays")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("EnableLocalSyncServer")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<decimal>("GameyaDebtAlertLimit")
                         .HasColumnType("decimal(18,2)");
 

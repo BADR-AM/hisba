@@ -30,6 +30,7 @@ public partial class InvoiceScanReviewDialog : FluentWindow
                 e.Handled = true;
             }
         };
+        Closed += (_, _) => _vm.Dispose();
         LoadPreviewImage();
     }
 

@@ -24,6 +24,8 @@ public partial class MainWindow : FluentWindow
     private readonly LocalSyncServerService _syncServer;
     private readonly OfflineScanQueueService _scanQueue;
     private string _currentTag = "dashboard";
+    private bool _hasInitialNavigation;
+    private IServiceScope? _currentViewScope;
     private int _navigationSeq;
     private bool _isSidebarCollapsed;
     private bool? _manualCompactOverride;
@@ -93,6 +95,8 @@ public partial class MainWindow : FluentWindow
         try { _toastCts?.Cancel(); } catch { }
         try { _toastCts?.Dispose(); } catch { }
         _toastCts = null;
+        try { _currentViewScope?.Dispose(); } catch { }
+        _currentViewScope = null;
     }
 
     private async Task HandleSyncRefreshAsync(string reason, bool refreshFooter)
@@ -151,8 +155,43 @@ public partial class MainWindow : FluentWindow
     private void ExecuteEscapeShortcut()
     {
         if (_appState.IsModalDialogOpen) return;
+
+        if (PageHost.Content is DashboardView { DataContext: DashboardViewModel { IsSyncPopoverOpen: true } dashVm })
+        {
+            dashVm.IsSyncPopoverOpen = false;
+            return;
+        }
+
+        if (TryCloseOpenDropDownFromFocus())
+            return;
+
         if (PageHost.Content is IKeyboardShortcutHandler handler)
             handler.ExecuteCancelOrEscape();
+    }
+
+    private static bool TryCloseOpenDropDownFromFocus()
+    {
+        var cur = Keyboard.FocusedElement as DependencyObject;
+        while (cur != null)
+        {
+            if (cur is System.Windows.Controls.ComboBox { IsDropDownOpen: true } cb)
+            {
+                cb.IsDropDownOpen = false;
+                return true;
+            }
+            if (cur is System.Windows.Controls.DatePicker { IsDropDownOpen: true } dp)
+            {
+                dp.IsDropDownOpen = false;
+                return true;
+            }
+            if (cur is System.Windows.Controls.Primitives.Popup { IsOpen: true } popup)
+            {
+                popup.IsOpen = false;
+                return true;
+            }
+            cur = System.Windows.Media.VisualTreeHelper.GetParent(cur) ?? LogicalTreeHelper.GetParent(cur);
+        }
+        return false;
     }
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -198,9 +237,9 @@ public partial class MainWindow : FluentWindow
             AppTitleBar.Title = Title;
             SidebarBuffetTitle.Text = _appState.BuffetTitle;
             SidebarCycleName.Text = $"{_appState.ActiveCycleName} • {(_syncServer.IsRunning ? "متصل" : "غير متصل")}";
-            StatusDot.Fill = new SolidColorBrush(_syncServer.IsRunning
-                ? Color.FromRgb(0x10, 0xB9, 0x81)
-                : Color.FromRgb(0xEF, 0x44, 0x44));
+            StatusDot.Fill = _syncServer.IsRunning
+                ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
+                : (TryFindResource("AccentRedBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)));
             SidebarCycleName.Foreground = _syncServer.IsRunning
                 ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
                 : (TryFindResource("SecondaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)));
@@ -338,22 +377,49 @@ public partial class MainWindow : FluentWindow
 
     private async Task NavigateAsync(string tag)
     {
+        if (_hasInitialNavigation &&
+            string.Equals(tag, _currentTag, StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrEmpty(_appState.PendingNavigationParameter))
+        {
+            return;
+        }
+
+        if (PageHost.Content is DashboardView { DataContext: DashboardViewModel oldDashVm })
+            oldDashVm.IsSyncPopoverOpen = false;
+
         int seq = ++_navigationSeq;
         _currentTag = tag;
-        UserControl view = tag switch
+        _hasInitialNavigation = true;
+
+        var newScope = App.Services.CreateScope();
+        UserControl view;
+        try
         {
-            "invoices" => App.Services.GetRequiredService<InvoicesView>(),
-            "settlement" => App.Services.GetRequiredService<DailySettlementView>(),
-            "returns" => App.Services.GetRequiredService<ReturnsAndPaymentsView>(),
-            "catalog" => App.Services.GetRequiredService<CatalogView>(),
-            "reports" => App.Services.GetRequiredService<ReportsView>(),
-            "cycles" => App.Services.GetRequiredService<CyclesView>(),
-            "settings" => App.Services.GetRequiredService<SettingsView>(),
-            _ => App.Services.GetRequiredService<DashboardView>()
-        };
+            var sp = newScope.ServiceProvider;
+            view = tag switch
+            {
+                "invoices" => sp.GetRequiredService<InvoicesView>(),
+                "settlement" => sp.GetRequiredService<DailySettlementView>(),
+                "returns" => sp.GetRequiredService<ReturnsAndPaymentsView>(),
+                "catalog" => sp.GetRequiredService<CatalogView>(),
+                "reports" => sp.GetRequiredService<ReportsView>(),
+                "cycles" => sp.GetRequiredService<CyclesView>(),
+                "settings" => sp.GetRequiredService<SettingsView>(),
+                _ => sp.GetRequiredService<DashboardView>()
+            };
+        }
+        catch
+        {
+            newScope.Dispose();
+            throw;
+        }
+
+        var prevScope = _currentViewScope;
+        _currentViewScope = newScope;
 
         PageHost.Opacity = 0;
         PageHost.Content = view;
+        prevScope?.Dispose();
         AnimatePageEntrance();
 
         if (view is IAsyncLoadable loadable)
@@ -562,7 +628,7 @@ public partial class MainWindow : FluentWindow
                 OpenVoiceDraftDialog();
                 break;
             case "server":
-                App.SetLocalSyncServerEnabled(!_syncServer.IsRunning);
+                App.SetLocalSyncServerEnabled(!_syncServer.IsRunning, persist: true);
                 UpdateSidebarInfo();
                 UpdateFooterStatus();
                 _appState.ShowToast(_syncServer.IsRunning ? "تم تشغيل خادم المزامنة المحلي." : "تم إيقاف خادم المزامنة المحلي.");

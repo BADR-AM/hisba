@@ -8,6 +8,14 @@ namespace BuffetManager.App;
 public static class Program
 {
     private static Mutex? _singleInstanceMutex;
+    private static bool _ownsMutex;
+
+    public static void ReleaseSingleInstanceMutex()
+    {
+        if (_singleInstanceMutex == null || !_ownsMutex) return;
+        try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+        _ownsMutex = false;
+    }
 
     [STAThread]
     public static void Main(string[] args)
@@ -16,9 +24,20 @@ public static class Program
 
         App.ConfigureProcessCultureAndNumberSubstitution();
 
-        _singleInstanceMutex = new Mutex(true, @"Local\Hisba_BuffetManager_SingleInstance", out bool createdNew);
-        if (!createdNew)
+        _singleInstanceMutex = new Mutex(false, @"Local\Hisba_BuffetManager_SingleInstance");
+        try
         {
+            _ownsMutex = _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(4));
+        }
+        catch (AbandonedMutexException)
+        {
+            _ownsMutex = true;
+        }
+
+        if (!_ownsMutex)
+        {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
             MessageBox.Show(
                 "برنامج حِسبة يعمل بالفعل حالياً.\nتحقق من شريط المهام أو أغلق النسخة المفتوحة أولاً.",
                 "تنبيه — حِسبة",
@@ -37,8 +56,9 @@ public static class Program
         }
         finally
         {
-            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+            ReleaseSingleInstanceMutex();
             _singleInstanceMutex?.Dispose();
+            _singleInstanceMutex = null;
         }
     }
 }

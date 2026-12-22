@@ -10,11 +10,13 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
 {
     private readonly DailySettlementViewModel _vm;
     private readonly AppStateService _appState;
+    private readonly IDialogService _dialogs;
 
-    public DailySettlementView(DailySettlementViewModel vm, AppStateService appState)
+    public DailySettlementView(DailySettlementViewModel vm, AppStateService appState, IDialogService dialogs)
     {
         _vm = vm;
         _appState = appState;
+        _dialogs = dialogs;
         DataContext = vm;
         InitializeComponent();
     }
@@ -54,22 +56,8 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
     {
         if (_vm.FloorSalesDeducted > 0m || !string.IsNullOrWhiteSpace(_vm.Notes))
         {
-            _appState.IsModalDialogOpen = true;
-            try
-            {
-                var res = MessageBox.Show(
-                    "هل تريد مسح حقول التسوية الحالية؟",
-                    "تأكيد المسح",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-                if (res != MessageBoxResult.Yes) return;
-            }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+            if (!_dialogs.Confirm("هل تريد مسح حقول التسوية الحالية؟", "تأكيد المسح"))
+                return;
         }
         _vm.FloorSalesDeducted = 0m;
         _vm.Notes = string.Empty;
@@ -87,43 +75,48 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
 
     private async void EditSettlementRow_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
+        try
         {
-            _vm.SelectForEditCommand.Execute(settlement);
-            await Task.Delay(60);
-            FloorSalesBox.Focus();
-            FloorSalesBox.SelectAll();
+            if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
+            {
+                _vm.SelectForEditCommand.Execute(settlement);
+                await Task.Delay(60);
+                FloorSalesBox.Focus();
+                FloorSalesBox.SelectAll();
+            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر تحميل التقفيل للتعديل: {ex.Message}", isError: true);
         }
     }
 
     private async void DeleteSettlementRow_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.DataContext is BuffetManager.Core.Models.DailySettlement settlement &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف التقفيل اليومي لتاريخ {settlement.Date:yyyy-MM-dd}؟", "تأكيد حذف التقفيل", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف التقفيل اليومي لتاريخ {settlement.Date:yyyy-MM-dd}؟",
-                    "تأكيد حذف التقفيل",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeleteSettlementCommand.ExecuteAsync(settlement);
+                await _vm.DeleteSettlementCommand.ExecuteAsync(settlement);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف التقفيل: {ex.Message}", isError: true);
         }
     }
 
     private async void SaveSettlementConfirm_Click(object sender, RoutedEventArgs e)
     {
-        await SaveSettlementConfirmCoreAsync();
+        try
+        {
+            await SaveSettlementConfirmCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حفظ التقفيل: {ex.Message}", isError: true);
+        }
     }
 
     private async Task SaveSettlementConfirmCoreAsync()
@@ -141,28 +134,16 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
             return;
         }
 
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var confirm = MessageBox.Show(
-                $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
-                $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
-                $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
-                $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
-                "تأكيد التقفيل الليلي",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question,
-                MessageBoxResult.Yes,
-                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        var confirmed = _dialogs.Confirm(
+            $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
+            $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
+            $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
+            $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
+            "تأكيد التقفيل الليلي",
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
 
-            if (confirm == MessageBoxResult.Yes)
-            {
-                await _vm.SaveSettlementCommand.ExecuteAsync(null);
-            }
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        if (confirmed)
+            await _vm.SaveSettlementCommand.ExecuteAsync(null);
     }
 }

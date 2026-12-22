@@ -48,6 +48,8 @@ public class AppSettings
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal HighWasteItemThresholdPercent { get; set; } = 10m;
+
+    public bool EnableLocalSyncServer { get; set; } = true;
 }
 
 public class MobileInboxItem

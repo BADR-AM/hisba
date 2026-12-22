@@ -63,7 +63,7 @@ public class PlainDecimalConverter : IValueConverter
         {
             if (int.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intRes))
                 return intRes;
-            return targetType == typeof(int?) ? null! : 0;
+            return targetType == typeof(int?) ? null! : Binding.DoNothing;
         }
 
         if (decimal.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out var res))

@@ -37,15 +37,25 @@ public static class ReportExportService
             }
         }
 
-        var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        foreach (var fontFile in new[] { "tahoma.ttf", "tahomabd.ttf", "segoeui.ttf", "segoeuib.ttf" })
+        try
         {
-            var path = Path.Combine(fontsDir, fontFile);
-            if (File.Exists(path))
+            var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            if (!string.IsNullOrWhiteSpace(fontsDir) && Directory.Exists(fontsDir))
             {
-                using var stream = File.OpenRead(path);
-                FontManager.RegisterFontFromStream(stream);
+                foreach (var fontFile in new[] { "tahoma.ttf", "tahomabd.ttf", "segoeui.ttf", "segoeuib.ttf" })
+                {
+                    var path = Path.Combine(fontsDir, fontFile);
+                    if (File.Exists(path))
+                    {
+                        using var stream = File.OpenRead(path);
+                        FontManager.RegisterFontFromStream(stream);
+                    }
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("ReportExportService.StaticFonts", ex.Message);
         }
     }
 

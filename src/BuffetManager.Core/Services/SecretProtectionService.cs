@@ -43,8 +43,16 @@ public static class SecretProtectionService
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Windows DPAPI is only supported on Windows.");
 
-        var payload = Convert.FromBase64String(trimmed[Prefix.Length..]);
-        var rawBytes = ProtectedData.Unprotect(payload, Entropy, DataProtectionScope.CurrentUser);
-        return Encoding.UTF8.GetString(rawBytes);
+        try
+        {
+            var payload = Convert.FromBase64String(trimmed[Prefix.Length..]);
+            var rawBytes = ProtectedData.Unprotect(payload, Entropy, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(rawBytes);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            AppLogger.LogWarning("SecretProtectionService.Unprotect", "تعذر فك تشفير المفتاح المحفوظ (ربما من جهاز أو حساب مستخدم آخر).", ex);
+            return null;
+        }
     }
 }

@@ -1,26 +1,13 @@
 using BuffetManager.Core.Models;
 using MathNet.Numerics.Statistics;
-using Microsoft.ML;
-using Microsoft.ML.Data;
-using Microsoft.ML.Transforms.TimeSeries;
 
 namespace BuffetManager.Core.Intelligence;
 
 /// <summary>
-/// المحرك الثالث: كشف الزحف الصامت للأسعار، شذوذ الكاش اليومي (Z-Score + ML.NET)، بصمة الهالك المتكرر، وتحسين سداد الجمعية.
+/// المحرك الثالث: كشف الزحف الصامت للأسعار، شذوذ الكاش اليومي (Z-Score + نافذة متحركة)، بصمة الهالك المتكرر، وتحسين سداد الجمعية.
 /// </summary>
 public static class PatternAndAnomalyDetector
 {
-    private sealed class CashRatioInput
-    {
-        public float Value { get; set; }
-    }
-
-    private sealed class SpikePrediction
-    {
-        [VectorType(3)]
-        public double[] Prediction { get; set; } = Array.Empty<double>();
-    }
 
     /// <summary>
     /// 1. كشف الزحف الصامت للأسعار: ارتفاع تدريجي للتكلفة >= 5% يقلص الهامش عن الحد المستهدف (15%).
@@ -31,6 +18,7 @@ public static class PatternAndAnomalyDetector
         decimal minClimbPercent = 5m,
         decimal targetMarginFloorPercent = 15m)
     {
+        targetMarginFloorPercent = Math.Clamp(targetMarginFloorPercent, 0m, 95m);
         var findings = new List<PriceCreepFinding>();
         var grouped = priceHistories
             .GroupBy(h => h.CatalogItemId)
@@ -107,31 +95,18 @@ public static class PatternAndAnomalyDetector
         if (double.IsNaN(stdDev) || stdDev < 0.01d)
             stdDev = 0.01d;
 
-        // كشف الشذوذ عبر ML.NET DetectIidSpike (على قيمة الانخفاض عن المتوسط حتى يلتقط الهبوط الحاد)
+        // كشف التغيرات الحادة عبر نافذة متحركة محلية (Moving Window Z-Score) دون تبعيات ثنائية ثقيلة
         var mlFlags = new bool[rows.Count];
-        try
+        int historyLen = Math.Clamp(rows.Count / 2, 3, 12);
+        for (int i = historyLen; i < rows.Count; i++)
         {
-            var mlContext = new MLContext(seed: 42);
-            var data = ratios.Select(r => new CashRatioInput { Value = (float)(mean - r) }).ToList();
-            var dataView = mlContext.Data.LoadFromEnumerable(data);
-            int historyLen = Math.Clamp(rows.Count / 2, 3, 12);
-            var estimator = mlContext.Transforms.DetectIidSpike(
-                outputColumnName: nameof(SpikePrediction.Prediction),
-                inputColumnName: nameof(CashRatioInput.Value),
-                confidence: 95.0,
-                pvalueHistoryLength: historyLen,
-                side: AnomalySide.Positive);
-
-            var transformed = estimator.Fit(dataView).Transform(dataView);
-            var predictions = mlContext.Data.CreateEnumerable<SpikePrediction>(transformed, reuseRowObject: false).ToList();
-            for (int i = 0; i < Math.Min(mlFlags.Length, predictions.Count); i++)
-            {
-                mlFlags[i] = predictions[i].Prediction.Length > 0 && predictions[i].Prediction[0] > 0.5d;
-            }
-        }
-        catch
-        {
-            // Fallback gracefully to pure MathNet Z-Score if native ML runtime is unavailable
+            var window = ratios.Skip(i - historyLen).Take(historyLen).ToList();
+            var (wMean, wStd) = window.MeanStandardDeviation();
+            if (double.IsNaN(wStd) || wStd < 0.01d)
+                wStd = 0.01d;
+            double localZ = (ratios[i] - wMean) / wStd;
+            if (localZ < -1.96d)
+                mlFlags[i] = true;
         }
 
         var anomalies = new List<CashAnomalyFinding>();

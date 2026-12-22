@@ -1,6 +1,7 @@
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
+using ClosedXML.Excel;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -140,6 +141,14 @@ public class DemandForecastTests : IDisposable
             ReportExportService.ExportGameyaOrderExcel(list, 10, xlsx);
             Assert.True(new FileInfo(pdf).Length > 1000);
             Assert.True(new FileInfo(xlsx).Length > 1000);
+
+            using var wb = new XLWorkbook(xlsx);
+            Assert.NotEmpty(wb.Worksheets);
+            var ws = wb.Worksheets.First();
+            Assert.True(ws.RightToLeft);
+            var cellsText = string.Join(" ", ws.CellsUsed().Select(c => c.GetString()));
+            Assert.Contains("طلبية", cellsText);
+            Assert.Contains(ws.CellsUsed(), c => c.DataType == XLDataType.Number && c.GetDouble() > 0);
         }
         finally
         {

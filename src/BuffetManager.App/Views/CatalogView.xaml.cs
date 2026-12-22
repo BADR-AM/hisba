@@ -16,17 +16,39 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
 {
     private readonly CatalogViewModel _vm;
     private readonly AppStateService _appState;
+    private readonly IDialogService _dialogs;
 
     private CatalogItem? _selectedChartItem;
 
-    public CatalogView(CatalogViewModel vm, AppStateService appState)
+    public CatalogView(CatalogViewModel vm, AppStateService appState, IDialogService dialogs)
     {
         _vm = vm;
         _appState = appState;
+        _dialogs = dialogs;
         DataContext = vm;
         InitializeComponent();
-        Loaded += (_, _) => _appState.StateChanged += OnAppStateChanged;
-        Unloaded += (_, _) => _appState.StateChanged -= OnAppStateChanged;
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void ShowExtraCatalogColsCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (ColBarcode == null || ColSupplier == null || ColMinStock == null) return;
+        var vis = ShowExtraCatalogColsCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ColBarcode.Visibility = vis;
+        ColSupplier.Visibility = vis;
+        ColMinStock.Visibility = vis;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _appState.StateChanged -= OnAppStateChanged;
+        _appState.StateChanged += OnAppStateChanged;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _appState.StateChanged -= OnAppStateChanged;
     }
 
     private void OnAppStateChanged()
@@ -107,8 +129,8 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
 
             plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
             plt.Axes.AutoScale();
-            PriceSparklinePlot.Refresh();
             PriceChartCard.Visibility = Visibility.Visible;
+            _ = Dispatcher.BeginInvoke(() => PriceSparklinePlot.Refresh(), System.Windows.Threading.DispatcherPriority.Loaded);
         }
         catch (Exception ex)
         {
@@ -259,45 +281,25 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
 
     private async void DeleteItemConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is CatalogItem item)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.Tag is CatalogItem item &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف الصنف «{item.Name}» من الكتالوج؟", "تأكيد الحذف", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف الصنف «{item.Name}» من الكتالوج؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeleteItemCommand.ExecuteAsync(item);
+                await _vm.DeleteItemCommand.ExecuteAsync(item);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف الصنف: {ex.Message}", isError: true);
         }
     }
 
     private void OpenItemWizard()
     {
-        if (_appState.IsModalDialogOpen) return;
-        _appState.IsModalDialogOpen = true;
-        try
-        {
-            var dlg = new CatalogItemWizardDialog(_vm)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dlg.ShowDialog();
-        }
-        finally
-        {
-            _appState.IsModalDialogOpen = false;
-        }
+        var result = _dialogs.ShowModal(() => new CatalogItemWizardDialog(_vm), Window.GetWindow(this));
+        if (result != true)
+            _vm.ClearItemForm();
     }
 
     private async void CreateInvoiceDraftFromReorder_Click(object sender, RoutedEventArgs e)
@@ -305,7 +307,8 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
         if (_appState.IsModalDialogOpen) return;
         try
         {
-            var invVm = App.Services.GetRequiredService<InvoicesViewModel>();
+            using var scope = App.Services.CreateScope();
+            var invVm = scope.ServiceProvider.GetRequiredService<InvoicesViewModel>();
             await invVm.LoadAsync();
             invVm.PopulateFromReorderSuggestions(_vm.ReorderSuggestions);
             if (invVm.Lines.Count == 0)
@@ -314,20 +317,8 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
                 return;
             }
 
-            _appState.IsModalDialogOpen = true;
-            try
-            {
-                var dlg = new InvoiceWizardDialog(invVm, _appState, initialStep: 2)
-                {
-                    Owner = Window.GetWindow(this)
-                };
-                if (dlg.ShowDialog() == true)
-                    await _vm.LoadAsync();
-            }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+            if (_dialogs.ShowModal(() => new InvoiceWizardDialog(invVm, _appState, initialStep: 2), Window.GetWindow(this)) == true)
+                await _vm.LoadAsync();
         }
         catch (Exception ex)
         {
@@ -338,49 +329,33 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
 
     private async void DeleteCategoryConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is ItemCategory cat)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.Tag is ItemCategory cat &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف المجموعة «{cat.Name}»؟", "تأكيد الحذف", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف المجموعة «{cat.Name}»؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeleteCategoryCommand.ExecuteAsync(cat);
+                await _vm.DeleteCategoryCommand.ExecuteAsync(cat);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف المجموعة: {ex.Message}", isError: true);
         }
     }
 
     private async void DeleteSupplierConfirm_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is Supplier sup)
+        try
         {
-            _appState.IsModalDialogOpen = true;
-            try
+            if (sender is FrameworkElement fe && fe.Tag is Supplier sup &&
+                _dialogs.Confirm($"هل أنت متأكد من حذف المورد «{sup.Name}»؟", "تأكيد الحذف", MessageBoxImage.Warning))
             {
-                var confirm = MessageBox.Show(
-                    $"هل أنت متأكد من حذف المورد «{sup.Name}»؟",
-                    "تأكيد الحذف",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-                if (confirm == MessageBoxResult.Yes)
-                    await _vm.DeleteSupplierCommand.ExecuteAsync(sup);
+                await _vm.DeleteSupplierCommand.ExecuteAsync(sup);
             }
-            finally
-            {
-                _appState.IsModalDialogOpen = false;
-            }
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر حذف المورد: {ex.Message}", isError: true);
         }
     }
 

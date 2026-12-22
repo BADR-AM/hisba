@@ -1,5 +1,24 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v4.1.0] - 2026-12-22
+- **صلابة قاعدة البيانات والمحاسبة و`AuditLog` (`BuffetManager.Core`):**
+  - إصلاح هجرة `AddV320RelationalAndIntegrity` عند غياب الموردين عبر `COALESCE` آمن، وتفعيل `BEGIN IMMEDIATE` في `ExecuteInTransactionAsync` لمنع أخطاء `SQLITE_BUSY` الفورية، وأخذ Snapshot لأسطر الفاتورة والمرتجع قبل `RemoveRange`.
+  - سد فجوات التحقق في `RecordReturnAsync` و`EnsureCycleNotClosedAsync`، وتغليف `CloseCycleWithAuditAsync` داخل `BeginAuditSuppressedScope` (`AsyncLocal<int>`)، واكتشاف تعديلات الأسطر داخل `AuditLog`.
+  - إضافة هجرة `AddV410LocalSyncPreference` لحفظ تفضيل تشغيل خادم المزامنة المحلي في `AppSettings`.
+- **توحيد الذكاء والبحث الفوري (`Intelligence`, `Forecast`, `FTS5`):**
+  - توحيد صافي السيولة والربح بين `CycleIntelligenceService` و`CyclePacingService` و`CycleRhythmProfiler` و`GeneralProfitReport` وإصلاح حدود التوقع السالب و`CategoryBreakdown` و`DemandForecastService` واستبدال `Microsoft.ML.TimeSeries` بكاشف `Z-Score` خفيف عبر `MathNet.Numerics`.
+  - إبطال وإعادة بناء فهرس `CatalogFts` عند تعديل الأصناف والمرادفات والباركود مع دعم البحث في الأصناف المعطلة.
+- **أمان الشبكة المحلية والنسخ الاحتياطي والذكاء المحلي:**
+  - تأمين `LocalSyncServerService` بتحديد سقف الاتصالات وتقييد محاولات `401` (`429 Rate Limiting`) وفحص الترويسات قبل قراءة الأجسام الكبيرة وحماية `WebSocket` والتحقق من مسودات الجرد وضغط صور الباركود في `HisbaPwa` (`hisba-pwa-v4.1.0`).
+  - إضافة `PRAGMA integrity_check;` وتنظيف ملفات `-wal`/`-shm` في `BackupService.RestoreBackup`، وحماية `SecretProtectionService.Unprotect` عند استعادة قواعد بيانات بين أجهزة مختلفة، وتخزين `WhisperFactory` مؤقتاً والتحقق من روابط `OllamaEndpoint`.
+- **دورة حياة تطبيق سطح المكتب وواجهة `WPF` (`BuffetManager.App`):**
+  - عزل `IServiceScope` لكل تنقل في `MainWindow` والتخلص من الموارد عند الإغلاق، وتشغيل النسخ الاحتياطي الاستباقي وتحرير `Mutex` قبل إعادة التشغيل للتحديث مع التحقق من بصمة `SHA256SUMS.txt` واحترام الوضع المحمول (`Portable`).
+  - تحويل فحص وفتح الجدار الناري (`FirewallHelper`) إلى غير متزامن، وتثبيت `WinMmAudioRecorder` تحت قفل آمن وفحص أكواد `WinMM`، وتوحيد `IDialogService` و`ScanLineMappingHelper`، وإصلاح محاذاة `RtlCellStyle` وتباين الوضع النهاري والأعمدة القابلة للتبديل وتحديث رسم الأسعار بعد الإظهار.
+- **تخفيف الحزمة، التغليف، والاختبارات (`Packaging`, `CI/CD`, `Tests`):**
+  - إزالة `EchoSharp` و`Microsoft.ML.TimeSeries` واستبعاد ثنائيات `OpenTK`/`glfw3` ومرفقات الأنظمة الأخرى لـ `win-x64`، مما قلّص حجم المثبّت من `100.65 MB` إلى `79.69 MB` (`-20.8%`)، مع تصفير تحذيرات `CS9057` عبر `Directory.Build.props`.
+  - تحصين `installer/Hisba.iss` (`AppMutex` و`[InstallDelete]` ونطاق التثبيت الواحد) و`.github/workflows/ci-release.yml` وتوليد `SHA256SUMS.txt`.
+  - توسيع `BuffetManager.Tests` وإنشاء مشروع `BuffetManager.App.Tests` لتغطية المحولات والنماذج والتدقيق الآلي لمفاتيح موارد XAML.
+
 ## [v4.0.2] - 2026-12-17
 - **إصلاح جذري نهائي لعرض الأرقام والرموز (`0-9`) في النصوص المختلطة والجداول:**
   - نقل وتوحيد `ConfigureProcessCultureAndNumberSubstitution` لتعمل في `Program.Main` قبل تهيئة `App.xaml` مع ضبط `Thread.CurrentThread.CurrentCulture` (`DigitShapes.None`) وتوحيد `NumberSubstitution.Substitution` إلى `AsCulture` مع `CultureOverride="en-US"` في `Typography.xaml` و`Controls.xaml` و`App.xaml.cs` (مما يمنع تحول الأرقام إلى هندية واختفاء الفواصل إلى رموز مربعة في `Readex Pro` داخل الترويسة وتنبيهات الذكاء وشريط الحالة وتفاصيل الفواتير).

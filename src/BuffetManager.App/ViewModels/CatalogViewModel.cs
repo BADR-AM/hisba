@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.App.ViewModels;
 
-public partial class CatalogViewModel : ObservableObject
+public partial class CatalogViewModel : ObservableObject, IDisposable
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
@@ -84,12 +84,23 @@ public partial class CatalogViewModel : ObservableObject
             : 0m;
 
     private CancellationTokenSource? _searchCts;
+    private int _itemsLoadSeq;
 
     partial void OnSearchTextChanged(string value)
     {
-        _searchCts?.Cancel();
+        var oldCts = _searchCts;
+        try { oldCts?.Cancel(); } catch { }
+        try { oldCts?.Dispose(); } catch { }
         var cts = _searchCts = new CancellationTokenSource();
         _ = DebouncedSearchAsync(cts.Token);
+    }
+
+    public void Dispose()
+    {
+        var cts = _searchCts;
+        _searchCts = null;
+        try { cts?.Cancel(); } catch { }
+        try { cts?.Dispose(); } catch { }
     }
 
     private async Task DebouncedSearchAsync(CancellationToken ct)
@@ -164,6 +175,7 @@ public partial class CatalogViewModel : ObservableObject
 
     private async Task LoadItemsOnlyAsync(CancellationToken ct = default)
     {
+        int seq = Interlocked.Increment(ref _itemsLoadSeq);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         IEnumerable<CatalogItem> filtered;
 
@@ -202,7 +214,7 @@ public partial class CatalogViewModel : ObservableObject
             filtered = filtered.Where(c => spikedIds.Contains(c.Id));
         }
 
-        if (!ct.IsCancellationRequested)
+        if (!ct.IsCancellationRequested && seq == Volatile.Read(ref _itemsLoadSeq))
             Items = new ObservableCollection<CatalogItem>(filtered);
     }
 

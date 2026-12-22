@@ -119,16 +119,23 @@ public sealed class LocalAiAssistantService
     /// <summary>
     /// استخراج ملخص مالي للقراءة فقط (Read-Only Snapshot) يمنع أي تعديل على قاعدة البيانات.
     /// </summary>
-    public async Task<string> BuildReadOnlyLedgerContextAsync(CancellationToken ct = default)
+    public async Task<(string ContextJson, CycleIntelligenceSnapshot? Intel, TrainingCycle? Cycle, CycleDashboardSummary? Summary)> BuildReadOnlySnapshotAsync(CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var cycle = await db.TrainingCycles.AsNoTracking().FirstOrDefaultAsync(c => !c.IsClosed, ct)
+            ?? await db.TrainingCycles.AsNoTracking().OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+
+        if (cycle == null)
+        {
+            var emptyJson = JsonSerializer.Serialize(new { ActiveCycle = false, Message = "لا توجد دورة تدريبية مسجلة بعد." },
+                new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            return (emptyJson, null, null, null);
+        }
+
         var ledger = new CoreLedgerService(db);
         var reporting = new FinancialReportingService(db, ledger);
-        var cycle = await db.TrainingCycles.AsNoTracking().FirstOrDefaultAsync(c => !c.IsClosed, ct)
-            ?? await ledger.GetOrCreateActiveCycleAsync();
-
         var summary = await reporting.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
-        var intel = await new CycleIntelligenceService(db).AnalyzeActiveCycleAsync(DateTime.Today, ct);
+        var intel = cycle.IsClosed ? null : await new CycleIntelligenceService(db).AnalyzeActiveCycleAsync(DateTime.Today, ct);
 
         var catalogStats = await db.CatalogItems
             .AsNoTracking()
@@ -151,9 +158,10 @@ public sealed class LocalAiAssistantService
         var ctx = new
         {
             CycleName = ArabicTimeFormatter.EnforceEuropeanDigits(cycle.Name),
-            ElapsedDays = intel.Projection.ElapsedDays,
-            EstimatedTotalDays = intel.Projection.EstimatedTotalDays,
-            Phase = intel.Projection.Phase.ToString(),
+            IsClosed = cycle.IsClosed,
+            ElapsedDays = intel?.Projection.ElapsedDays ?? 0,
+            EstimatedTotalDays = intel?.Projection.EstimatedTotalDays ?? 30,
+            Phase = intel?.Projection.Phase.ToString() ?? "Closed",
             ActiveCatalogItemsCount = activeCatalogCount,
             InactiveCatalogItemsCount = inactiveCatalogCount,
             CategoryItemCounts = categoryBreakdown.Select(c => $"{c.Category}: {c.Count}"),
@@ -166,18 +174,25 @@ public sealed class LocalAiAssistantService
             TodayNetCashCollected = summary.TodayNetCashCollected,
             MonthNetRealProfit = summary.MonthNetRealProfit,
             CycleNetRealProfit = summary.TotalCycleNetRealProfit,
-            ProjectedRealisticProfit = intel.Projection.ProjectedRealisticProfit,
-            SuggestedSafeGameyaPayment = intel.GameyaCash.SuggestedSafePayment,
-            CashAnomalies = intel.CashAnomalies.Select(a => a.Explanation).Take(3),
-            PriceCreeps = intel.PriceCreeps.Select(p => $"{p.ItemName}: +{p.CostClimbPercent:N1}% (هامش {p.CurrentMarginPercent:N1}%)").Take(3),
-            TopWastage = intel.WastagePatterns.Select(w => $"{w.ItemName}: {w.TotalWasteCost:N2} ج.م").Take(3)
+            ProjectedRealisticProfit = intel?.Projection.ProjectedRealisticProfit ?? summary.TotalCycleNetRealProfit,
+            SuggestedSafeGameyaPayment = intel?.GameyaCash.SuggestedSafePayment ?? 0m,
+            CashAnomalies = intel?.CashAnomalies.Select(a => a.Explanation).Take(3) ?? [],
+            PriceCreeps = intel?.PriceCreeps.Select(p => $"{p.ItemName}: +{p.CostClimbPercent:N1}% (هامش {p.CurrentMarginPercent:N1}%)").Take(3) ?? [],
+            TopWastage = intel?.WastagePatterns.Select(w => $"{w.ItemName}: {w.TotalWasteCost:N2} ج.م").Take(3) ?? []
         };
 
-        return JsonSerializer.Serialize(ctx, new JsonSerializerOptions
+        var json = JsonSerializer.Serialize(ctx, new JsonSerializerOptions
         {
             WriteIndented = true,
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });
+        return (json, intel, cycle, summary);
+    }
+
+    public async Task<string> BuildReadOnlyLedgerContextAsync(CancellationToken ct = default)
+    {
+        var (json, _, _, _) = await BuildReadOnlySnapshotAsync(ct);
+        return json;
     }
 
     public async Task<AssistantAnswerResult> AskAsync(string question, CancellationToken ct = default)
@@ -185,7 +200,7 @@ public sealed class LocalAiAssistantService
         if (string.IsNullOrWhiteSpace(question))
             throw new ArgumentException("اكتب سؤالك أولاً.", nameof(question));
 
-        var readOnlyContext = await BuildReadOnlyLedgerContextAsync(ct);
+        var (readOnlyContext, precomputedIntel, precomputedCycle, precomputedSummary) = await BuildReadOnlySnapshotAsync(ct);
         var stamp = ArabicTimeFormatter.ToRelativeWithTimestamp(DateTime.Now, "HH:mm");
 
         try
@@ -207,12 +222,16 @@ public sealed class LocalAiAssistantService
                 }
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             AppLogger.LogWarning("LocalAiAssistant.AskFallback", ex.Message);
         }
 
-        var deterministic = await AnswerDeterministicallyAsync(question, ct);
+        var deterministic = await AnswerDeterministicallyAsync(question, precomputedCycle, precomputedSummary, precomputedIntel, ct);
         return new AssistantAnswerResult(
             ArabicTimeFormatter.EnforceEuropeanDigits(deterministic),
             UsedLocalLlm: false,
@@ -220,15 +239,19 @@ public sealed class LocalAiAssistantService
             stamp);
     }
 
-    private async Task<string> AnswerDeterministicallyAsync(string question, CancellationToken ct)
+    private async Task<string> AnswerDeterministicallyAsync(
+        string question,
+        TrainingCycle? cycle,
+        CycleDashboardSummary? s,
+        CycleIntelligenceSnapshot? intel,
+        CancellationToken ct)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var ledger = new CoreLedgerService(db);
-        var reporting = new FinancialReportingService(db, ledger);
-        var cycle = await db.TrainingCycles.AsNoTracking().FirstOrDefaultAsync(c => !c.IsClosed, ct)
-            ?? await ledger.GetOrCreateActiveCycleAsync();
-        var s = await reporting.GetDashboardSummaryAsync(cycle.Id, DateTime.Today);
-        var intel = await new CycleIntelligenceService(db).AnalyzeActiveCycleAsync(DateTime.Today, ct);
+        if (cycle == null || s == null)
+        {
+            int activeOnly = await db.CatalogItems.AsNoTracking().CountAsync(c => c.IsActive, ct);
+            return $"لا توجد دورة تدريبية مفتوحة حالياً. إجمالي الأصناف النشطة في الكتالوج: {activeOnly} صنف.";
+        }
 
         var q = GeminiInvoiceScannerService.NormalizeArabic(question);
         if (q.Contains("صنف") || q.Contains("اصناف") || q.Contains("كتالوج") || q.Contains("بضاع"))
@@ -254,7 +277,7 @@ public sealed class LocalAiAssistantService
 
         if (q.Contains("هالك") || q.Contains("تالف") || q.Contains("توالف") || q.Contains("مرتجع"))
         {
-            if (intel.WastagePatterns.Count == 0)
+            if (intel == null || intel.WastagePatterns.Count == 0)
                 return $"لا توجد أنماط هالك مقلقة مسجلة في دورة «{cycle.Name}» حتى الآن.";
             var lines = intel.WastagePatterns.Take(4)
                 .Select(w => $"• {w.ItemName}: {w.TotalWasteCost:N2} ج.م ({w.ShareOfTotalWastePercent:N1}% من الهالك)");
@@ -263,7 +286,7 @@ public sealed class LocalAiAssistantService
 
         if (q.Contains("سعر") || q.Contains("اسعار") || q.Contains("غلي") || q.Contains("تسلل") || q.Contains("هامش"))
         {
-            if (intel.PriceCreeps.Count == 0)
+            if (intel == null || intel.PriceCreeps.Count == 0)
                 return $"لم يرصد المحرك الذكي ارتفاعات حادة في أسعار الشراء داخل دورة «{cycle.Name}» حتى الآن.";
             var lines = intel.PriceCreeps.Take(4)
                 .Select(p => $"• {p.ItemName}: ارتفعت التكلفة +{p.CostClimbPercent:N1}% (الهامش الحالي {p.CurrentMarginPercent:N1}%)");
@@ -274,14 +297,14 @@ public sealed class LocalAiAssistantService
         {
             var sb = new StringBuilder();
             sb.AppendLine($"صافي كاش اليوم: {s.TodayNetCashCollected:N2} ج.م (مبيعات {s.TodaySalesDeducted:N2} - فوري/مصروف {s.TodayExternalImmediateCost + s.TodayOperatingExpenses:N2} ج.م).");
-            if (intel.CashAnomalies.Count > 0)
+            if (intel != null && intel.CashAnomalies.Count > 0)
                 sb.AppendLine("ملاحظة المحرك الذكي: " + intel.CashAnomalies[0].Explanation);
             return sb.ToString().Trim();
         }
 
         if (q.Contains("جمعية") || q.Contains("سداد") || q.Contains("دين"))
         {
-            return $"دين الجمعية المتبقي: {s.CurrentGameyaDebt:N2} ج.م.\n{intel.GameyaCash.Explanation}";
+            return $"دين الجمعية المتبقي: {s.CurrentGameyaDebt:N2} ج.م.\n{intel?.GameyaCash.Explanation ?? string.Empty}".Trim();
         }
 
         if (q.Contains("فاتور") || q.Contains("مشتري"))
@@ -292,10 +315,11 @@ public sealed class LocalAiAssistantService
 
         if (q.Contains("ربح") || q.Contains("توقع") || q.Contains("دورة"))
         {
-            return $"صافي الربح المحاسبي المسجل بالدورة حتى الآن: {s.TotalCycleNetRealProfit:N2} ج.م، والتوقع الواقعي لإغلاق «{cycle.Name}»: {intel.Projection.ProjectedRealisticProfit:N2} ج.م.";
+            var proj = intel?.Projection.ProjectedRealisticProfit ?? s.TotalCycleNetRealProfit;
+            return $"صافي الربح المحاسبي المسجل بالدورة حتى الآن: {s.TotalCycleNetRealProfit:N2} ج.م، والتوقع الواقعي لإغلاق «{cycle.Name}»: {proj:N2} ج.م.";
         }
 
         int totalItems = await db.CatalogItems.AsNoTracking().CountAsync(c => c.IsActive, ct);
-        return $"ملخص الدورة «{cycle.Name}»:\n• الأصناف النشطة: {totalItems} صنف\n• الأرضية الحالية: {s.CurrentFloor:N2} ج.م\n• دين الجمعية: {s.CurrentGameyaDebt:N2} ج.م\n• صافي الربح للدورة: {s.TotalCycleNetRealProfit:N2} ج.م\n• توصية السداد الآمن اليوم: {intel.GameyaCash.SuggestedSafePayment:N0} ج.م.\n(لتفعيل المحادثة الحرة بالأدوات المحلية شغّل Ollama محلياً).";
+        return $"ملخص الدورة «{cycle.Name}»:\n• الأصناف النشطة: {totalItems} صنف\n• الأرضية الحالية: {s.CurrentFloor:N2} ج.م\n• دين الجمعية: {s.CurrentGameyaDebt:N2} ج.م\n• صافي الربح للدورة: {s.TotalCycleNetRealProfit:N2} ج.م\n• توصية السداد الآمن اليوم: {intel?.GameyaCash.SuggestedSafePayment ?? 0m:N0} ج.م.\n(لتفعيل المحادثة الحرة بالأدوات المحلية شغّل Ollama محلياً).";
     }
 }

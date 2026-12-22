@@ -1,6 +1,7 @@
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
+using ClosedXML.Excel;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -224,6 +225,16 @@ public class AccountingServiceTests : IDisposable
             Assert.True(new FileInfo(pdf2).Length > 1000);
             Assert.True(new FileInfo(pdf3).Length > 1000);
             Assert.True(new FileInfo(xlsx1).Length > 1000);
+
+            using (var wb = new XLWorkbook(xlsx1))
+            {
+                Assert.NotEmpty(wb.Worksheets);
+                var ws = wb.Worksheets.First();
+                Assert.True(ws.RightToLeft);
+                Assert.False(string.IsNullOrWhiteSpace(ws.Cell(1, 1).GetString()));
+                var numericValues = ws.CellsUsed().Where(c => c.DataType == XLDataType.Number).Select(c => c.GetDouble()).ToList();
+                Assert.Contains(numericValues, v => v > 0);
+            }
         }
         finally
         {
@@ -395,6 +406,22 @@ public class AccountingServiceTests : IDisposable
             Assert.True(new FileInfo(cmpXlsx).Length > 1000);
             Assert.True(new FileInfo(profitPdf).Length > 1000);
             Assert.True(new FileInfo(profitXlsx).Length > 1000);
+
+            using (var cmpWb = new XLWorkbook(cmpXlsx))
+            {
+                Assert.True(cmpWb.Worksheets.Count >= 2);
+                Assert.All(cmpWb.Worksheets, ws => Assert.True(ws.RightToLeft));
+                var sheetText = string.Join(" ", cmpWb.Worksheets.First().CellsUsed().Select(c => c.GetString()));
+                Assert.Contains(cycleB.Name, sheetText);
+            }
+
+            using (var profitWb = new XLWorkbook(profitXlsx))
+            {
+                Assert.NotEmpty(profitWb.Worksheets);
+                Assert.All(profitWb.Worksheets, ws => Assert.True(ws.RightToLeft));
+                var allText = string.Join(" ", profitWb.Worksheets.SelectMany(w => w.CellsUsed()).Select(c => c.GetString()));
+                Assert.Contains(cycleB.Name, allText);
+            }
         }
         finally
         {

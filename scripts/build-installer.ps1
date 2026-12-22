@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "",
     [switch]$RunTests,
     [switch]$BuildVelopack
@@ -22,9 +22,16 @@ if (Test-Path (Join-Path $localDotnetDir "sdk")) {
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    [xml]$projXml = Get-Content $csproj -Encoding UTF8
-    $Version = ($projXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "3.2.0" }
+    $propsPath = Join-Path $repoRoot "Directory.Build.props"
+    if (Test-Path $propsPath) {
+        [xml]$propsXml = Get-Content $propsPath -Encoding UTF8
+        $Version = ($propsXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+    }
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        [xml]$projXml = Get-Content $csproj -Encoding UTF8
+        $Version = ($projXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+    }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "4.1.0" }
 }
 $Version = $Version.Trim().TrimStart('v')
 
@@ -109,3 +116,16 @@ if ($BuildVelopack) {
     if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with exit code $LASTEXITCODE" }
     Write-Host "Velopack release generated at: $velopackOut" -ForegroundColor Green
 }
+
+$sumFiles = @($info)
+$velopackFilesDir = Join-Path $outputDir "velopack"
+if (Test-Path $velopackFilesDir) {
+    $sumFiles += Get-ChildItem $velopackFilesDir -File
+}
+$sumLines = foreach ($sf in $sumFiles) {
+    $h = (Get-FileHash $sf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$h  $($sf.Name)"
+}
+$sumPath = Join-Path $outputDir "SHA256SUMS.txt"
+$sumLines | Set-Content -Path $sumPath -Encoding ASCII
+Write-Host "Checksums written to: $sumPath" -ForegroundColor Green

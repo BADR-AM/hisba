@@ -219,8 +219,14 @@ public class DemandForecastService
                 var purchasedSinceAudit = activeInvoiceLines
                     .Where(l => l.Invoice != null && l.Invoice.InvoiceDate.Date > auditDate && MatchesLine(l.CatalogItemId, l.ItemName))
                     .Sum(l => l.Quantity);
+                var returnedSinceAudit = activeReturnLines
+                    .Where(rl => rl.ReturnRecord != null &&
+                                 rl.ReturnRecord.ReturnDate.Date > auditDate &&
+                                 rl.ReturnRecord.SourceType != ReturnSourceType.WasteOrDamage &&
+                                 MatchesLine(rl.CatalogItemId, rl.ItemName))
+                    .Sum(rl => rl.Quantity);
                 var daysSinceAudit = Math.Max(0, (DateTime.Today - auditDate).Days);
-                estimatedRemaining = Math.Max(0m, Math.Round(matchingAuditLine.ActualQty + purchasedSinceAudit - (avgDaily * daysSinceAudit), 2));
+                estimatedRemaining = Math.Max(0m, Math.Round((matchingAuditLine.ActualQty + purchasedSinceAudit - returnedSinceAudit) - (avgDaily * daysSinceAudit), 2));
             }
             else
             {
@@ -228,7 +234,7 @@ public class DemandForecastService
                     .Where(l => MatchesLine(l.CatalogItemId, l.ItemName))
                     .Sum(l => l.Quantity);
                 var activeReturnedQty = activeReturnLines
-                    .Where(rl => MatchesLine(rl.CatalogItemId, rl.ItemName))
+                    .Where(rl => rl.ReturnRecord?.SourceType != ReturnSourceType.WasteOrDamage && MatchesLine(rl.CatalogItemId, rl.ItemName))
                     .Sum(rl => rl.Quantity);
                 estimatedRemaining = Math.Max(0m, Math.Round((activePurchasedQty - activeReturnedQty) - (avgDaily * activeElapsedDays), 2));
             }

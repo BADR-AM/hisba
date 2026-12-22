@@ -74,7 +74,7 @@
 
 ---
 
-## المرحلة السادسة (`v3.3.0`) — السرعة الميدانية والباركود والطباعة والتحليلات
+## ✅ المرحلة السادسة (`v3.3.0`) — السرعة الميدانية والباركود والطباعة والتحليلات (منفّذة)
 
 - [x] **#22 منظومة الباركود المتكاملة (`ZXing.Net` + `HisbaPwa` + USB):** عمود `Barcode` في الكتالوج، قارئ USB وملصقات PDF، ومسح باركود عبر صورة الموبايل في الـ PWA ونقاط `/api/catalog/by-barcode/{code}` و`bind-barcode`.
 - [x] **#23 رسوم تطور الأسعار والمقارنات (`ScottPlot.WPF`):** Sparklines داخل لوحة تفاصيل الصنف بـ `CatalogView` ورسوم مقارنة الدورات التفاعلية وتصدير PNG في `ReportsView`.
@@ -83,9 +83,9 @@
 
 ---
 
-## المرحلة السابعة (`v3.4.0`) — «عقل حِسبة» (`CycleIntelligenceEngine`) والبحث الفائق
+## ✅ المرحلة السابعة (`v3.4.0`) — «عقل حِسبة» (`CycleIntelligenceEngine`) والبحث الفائق (منفّذة)
 
-- [x] **#26 عقل حِسبة (`CycleIntelligenceEngine` — `MathNet.Numerics` + `Microsoft.ML.TimeSeries`):**
+- [x] **#26 عقل حِسبة (`CycleIntelligenceEngine` — `MathNet.Numerics`):**
   - `CycleRhythmProfiler` (منحنى الدورة التاريخي ومعاملات أيام الأسبوع).
   - `CyclePacingService` + `SafeLandingMode` (توقع نهاية الدورة ووضع التصفية الآمنة في `DemandForecastService`).
   - `PatternAndAnomalyDetector` + `GameyaCashOptimizer` (الزحف السعري، شذوذ الكاش، بصمة الهالك المتكرر، وأفضل سداد آمن للجمعية).
@@ -94,9 +94,10 @@
 
 ---
 
-## المرحلة الثامنة (`v4.0.0`) — حزمة الذكاء الاصطناعي الأوفلاين الاختيارية
+## ✅ المرحلة الثامنة (`v4.0.0` – `v4.1.0`) — الذكاء الاصطناعي الأوفلاين والصلابة الشاملة (منفّذة)
 
 - [x] **مدير النماذج الاختيارية (`ModelManagerService`):** تنزيل النماذج الاختيارية في `%LocalAppData%\Hisba\Models\` لإبقاء المثبّت الأساسي خفيفاً.
 - [x] **#28 محرك OCR أوفلاين احتياطي (`LocalOcrInvoiceService` + Ollama Vision):** بديل طوارئ للفواتير المطبوعة عند انقطاع الإنترنت.
 - [x] **#29 المساعد المالي المحلي (`OllamaSharp`):** لوحة «اسأل حِسبة» بأدوات قراءة فقط (`Read-Only Tools`) + خيار Vision Fallback.
 - [x] **#30 الإدخال الصوتي العربي الأوفلاين (`Whisper.net`):** إملاء الفواتير والجرد كمسودة للمراجعة قبل الحفظ.
+- [x] **#31 حزمة الصلابة والأمان وتقليص الحزمة (`v4.1.0`):** عزل `IServiceScope`، `IDialogService`، معاملات `BEGIN IMMEDIATE`، تأمين خادم الموبايل وفحص `SHA256SUMS.txt`، إزالة المرفقات غير المستخدمة وتوسيع الاختبارات (`BuffetManager.Tests` + `BuffetManager.App.Tests`).
