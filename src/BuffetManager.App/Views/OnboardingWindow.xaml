@@ -110,26 +110,35 @@
             <StackPanel>
                 <!-- Step 1 -->
                 <Border Style="{StaticResource ModernCardStyle}" Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <TextBlock Text="1. تعريف البوفيه ومسار النسخ الاحتياطي التلقائي" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,12" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="1. تعريف البوفيه ومسار النسخ الاحتياطي التلقائي" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,12" />
 
-                        <TextBlock Text="اسم البوفيه / المركز (يظهر في التقارير والشريط الجانبي)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="40" Margin="0,0,0,14" />
+                            <TextBlock Text="اسم البوفيه / المركز (يظهر في التقارير والشريط الجانبي)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="40" Margin="0,0,0,14" />
 
-                        <TextBlock Text="مجلد حفظ النسخ الاحتياطية التلقائية" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding BackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="40" />
-                            <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="40" Click="BrowseBackupFolder_Click" />
-                        </Grid>
+                            <TextBlock Text="مجلد حفظ النسخ الاحتياطية التلقائية" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding BackupFolderPath, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" Height="40" />
+                                <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="40" Click="BrowseBackupFolder_Click" />
+                            </Grid>
 
-                        <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج وعند تقفيل الدورة"
-                                  IsChecked="{Binding AutoBackupEnabled}" FontSize="13" />
-                    </StackPanel>
+                            <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج وعند تقفيل الدورة"
+                                      IsChecked="{Binding AutoBackupEnabled}" FontSize="13" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource CardAltBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="6" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <controls:Hisba3DBadgeControl Width="116" Height="116" />
+                        </Border>
+                    </Grid>
                 </Border>
 
                 <!-- Step 2 -->

@@ -100,22 +100,28 @@
                     </Grid.RowDefinitions>
 
                     <!-- BrandHeader: Brand v1.2 Logo -->
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid x:Name="SidebarHeaderGrid" Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <controls:HisbaBrandLogo x:Name="SidebarLogo" Grid.Column="0" IconSize="40" Margin="0,0,8,0" />
-                        <StackPanel x:Name="SidebarBrandText" Grid.Column="1" VerticalAlignment="Center">
+                        <controls:HisbaBrandLogo x:Name="SidebarLogo" Grid.Row="0" Grid.Column="0" IconSize="40" Margin="0,0,8,0" HorizontalAlignment="Center" />
+                        <StackPanel x:Name="SidebarBrandText" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="حِسبة | HISBA" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                             <TextBlock Text="حِسبتك صح، وأرباحك أوضح" FontSize="11" Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="SemiBold" />
                         </StackPanel>
                         <ui:Button x:Name="CollapseSidebarButton"
+                                   Grid.Row="0"
                                    Grid.Column="2"
                                    ToolTip="طي / توسيع القائمة الجانبية"
                                    Appearance="Transparent"
                                    Padding="5"
+                                   HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Click="ToggleSidebarButton_Click">
                             <ui:SymbolIcon x:Name="CollapseSidebarIcon" Symbol="PanelRightContract24" FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -313,30 +319,37 @@
 
                     <!-- SidebarFooter -->
                     <StackPanel Grid.Row="3">
-                        <Grid Margin="0,0,0,8">
+                        <Grid x:Name="AiButtonsGrid" Margin="0,0,0,8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition x:Name="AiButtonsRowGap" Height="0" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="6" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="AiButtonsColGap" Width="6" />
+                                <ColumnDefinition x:Name="AiButtonsSecondCol" Width="*" />
                             </Grid.ColumnDefinitions>
-                            <ui:Button x:Name="AskHisbaButton" Grid.Column="0"
+                            <ui:Button x:Name="AskHisbaButton" Grid.Row="0" Grid.Column="0"
                                        HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
                                        Appearance="Primary"
                                        Click="AskHisbaButton_Click"
                                        ToolTip="اسأل حِسبة — المساعد المالي المحلي (Ctrl+I)"
                                        Height="34">
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <ui:SymbolIcon x:Name="AskHisbaIcon" Symbol="ChatSparkle24" Margin="0,0,6,0" />
                                     <TextBlock x:Name="AskHisbaLabel" Text="اسأل حِسبة" FontSize="11.5" FontWeight="SemiBold" />
                                 </StackPanel>
                             </ui:Button>
-                            <ui:Button x:Name="VoiceDraftButton" Grid.Column="2"
+                            <ui:Button x:Name="VoiceDraftButton" Grid.Row="0" Grid.Column="2"
                                        HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
                                        Appearance="Secondary"
                                        Click="VoiceDraftButton_Click"
                                        ToolTip="الإملاء الصوتي العربي للمراجعة (Ctrl+M)"
                                        Height="34">
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <ui:SymbolIcon x:Name="VoiceDraftIcon" Symbol="Mic24" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,6,0" />
                                     <TextBlock x:Name="VoiceDraftLabel" Text="إملاء صوتي" FontSize="11.5" />
                                 </StackPanel>
@@ -442,7 +455,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.1.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.2.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
             </Grid>
         </Border>
     </Grid>

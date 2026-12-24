@@ -103,7 +103,9 @@ public static class BarcodeService
             double scale = (double)maxDecodeDim / Math.Max(decoded.Width, decoded.Height);
             int w = Math.Max(1, (int)Math.Round(decoded.Width * scale));
             int h = Math.Max(1, (int)Math.Round(decoded.Height * scale));
-            resized = decoded.Resize(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.Medium);
+            resized = decoded.Resize(
+                new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
 
         using var _resizedScope = resized;

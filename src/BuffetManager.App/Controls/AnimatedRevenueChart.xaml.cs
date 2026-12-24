@@ -1,13 +1,24 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using BuffetManager.App.Helpers;
 using BuffetManager.App.ViewModels;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using SkiaSharp;
 
 namespace BuffetManager.App.Controls;
 
+/// <summary>
+/// رسم بياني 2D تفاعلي لحركة الإيراد اليومي والتربيح والأرباح باستخدام LiveCharts2 و SkiaSharp.
+/// </summary>
 public partial class AnimatedRevenueChart : UserControl
 {
     public static readonly DependencyProperty PointsProperty =
@@ -44,17 +55,21 @@ public partial class AnimatedRevenueChart : UserControl
             ncc.CollectionChanged -= OnCollectionChanged;
             ncc.CollectionChanged += OnCollectionChanged;
         }
-        RedrawLines();
+        MotionBehaviors.ReducedMotionChanged += OnReducedMotionChanged;
+        UpdateChartSeries();
     }
-
-    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
-        Dispatcher.BeginInvoke(RedrawLines);
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        MotionBehaviors.ReducedMotionChanged -= OnReducedMotionChanged;
         if (Points is INotifyCollectionChanged ncc)
             ncc.CollectionChanged -= OnCollectionChanged;
     }
+
+    private void OnReducedMotionChanged() => Dispatcher.BeginInvoke(UpdateChartSeries);
+
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(UpdateChartSeries);
 
     private static void OnPointsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -64,119 +79,110 @@ public partial class AnimatedRevenueChart : UserControl
                 oldNcc.CollectionChanged -= chart.OnCollectionChanged;
             if (e.NewValue is INotifyCollectionChanged newNcc)
                 newNcc.CollectionChanged += chart.OnCollectionChanged;
-            chart.Dispatcher.BeginInvoke(chart.RedrawLines);
+            chart.Dispatcher.BeginInvoke(chart.UpdateChartSeries);
         }
     }
 
-    private void Chart_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawLines();
-
-    private void RedrawLines()
+    private void UpdateChartSeries()
     {
-        LinesCanvas.Children.Clear();
-        if (Points == null) return;
-
-        var list = Points.OfType<ChartBarPoint>().ToList();
-        if (list.Count == 0) return;
-
-        double w = LinesCanvas.ActualWidth;
-        double h = LinesCanvas.ActualHeight;
-        if (w <= 10 || h <= 10) return;
-
-        double maxH = 195.0;
-        double scale = h < maxH ? Math.Max(0.1, (h - 6.0) / maxH) : 1.0;
-        double colW = w / list.Count;
-
-        var cashPts = new List<Point>();
-        var floorPts = new List<Point>();
-
-        for (int i = 0; i < list.Count; i++)
+        var list = Points?.OfType<ChartBarPoint>().ToList() ?? new List<ChartBarPoint>();
+        if (list.Count == 0)
         {
-            double x = w - (i + 0.5) * colW;
-            double yCash = Math.Clamp(h - (list[i].NetCashHeight * scale), 4, h - 2);
-            double yFloor = Math.Clamp(h - (list[i].FloorAddedHeight * scale), 4, h - 2);
-
-            cashPts.Add(new Point(x, yCash));
-            floorPts.Add(new Point(x, yFloor));
+            RevenueCartesianChart.Series = Array.Empty<ISeries>();
+            return;
         }
 
-        var floorColor = (TryFindResource("AccentBlueBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x25, 0x63, 0xEB);
-        var cashColor = (TryFindResource("AccentCyanBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x06, 0xB6, 0xD4);
-        DrawSmoothSplineWithArea(floorPts, h, floorColor, areaAlpha: 38);
-        DrawSmoothSplineWithArea(cashPts, h, cashColor, areaAlpha: 44);
-    }
+        var speed = MotionBehaviors.IsReducedMotion
+            ? TimeSpan.Zero
+            : TimeSpan.FromMilliseconds(520);
 
-    private void DrawSmoothSplineWithArea(List<Point> pts, double bottomY, Color color, byte areaAlpha)
-    {
-        if (pts.Count == 0) return;
+        var secondaryColor = ResolveSkColor("SecondaryTextBrush", new SKColor(0x94, 0xA3, 0xB8));
+        var gridColor = ResolveSkColor("CardBorderBrush", new SKColor(0x1E, 0x29, 0x3B)).WithAlpha(135);
+        var cardBg = ResolveSkColor("CardBgBrush", new SKColor(0x11, 0x18, 0x27));
+        var primaryText = ResolveSkColor("PrimaryTextBrush", new SKColor(0xFF, 0xFF, 0xFF));
 
-        if (pts.Count > 1)
-        {
-            // Build smooth cubic Bezier segments through all points
-            var strokeFigure = new PathFigure { StartPoint = pts[0], IsClosed = false };
-            var areaFigure = new PathFigure { StartPoint = new Point(pts[0].X, bottomY), IsClosed = true };
-            areaFigure.Segments.Add(new LineSegment(pts[0], false));
+        var labels = list.Select(p => p.DateLabel).ToArray();
+        var profitVals = list.Select(p => (double)p.InvoiceProfit).ToArray();
+        var floorVals = list.Select(p => (double)p.FloorAdded).ToArray();
+        var cashVals = list.Select(p => (double)p.NetCash).ToArray();
 
-            for (int i = 0; i < pts.Count - 1; i++)
+        RevenueCartesianChart.AnimationsSpeed = speed;
+        RevenueCartesianChart.EasingFunction = EasingFunctions.ExponentialOut;
+        RevenueCartesianChart.TooltipBackgroundPaint = new SolidColorPaint(cardBg);
+        RevenueCartesianChart.TooltipTextPaint = new SolidColorPaint(primaryText);
+        RevenueCartesianChart.TooltipTextSize = 12;
+
+        RevenueCartesianChart.XAxes =
+        [
+            new Axis
             {
-                var p0 = i > 0 ? pts[i - 1] : pts[0];
-                var p1 = pts[i];
-                var p2 = pts[i + 1];
-                var p3 = i + 2 < pts.Count ? pts[i + 2] : p2;
-
-                var cp1 = new Point(
-                    p1.X + (p2.X - p0.X) / 6.0,
-                    p1.Y + (p2.Y - p0.Y) / 6.0);
-                var cp2 = new Point(
-                    p2.X - (p3.X - p1.X) / 6.0,
-                    p2.Y - (p3.Y - p1.Y) / 6.0);
-
-                strokeFigure.Segments.Add(new BezierSegment(cp1, cp2, p2, true));
-                areaFigure.Segments.Add(new BezierSegment(cp1, cp2, p2, true));
+                Labels = labels,
+                LabelsPaint = new SolidColorPaint(secondaryColor),
+                TextSize = 11,
+                SeparatorsPaint = null
             }
+        ];
 
-            areaFigure.Segments.Add(new LineSegment(new Point(pts[^1].X, bottomY), false));
-
-            var areaBrush = new LinearGradientBrush
+        RevenueCartesianChart.YAxes =
+        [
+            new Axis
             {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(0, 1),
-                GradientStops = new GradientStopCollection
-                {
-                    new GradientStop(Color.FromArgb(areaAlpha, color.R, color.G, color.B), 0),
-                    new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1)
-                }
-            };
+                LabelsPaint = new SolidColorPaint(secondaryColor),
+                TextSize = 10.5,
+                SeparatorsPaint = new SolidColorPaint(gridColor) { StrokeThickness = 1 },
+                Labeler = v => v.ToString("N0", CultureInfo.InvariantCulture)
+            }
+        ];
 
-            LinesCanvas.Children.Add(new Path
+        RevenueCartesianChart.Series =
+        [
+            new ColumnSeries<double>
             {
-                Data = new PathGeometry(new[] { areaFigure }),
-                Fill = areaBrush
-            });
+                Name = "ربح الفواتير",
+                Values = profitVals,
+                MaxBarWidth = 18,
+                Rx = 5,
+                Ry = 5,
+                Fill = new LinearGradientPaint(
+                    [new SKColor(0x10, 0xB9, 0x81, 225), new SKColor(0x05, 0x96, 0x69, 175)],
+                    new SKPoint(0, 0),
+                    new SKPoint(0, 1))
+            },
+            new LineSeries<double>
+            {
+                Name = "المضاف للأرضية",
+                Values = floorVals,
+                LineSmoothness = 0.55,
+                GeometrySize = 6,
+                Stroke = new SolidColorPaint(new SKColor(0x3B, 0x82, 0xF6)) { StrokeThickness = 2.6f },
+                GeometryStroke = new SolidColorPaint(new SKColor(0x3B, 0x82, 0xF6)) { StrokeThickness = 2f },
+                GeometryFill = new SolidColorPaint(cardBg),
+                Fill = new LinearGradientPaint(
+                    [new SKColor(0x3B, 0x82, 0xF6, 52), new SKColor(0x3B, 0x82, 0xF6, 0)],
+                    new SKPoint(0, 0),
+                    new SKPoint(0, 1))
+            },
+            new LineSeries<double>
+            {
+                Name = "صافي الكاش اليومي",
+                Values = cashVals,
+                LineSmoothness = 0.55,
+                GeometrySize = 7,
+                Stroke = new SolidColorPaint(new SKColor(0x06, 0xB6, 0xD4)) { StrokeThickness = 2.8f },
+                GeometryStroke = new SolidColorPaint(new SKColor(0x06, 0xB6, 0xD4)) { StrokeThickness = 2.2f },
+                GeometryFill = new SolidColorPaint(cardBg),
+                Fill = new LinearGradientPaint(
+                    [new SKColor(0x06, 0xB6, 0xD4, 60), new SKColor(0x06, 0xB6, 0xD4, 0)],
+                    new SKPoint(0, 0),
+                    new SKPoint(0, 1))
+            }
+        ];
+    }
 
-            LinesCanvas.Children.Add(new Path
-            {
-                Data = new PathGeometry(new[] { strokeFigure }),
-                Stroke = new SolidColorBrush(color),
-                StrokeThickness = 2.6,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round
-            });
-        }
-
-        var dotStroke = Application.Current?.Resources["CardBgBrush"] as Brush ?? new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
-        foreach (var pt in pts)
-        {
-            var dot = new Ellipse
-            {
-                Width = 8.5,
-                Height = 8.5,
-                Fill = new SolidColorBrush(color),
-                Stroke = dotStroke,
-                StrokeThickness = 1.8
-            };
-            Canvas.SetLeft(dot, pt.X - 4.25);
-            Canvas.SetTop(dot, pt.Y - 4.25);
-            LinesCanvas.Children.Add(dot);
-        }
+    private SKColor ResolveSkColor(string key, SKColor fallback)
+    {
+        if (TryFindResource(key) is SolidColorBrush b)
+            return new SKColor(b.Color.R, b.Color.G, b.Color.B, b.Color.A);
+        return fallback;
     }
 }

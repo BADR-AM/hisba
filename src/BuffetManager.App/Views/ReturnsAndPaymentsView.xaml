@@ -18,10 +18,10 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0">
+            <StackPanel Grid.Column="0" Margin="0,0,14,0">
                 <TextBlock Text="المرتجعات وسداد دين الجمعية" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                 <TextBlock Text="تابع كشف حساب الجمعية التراكمي، وسجّل السداد والمرتجعات والهالك عبر معالجات مبسطة"
-                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

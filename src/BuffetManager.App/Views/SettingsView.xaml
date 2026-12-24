@@ -212,13 +212,14 @@
                 <Grid>
                     <!-- القسم 1: عام والنسخ الاحتياطي -->
                     <Border x:Name="SectionGeneral" Style="{StaticResource ModernCardStyle}" Visibility="Visible">
-                        <StackPanel>
+                        <StackPanel MaxWidth="740" HorizontalAlignment="Left">
                             <TextBlock Text="الهوية ومسارات النسخ الاحتياطي" FontSize="16.5" FontWeight="Bold" Margin="0,0,0,12" />
 
                             <TextBlock Text="اسم البوفيه / المركز (يظهر في التقارير)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                             <ui:TextBox Text="{Binding BuffetTitle, UpdateSourceTrigger=PropertyChanged}" Height="38" Margin="0,0,0,10" />
 
                             <CheckBox Content="تفعيل الوضع الليلي المريح (Night Duty)" IsChecked="{Binding IsDarkTheme}" Margin="0,0,0,8" />
+                            <CheckBox Content="تقليل الحركات والتأثيرات ثلاثية الأبعاد (وضع الأداء السريع)" IsChecked="{Binding ReducedMotion}" Margin="0,0,0,8" />
                             <CheckBox Content="تفعيل النسخ الاحتياطي التلقائي عند إغلاق البرنامج" IsChecked="{Binding AutoBackupEnabled}" Margin="0,0,0,12" />
 
                             <TextBlock Text="مجلد حفظ النسخ الاحتياطية الأساسي" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
@@ -260,7 +261,7 @@
 
                             <WrapPanel Orientation="Horizontal">
                                 <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,4" Command="{Binding SaveSettingsCommand}" />
-                                <ui:Button Content="نسخ احتياطي الآن" Appearance="Success" Height="38" Margin="0,0,8,4" Command="{Binding CreateBackupNowCommand}" />
+                                <ui:Button Content="نسخ احتياطي الآن" Appearance="Secondary" Height="38" Margin="0,0,8,4" Command="{Binding CreateBackupNowCommand}" />
                                 <ui:Button Content="استعادة نسخة" Appearance="Secondary" Height="38" Margin="0,0,0,4" Click="RestoreBackup_Click" />
                             </WrapPanel>
 
@@ -276,7 +277,13 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="نوع الاتصال بالطابعة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding PrinterConnectionTypes}" SelectedItem="{Binding PrinterConnectionType}" Height="38" />
+                                    <ComboBox ItemsSource="{Binding PrinterConnectionTypes}" SelectedItem="{Binding PrinterConnectionType}" Height="38">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource EnumArabic}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="عرض الورق (مم)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
@@ -604,33 +611,43 @@
 
                     <!-- القسم 5: التحديثات والتشخيص -->
                     <Border x:Name="SectionUpdatesDiagnostics" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.3" Visibility="Collapsed">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج وحزمة التشخيص" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" />
-                            </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="التحديث التلقائي للبرنامج وحزمة التشخيص" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding AppVersionDisplay}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" />
+                                </Grid>
 
-                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                <ui:Button Content="فحص التحديثات الآن" Appearance="Primary" Height="38" Margin="0,0,8,6"
-                                           IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
-                                           Command="{Binding CheckForUpdatesCommand}" />
-                                <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="38" Margin="0,0,8,6"
-                                           Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
-                                           Command="{Binding ApplyPendingUpdateCommand}" />
-                                <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="38" Margin="0,0,8,6"
-                                           Command="{Binding OpenReleasesPageCommand}" />
-                                <ui:Button Content="تصدير حزمة تشخيص (ZIP)" Appearance="Secondary" Height="38" Margin="0,0,0,6"
-                                           Click="ExportDiagnostics_Click" />
-                            </WrapPanel>
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <ui:Button Content="فحص التحديثات الآن" Appearance="Primary" Height="38" Margin="0,0,8,6"
+                                               IsEnabled="{Binding IsCheckingUpdate, Converter={StaticResource InvertBool}}"
+                                               Command="{Binding CheckForUpdatesCommand}" />
+                                    <ui:Button Content="تثبيت التحديث وإعادة التشغيل" Appearance="Success" Height="38" Margin="0,0,8,6"
+                                               Visibility="{Binding HasPendingUpdate, Converter={StaticResource BoolToVis}}"
+                                               Command="{Binding ApplyPendingUpdateCommand}" />
+                                    <ui:Button Content="صفحة الإصدارات على GitHub" Appearance="Secondary" Height="38" Margin="0,0,8,6"
+                                               Command="{Binding OpenReleasesPageCommand}" />
+                                    <ui:Button Content="تصدير حزمة تشخيص (ZIP)" Appearance="Secondary" Height="38" Margin="0,0,0,6"
+                                               Click="ExportDiagnostics_Click" />
+                                </WrapPanel>
 
-                            <TextBlock Text="{Binding UpdateStatusText}"
-                                       Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
-                                       FontSize="12.5" Foreground="{DynamicResource AccentCyanBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
+                                <TextBlock Text="{Binding UpdateStatusText}"
+                                           Visibility="{Binding UpdateStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                           FontSize="12.5" Foreground="{DynamicResource AccentCyanBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Background="{DynamicResource CardAltBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="6" Margin="14,0,0,0" VerticalAlignment="Center">
+                                <controls:Hisba3DBadgeControl Width="116" Height="116" />
+                            </Border>
+                        </Grid>
                     </Border>
                 </Grid>
             </ScrollViewer>

@@ -32,6 +32,9 @@ public partial class App : Application
         arCulture.NumberFormat.NumberDecimalSeparator = ".";
         arCulture.NumberFormat.NumberGroupSeparator = ",";
         arCulture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+        arCulture.DateTimeFormat.LongDatePattern = "yyyy-MM-dd";
+        arCulture.DateTimeFormat.FullDateTimePattern = "yyyy-MM-dd HH:mm";
+        arCulture.DateTimeFormat.YearMonthPattern = "yyyy-MM";
 
         System.Threading.Thread.CurrentThread.CurrentCulture = arCulture;
         System.Threading.Thread.CurrentThread.CurrentUICulture = arCulture;

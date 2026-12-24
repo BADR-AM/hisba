@@ -491,7 +491,9 @@ public class GeminiInvoiceScannerService
                         var scale = Math.Min((double)maxDim / oriented.Width, (double)maxDim / oriented.Height);
                         var newW = Math.Max(1, (int)Math.Round(oriented.Width * scale));
                         var newH = Math.Max(1, (int)Math.Round(oriented.Height * scale));
-                        resized = oriented.Resize(new SKImageInfo(newW, newH), SKFilterQuality.Medium);
+                        resized = oriented.Resize(
+                            new SKImageInfo(newW, newH),
+                            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
                         if (resized != null)
                             targetBitmap = resized;
                     }

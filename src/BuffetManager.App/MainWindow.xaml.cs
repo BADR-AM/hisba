@@ -447,8 +447,15 @@ public partial class MainWindow : FluentWindow
 
     private void AnimatePageEntrance()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        if (Helpers.MotionBehaviors.IsReducedMotion)
+        {
+            PageHost.Opacity = 1;
+            PageSlideTransform.Y = 0;
+            return;
+        }
 
+        Helpers.MotionBehaviors.ApplyPageTransition(PageHost);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
         {
             EasingFunction = ease
@@ -482,7 +489,14 @@ public partial class MainWindow : FluentWindow
 
         var textVis = isCompact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrandText.Visibility = textVis;
-        SidebarLogo.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarLogo.Visibility = Visibility.Visible;
+        SidebarLogo.IconSize = isCompact ? 32 : 40;
+        SidebarLogo.Margin = isCompact ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 8, 0);
+        Grid.SetRow(SidebarLogo, isCompact ? 1 : 0);
+        Grid.SetColumn(SidebarLogo, 0);
+        Grid.SetColumnSpan(SidebarLogo, isCompact ? 3 : 1);
+        Grid.SetColumn(CollapseSidebarButton, isCompact ? 0 : 2);
+        Grid.SetColumnSpan(CollapseSidebarButton, isCompact ? 3 : 1);
         SidebarContextCard.Visibility = textVis;
         NavSection1.Visibility = textVis;
         NavSection2.Visibility = textVis;
@@ -510,6 +524,19 @@ public partial class MainWindow : FluentWindow
         CommandPaletteLabel.Visibility = textVis;
         QuickBackupText.Visibility = textVis;
         ThemeButtonText.Visibility = textVis;
+
+        AiButtonsColGap.Width = isCompact ? new GridLength(0) : new GridLength(6);
+        AiButtonsSecondCol.Width = isCompact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        AiButtonsRowGap.Height = isCompact ? new GridLength(6) : new GridLength(0);
+        Grid.SetRow(VoiceDraftButton, isCompact ? 2 : 0);
+        Grid.SetColumn(VoiceDraftButton, isCompact ? 0 : 2);
+
+        var compactBtnPadding = isCompact ? new Thickness(0) : new Thickness(10, 5, 10, 5);
+        AskHisbaButton.Padding = compactBtnPadding;
+        VoiceDraftButton.Padding = compactBtnPadding;
+        CommandPaletteButton.Padding = compactBtnPadding;
+        QuickBackupButton.Padding = compactBtnPadding;
+        ThemeToggleButton.Padding = compactBtnPadding;
 
         var iconMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 10, 0);
         var footerMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 8, 0);

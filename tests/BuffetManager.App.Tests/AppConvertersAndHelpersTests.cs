@@ -10,14 +10,29 @@ namespace BuffetManager.App.Tests;
 public class AppConvertersAndHelpersTests
 {
     [Fact]
-    public void CurrencyConverter_FormatsPositiveAndNegativeWithLtrMarkAndEuropeanDigits()
+    public void CurrencyConverter_FormatsPositiveNegativeAndSignedWithLriIsolateAndEuropeanDigits()
     {
         var conv = new CurrencyConverter();
         var pos = conv.Convert(125.5m, typeof(string), null!, CultureInfo.GetCultureInfo("ar-EG")) as string;
         var neg = conv.Convert(-42.25m, typeof(string), null!, CultureInfo.GetCultureInfo("ar-EG")) as string;
+        var signedPos = conv.Convert(125.5m, typeof(string), "signed", CultureInfo.GetCultureInfo("ar-EG")) as string;
 
-        Assert.Equal("\u200E125.50 ج.م", pos);
-        Assert.Equal("\u200E-42.25 ج.م", neg);
+        Assert.Equal("\u2066125.50\u2069 ج.م", pos);
+        Assert.Equal("\u2066-42.25\u2069 ج.م", neg);
+        Assert.Equal("\u2066+125.50\u2069 ج.م", signedPos);
+    }
+
+    [Fact]
+    public void EnumToArabicConverter_TranslatesThermalPrinterConnectionTypes()
+    {
+        var conv = new EnumToArabicConverter();
+        var arCulture = CultureInfo.GetCultureInfo("ar-EG");
+
+        var preview = conv.Convert(ThermalPrinterConnectionType.PreviewOnly, typeof(string), null!, arCulture) as string;
+        var net = conv.Convert(ThermalPrinterConnectionType.NetworkTcp, typeof(string), null!, arCulture) as string;
+
+        Assert.Contains("معاينة", preview);
+        Assert.Contains("TCP/IP", net);
     }
 
     [Fact]

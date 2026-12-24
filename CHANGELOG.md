@@ -1,5 +1,18 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v4.2.0] - 2026-12-24
+- **إصلاحات شاملة لتدقيق الواجهة وتجربة المستخدم (`UI/UX Audit v4.1.0`):**
+  - تثبيت لون العلامة الزمردي الرسمي عبر `ApplicationAccentColorManager.Apply` داخل `AppStateService.ApplyTheme` لمنع تسرّب لون نظام ويندوز الأصفر إلى أزرار `Appearance="Primary"`.
+  - إصلاح اتجاه الإشارات والعملات في النصوص المختلطة وجداول الحركات (`Unicode LRI/PDI` `\u2066...\u2069` وعناصر رقمية معزولة `FlowDirection="LeftToRight"` مستقلة عن `ج.م`) لمنع ظهور `ج.م 14,329.99+` أو `ج.م 0.00-`، وتعديل `RtlCellStyle` إلى `TextAlignment="Right"` لمحاذاة النصوص العربية باليمين.
+  - توحيد نمط التاريخ في `App.xaml.cs` (`ShortDatePattern` و`LongDatePattern = yyyy-MM-dd`) لعرض التواريخ بشكل مرتب داخل `DatePicker`.
+  - إصلاح الشريط الجانبي في الوضع المطوي (`68px`) عبر الإبقاء على شعار `SidebarLogo` وإعادة ترتيب زري **«اسأل حِسبة»** و**«إملاء صوتي»** رأسياً بأيقونات متمركزة بدلاً من المربعين الفارغين.
+  - تفعيل `TextWrapping="Wrap"` في الترويسات، توسيع عمودي `نظام التربيح` و`وحدات` بكتالوج الأصناف، ربط قائمة نوع الاتصال بالطابعة بمحول `EnumArabic`، وتحديد `MaxWidth="740"` في الإعدادات.
+- **مكتبات 2D التفاعلية، أنيميشن Lottie، وعناصر 3D (`LiveCharts2` + `Skottie` + `HelixToolkit.Wpf`):**
+  - توحيد محرك `SkiaSharp` إلى `3.119.2` وترقية `ScottPlot.WPF` إلى `5.1.59` دون تحذيرات توافق (`net8.0-windows10.0.19041.0`).
+  - ترقية `AnimatedRevenueChart` إلى `LiveChartsCore.SkiaSharpView.WPF 2.2.0` مع إضافة لوحة المؤشرات الدائرية 2D (`CycleRadialGauges`).
+  - بناء مشغّل `LottieAnimationControl` عبر `SkiaSharp.Skottie` مع أصول متجهية مدمجة لحالات الفراغ، نبض المسح الذكي، والترحيب داخل `AskHisbaDialog`.
+  - إضافة عنصرين ثلاثيي الأبعاد آمنين عبر `HelixToolkit.Wpf 3.1.2` (`Hisba3DBadgeControl` و`FinancialPillars3DControl`) مع حركة عدّاد الأرقام وانتقالات الصفحات وخيار **«تقليل الحركات والتأثيرات ثلاثية الأبعاد»**.
+
 ## [v4.1.0] - 2026-12-22
 - **صلابة قاعدة البيانات والمحاسبة و`AuditLog` (`BuffetManager.Core`):**
   - إصلاح هجرة `AddV320RelationalAndIntegrity` عند غياب الموردين عبر `COALESCE` آمن، وتفعيل `BEGIN IMMEDIATE` في `ExecuteInTransactionAsync` لمنع أخطاء `SQLITE_BUSY` الفورية، وأخذ Snapshot لأسطر الفاتورة والمرتجع قبل `RemoveRange`.

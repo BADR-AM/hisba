@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:scott="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+             xmlns:controls="clr-namespace:BuffetManager.App.Controls"
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
@@ -558,6 +559,34 @@
                                     <TextBlock Text="سداد الجمعية الآمن اليوم" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                                     <TextBlock Text="{Binding IntelligenceSnapshot.GameyaCash.SuggestedSafePayment, Converter={StaticResource CurrencyConverter}}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- مؤشرات دائرية 2D + مشهد الأركان 3D التفاعلي -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="مؤشرات كفاءة الدورة الحالية" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10" />
+                                    <controls:CycleRadialGauges CycleProgressPercent="{Binding CycleProgressPercent}"
+                                                                CycleProgressDetail="{Binding CycleProgressDetail}"
+                                                                DebtPayoffPercent="{Binding DebtPayoffPercent}"
+                                                                ProfitMarginPercent="{Binding ProfitMarginPercent}"
+                                                                Margin="0,0,0,10" />
+                                    <TextBlock Text="تمثّل هذه المؤشرات التقدم الزمني للدورة ونسبة السداد المتحقق من إجمالي التزامات الجمعية وصافي هامش الربح."
+                                               FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.1">
+                                <controls:FinancialPillars3DControl Height="260"
+                                                                    FloorValue="{Binding PillarsFloorValue}"
+                                                                    NetCashValue="{Binding PillarsNetCashValue}"
+                                                                    NetProfitValue="{Binding PillarsNetProfitValue}"
+                                                                    GameyaDebtValue="{Binding PillarsGameyaDebtValue}" />
                             </Border>
                         </Grid>
 

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:controls="clr-namespace:BuffetManager.App.Controls"
+             xmlns:helpers="clr-namespace:BuffetManager.App.Helpers"
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
@@ -243,7 +244,7 @@
                             </Border>
                         </Grid>
                         <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                            <TextBlock Text="{Binding Summary.MonthNetRealProfit, Converter={StaticResource CurrencyConverter}}"
+                            <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetRealProfit}"
                                        Style="{StaticResource NumericDisplayStyle}"
                                        FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
                         </Viewbox>
@@ -269,7 +270,7 @@
                             </Border>
                         </Grid>
                         <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                            <TextBlock Text="{Binding Summary.MonthNetCashCollected, Converter={StaticResource CurrencyConverter}}"
+                            <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetCashCollected}"
                                        Style="{StaticResource NumericDisplayStyle}"
                                        FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" />
                         </Viewbox>
@@ -295,7 +296,7 @@
                             </Border>
                         </Grid>
                         <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                            <TextBlock Text="{Binding Summary.CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}"
+                            <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentGameyaDebt}"
                                        Style="{StaticResource NumericDisplayStyle}"
                                        FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
                         </Viewbox>
@@ -321,7 +322,7 @@
                             </Border>
                         </Grid>
                         <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
-                            <TextBlock Text="{Binding Summary.CurrentFloor, Converter={StaticResource CurrencyConverter}}"
+                            <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentFloor}"
                                        Style="{StaticResource NumericDisplayStyle}"
                                        FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
                         </Viewbox>
@@ -371,6 +372,13 @@
                     </StackPanel>
                 </Grid>
             </Border>
+
+            <!-- مؤشرات دائرية 2D للأداء الحالي -->
+            <controls:CycleRadialGauges Margin="0,0,0,12"
+                                        CycleProgressPercent="{Binding CycleProgressPercent}"
+                                        CycleProgressDetail="{Binding CycleProgressDetail}"
+                                        DebtPayoffPercent="{Binding DebtPayoffPercent}"
+                                        ProfitMarginPercent="{Binding ProfitMarginPercent}" />
 
             <!-- BottomSplitArea: 60% Right (Chart) / 40% Left (Activity + MobileSyncBox) -->
             <Grid>
@@ -486,7 +494,7 @@
                     </Border>
 
                     <!-- Animated Revenue Chart -->
-                    <Border Style="{StaticResource ModernCardStyle}" Height="405">
+                    <Border Style="{StaticResource ModernCardStyle}" Height="355">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -505,7 +513,7 @@
                 <Grid Grid.Column="2" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="300" />
+                        <RowDefinition Height="*" MinHeight="230" />
                     </Grid.RowDefinitions>
 
                     <!-- بطاقة صندوق الوارد من الموبايل (تظهر فقط عند وجود عناصر معلقة) -->
@@ -539,8 +547,17 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="72" ElementStyle="{StaticResource LtrCellStyle}" />
                                     <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="105" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="القيمة" Binding="{Binding AmountText}" Width="126" ElementStyle="{StaticResource LtrCellStyle}" />
+                                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*" MinWidth="115" ElementStyle="{StaticResource RtlCellStyle}" />
+                                    <DataGridTemplateColumn Header="القيمة" Width="134">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding NumericAmountText}" Style="{StaticResource NumericDisplayStyle}" FontWeight="SemiBold" />
+                                                    <TextBlock Text=" ج.م" Margin="3,0,0,0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <controls:EmptyStateControl Grid.Row="1"

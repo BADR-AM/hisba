@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
+using BuffetManager.App.Helpers;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
 using BuffetManager.Core.Services;
@@ -19,6 +20,7 @@ public class AppStateService
     public AppStateService(IDbContextFactory<BuffetDbContext> dbFactory)
     {
         _dbFactory = dbFactory;
+        LoadUiPreferences();
     }
 
     public static string AppVersion
@@ -26,7 +28,7 @@ public class AppStateService
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.1.0";
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.2.0";
         }
     }
 
@@ -39,6 +41,47 @@ public class AppStateService
     public int PendingInvoicesBadgeCount { get; private set; }
     public int PendingDraftAuditsBadgeCount { get; private set; }
     public BuffetManager.Core.OfflineAi.VoiceCommandDraft? PendingVoiceDraft { get; set; }
+    public bool ReducedMotion { get; private set; }
+
+    public void SetReducedMotion(bool reduced, bool persist = true)
+    {
+        ReducedMotion = reduced;
+        MotionBehaviors.SetReducedMotion(reduced);
+        if (!persist) return;
+        try
+        {
+            var prefsPath = GetUiPrefsPath();
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(prefsPath)!);
+            var json = System.Text.Json.JsonSerializer.Serialize(new { ReducedMotion = reduced });
+            System.IO.File.WriteAllText(prefsPath, json);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("AppStateService.SetReducedMotion", ex.Message);
+        }
+    }
+
+    private void LoadUiPreferences()
+    {
+        try
+        {
+            var prefsPath = GetUiPrefsPath();
+            if (!System.IO.File.Exists(prefsPath)) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(prefsPath));
+            if (doc.RootElement.TryGetProperty("ReducedMotion", out var prop) && prop.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+            {
+                ReducedMotion = prop.GetBoolean();
+                MotionBehaviors.SetReducedMotion(ReducedMotion);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("AppStateService.LoadUiPreferences", ex.Message);
+        }
+    }
+
+    private static string GetUiPrefsPath() =>
+        System.IO.Path.Combine(BackupService.GetDefaultDataDirectory(), "ui-prefs.json");
 
     public event Action? StateChanged;
     public event Action<string>? NavigateRequested;
@@ -114,7 +157,13 @@ public class AppStateService
 
     public static void ApplyTheme(bool isDark)
     {
-        ApplicationThemeManager.Apply(isDark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+        var wpfUiTheme = isDark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        var accentColor = isDark
+            ? Color.FromRgb(0x10, 0xB9, 0x81)
+            : Color.FromRgb(0x05, 0x96, 0x69);
+
+        ApplicationThemeManager.Apply(wpfUiTheme);
+        ApplicationAccentColorManager.Apply(accentColor, wpfUiTheme, false);
 
         if (Application.Current is null)
             return;

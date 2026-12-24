@@ -1,0 +1,103 @@
+<UserControl x:Class="BuffetManager.App.Controls.Hisba3DBadgeControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:hx="clr-namespace:HelixToolkit.Wpf;assembly=HelixToolkit.Wpf"
+             Background="Transparent">
+    <Grid>
+        <hx:HelixViewport3D x:Name="BadgeViewport"
+                            Background="Transparent"
+                            ShowViewCube="False"
+                            ShowCoordinateSystem="False"
+                            ShowFrameRate="False"
+                            IsZoomEnabled="False"
+                            IsPanEnabled="False"
+                            IsMoveEnabled="False"
+                            RotateAroundMouseDownPoint="False"
+                            Title=""
+                            ToolTip="اسحب لتدوير شعار حِسبة ثلاثي الأبعاد">
+            <hx:HelixViewport3D.Camera>
+                <PerspectiveCamera Position="0,0.4,5.4" LookDirection="0,-0.08,-1" UpDirection="0,1,0" FieldOfView="40" />
+            </hx:HelixViewport3D.Camera>
+
+            <ModelVisual3D>
+                <ModelVisual3D.Content>
+                    <Model3DGroup>
+                        <AmbientLight Color="#60708090" />
+                        <DirectionalLight Color="#FFFFFFFF" Direction="-0.4,-0.7,-1.0" />
+                        <DirectionalLight Color="#FF10B981" Direction="0.8,0.5,-0.4" />
+                    </Model3DGroup>
+                </ModelVisual3D.Content>
+            </ModelVisual3D>
+
+            <ModelVisual3D x:Name="LogoRootVisual">
+                <ModelVisual3D.Transform>
+                    <Transform3DGroup>
+                        <RotateTransform3D>
+                            <RotateTransform3D.Rotation>
+                                <AxisAngleRotation3D x:Name="SpinRotation" Axis="0,1,0" Angle="-18" />
+                            </RotateTransform3D.Rotation>
+                        </RotateTransform3D>
+                        <TranslateTransform3D x:Name="FloatTransform" OffsetY="0" />
+                    </Transform3DGroup>
+                </ModelVisual3D.Transform>
+
+                <!-- الحلقة المحيطة الداكنة -->
+                <hx:TorusVisual3D TorusDiameter="2.2" TubeDiameter="0.22" ThetaDiv="40" PhiDiv="20">
+                    <hx:TorusVisual3D.Material>
+                        <MaterialGroup>
+                            <DiffuseMaterial Brush="#0F172A" />
+                            <SpecularMaterial Brush="#8038BDF8" SpecularPower="60" />
+                        </MaterialGroup>
+                    </hx:TorusVisual3D.Material>
+                </hx:TorusVisual3D>
+
+                <!-- الإطار الزمردي المضيء -->
+                <hx:TorusVisual3D TorusDiameter="1.75" TubeDiameter="0.14" ThetaDiv="40" PhiDiv="18">
+                    <hx:TorusVisual3D.Material>
+                        <MaterialGroup>
+                            <DiffuseMaterial Brush="#10B981" />
+                            <EmissiveMaterial Brush="#3010B981" />
+                            <SpecularMaterial Brush="#FFFFFFFF" SpecularPower="75" />
+                        </MaterialGroup>
+                    </hx:TorusVisual3D.Material>
+                </hx:TorusVisual3D>
+
+                <!-- ضلع علامة التحقق والتربيح (ذراع قصير) -->
+                <hx:BoxVisual3D Center="-0.28,-0.2,0.12" Width="0.26" Height="0.72" Length="0.28">
+                    <hx:BoxVisual3D.Transform>
+                        <RotateTransform3D CenterX="-0.28" CenterY="-0.2" CenterZ="0.12">
+                            <RotateTransform3D.Rotation>
+                                <AxisAngleRotation3D Axis="0,0,1" Angle="42" />
+                            </RotateTransform3D.Rotation>
+                        </RotateTransform3D>
+                    </hx:BoxVisual3D.Transform>
+                    <hx:BoxVisual3D.Material>
+                        <MaterialGroup>
+                            <DiffuseMaterial Brush="#34D399" />
+                            <EmissiveMaterial Brush="#2510B981" />
+                            <SpecularMaterial Brush="#FFFFFFFF" SpecularPower="80" />
+                        </MaterialGroup>
+                    </hx:BoxVisual3D.Material>
+                </hx:BoxVisual3D>
+
+                <!-- ذراع النمو الصاعد (ذراع طويل) -->
+                <hx:BoxVisual3D Center="0.28,0.18,0.12" Width="0.26" Height="1.35" Length="0.28">
+                    <hx:BoxVisual3D.Transform>
+                        <RotateTransform3D CenterX="0.28" CenterY="0.18" CenterZ="0.12">
+                            <RotateTransform3D.Rotation>
+                                <AxisAngleRotation3D Axis="0,0,1" Angle="-40" />
+                            </RotateTransform3D.Rotation>
+                        </RotateTransform3D>
+                    </hx:BoxVisual3D.Transform>
+                    <hx:BoxVisual3D.Material>
+                        <MaterialGroup>
+                            <DiffuseMaterial Brush="#10B981" />
+                            <EmissiveMaterial Brush="#3510B981" />
+                            <SpecularMaterial Brush="#FFFFFFFF" SpecularPower="90" />
+                        </MaterialGroup>
+                    </hx:BoxVisual3D.Material>
+                </hx:BoxVisual3D>
+            </ModelVisual3D>
+        </hx:HelixViewport3D>
+    </Grid>
+</UserControl>

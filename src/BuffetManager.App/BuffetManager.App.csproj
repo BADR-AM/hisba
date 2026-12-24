@@ -6,15 +6,20 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="HelixToolkit.Wpf" Version="3.1.2" />
+    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.2.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
-    <PackageReference Include="ScottPlot.WPF" Version="5.0.55" />
+    <PackageReference Include="ScottPlot.WPF" Version="5.1.59" />
+    <PackageReference Include="SkiaSharp.Skottie" Version="3.119.2" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="3.119.2" />
     <PackageReference Include="Velopack" Version="0.0.1298" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Resources\Hisba.ico" />
+    <Resource Include="Resources\Animations\*.json" />
     <Resource Include="Resources\Fonts\ReadexPro-Regular.ttf" />
     <Resource Include="Resources\Fonts\ReadexPro-Medium.ttf" />
     <Resource Include="Resources\Fonts\ReadexPro-Bold.ttf" />
@@ -25,7 +30,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <AssemblyName>Hisba</AssemblyName>
     <ApplicationIcon>Resources\Hisba.ico</ApplicationIcon>
     <AssemblyTitle>حِسبة | HISBA</AssemblyTitle>

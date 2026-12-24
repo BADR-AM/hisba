@@ -18,7 +18,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="التقفيل اليومي وإغلاق الدرج" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
             <TextBlock Text="1) اختر التاريخ   ←   2) أدخل إجمالي مبيعات اليوم حسب الجرد/الدرج   ←   3) راجع الكاش الصافي واعتمد"
-                       FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+                       FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="0,0,0,14">
@@ -126,7 +126,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="(-) الفواتير الخارجية الفورية:" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
-                                    <TextBlock Grid.Column="1" Text="{Binding ExternalGoodsCostToday, StringFormat='&#x200E;-{0:N2} ج.م'}" FlowDirection="LeftToRight" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight">
+                                        <TextBlock Text="{Binding ExternalGoodsCostToday, StringFormat='-{0:N2}'}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                        <TextBlock Text=" ج.م" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <Grid Margin="0,0,0,8">
@@ -135,7 +138,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="(-) مصروفات تشغيلية بدون بضاعة:" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
-                                    <TextBlock Grid.Column="1" Text="{Binding OperatingExpensesToday, StringFormat='&#x200E;-{0:N2} ج.م'}" FlowDirection="LeftToRight" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight">
+                                        <TextBlock Text="{Binding OperatingExpensesToday, StringFormat='-{0:N2}'}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                        <TextBlock Text=" ج.م" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" FontSize="13.5" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <Grid Margin="0,0,0,8">
@@ -144,7 +150,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="(+) نقدية مستردة من مرتجع خارجي:" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13.5" />
-                                    <TextBlock Grid.Column="1" Text="{Binding CashRefundedToday, StringFormat='&#x200E;+{0:N2} ج.م'}" FlowDirection="LeftToRight" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13.5" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" FlowDirection="LeftToRight">
+                                        <TextBlock Text="{Binding CashRefundedToday, StringFormat='+{0:N2}'}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13.5" />
+                                        <TextBlock Text=" ج.م" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13.5" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <Grid Margin="0,0,0,8">

@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:helpers="clr-namespace:BuffetManager.App.Helpers"
+                 xmlns:controls="clr-namespace:BuffetManager.App.Controls"
                  Title="معالج الفاتورة الذكي — حِسبة"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
                  Width="920"
@@ -154,7 +155,9 @@
                             <Border Background="#2206B6D4" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,10,0,0"
                                     Visibility="{Binding IsScanningImage, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
-                                    <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" Margin="0,0,10,0" />
+                                    <controls:LottieAnimationControl Width="30" Height="30"
+                                                                     SourceUri="pack://application:,,,/Resources/Animations/ai-scan-pulse.json"
+                                                                     Margin="0,0,10,0" />
                                     <TextBlock Text="جاري قراءة الفاتورة وتحليل الأصناف بالذكاء الاصطناعي (Gemini AI)..."
                                                Foreground="{DynamicResource AccentCyanBrush}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>

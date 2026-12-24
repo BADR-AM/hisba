@@ -84,7 +84,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     // General & Backup
     [ObservableProperty] private string _buffetTitle = "حِسبة — بوفيه مركز تدريب المجندين";
     [ObservableProperty] private bool _isDarkTheme = true;
+    [ObservableProperty] private bool _reducedMotion;
     [ObservableProperty] private bool _autoBackupEnabled = true;
+
+    partial void OnReducedMotionChanged(bool value) => _appState.SetReducedMotion(value, persist: false);
     [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
     [ObservableProperty] private string _secondaryBackupFolderPath = string.Empty;
     [ObservableProperty] private int _backupRetentionCount = 14;
@@ -101,7 +104,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v4.1.0";
+    [ObservableProperty] private string _appVersionDisplay = "v4.2.0";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;
@@ -244,6 +247,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshManagedModelsList();
 
         RefreshSyncSecurityInfo();
+        ReducedMotion = _appState.ReducedMotion;
         await RefreshAuditLogsAsync();
     }
 
@@ -492,6 +496,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             await db.SaveChangesAsync();
 
             AppStateService.ApplyTheme(IsDarkTheme);
+            _appState.SetReducedMotion(ReducedMotion, persist: true);
             await _appState.RefreshStateAsync();
             SetStatus("تم حفظ الإعدادات بنجاح.");
             _appState.ShowToast(StatusMessage);

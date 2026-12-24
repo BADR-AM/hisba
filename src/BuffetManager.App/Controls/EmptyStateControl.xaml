@@ -2,22 +2,14 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:BuffetManager.App.Controls"
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
-        <Border Background="{DynamicResource CardAltBgBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="28"
-                Width="56" Height="56"
-                HorizontalAlignment="Center"
-                Margin="0,0,0,12">
-            <ui:SymbolIcon Symbol="{Binding IconSymbol, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                           FontSize="26"
-                           Foreground="{DynamicResource SecondaryTextBrush}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center" />
-        </Border>
+        <Grid Width="84" Height="84" HorizontalAlignment="Center" Margin="0,0,0,8">
+            <controls:LottieAnimationControl Width="84" Height="84"
+                                             SourceUri="pack://application:,,,/Resources/Animations/empty-ledger.json" />
+        </Grid>
         <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=UserControl}}"
                    FontSize="15.5"
                    FontWeight="Bold"

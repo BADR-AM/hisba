@@ -21,10 +21,10 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0">
+            <StackPanel Grid.Column="0" Margin="0,0,14,0">
                 <TextBlock Text="كتالوج الأصناف ومجموعات الربح وطلب الشراء" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                 <TextBlock Text="أضف أو عدّل الأصناف بمعالج مبسط من خطوتين، أو استورد الأصناف مباشرة من صور الفواتير بالذكاء الاصطناعي"
-                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -59,7 +59,9 @@
         <Border Grid.Row="1" Background="#2206B6D4" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10"
                 Visibility="{Binding IsScanningInvoice, Converter={StaticResource BoolToVis}}">
             <StackPanel Orientation="Horizontal">
-                <ui:ProgressRing IsIndeterminate="True" Width="22" Height="22" Margin="0,0,10,0" />
+                <controls:LottieAnimationControl Width="32" Height="32"
+                                                 SourceUri="pack://application:,,,/Resources/Animations/ai-scan-pulse.json"
+                                                 Margin="0,0,10,0" />
                 <TextBlock Text="جاري قراءة الأصناف والأسعار من صورة الفاتورة بالذكاء الاصطناعي لإضافتها للكتالوج..."
                            Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center" />
             </StackPanel>
@@ -107,8 +109,8 @@
                                 <DataGridTextColumn x:Name="ColBarcode" Header="الباركود" Binding="{Binding Barcode, TargetNullValue='—'}" Width="115" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="المجموعة" Binding="{Binding Category.Name}" Width="1.05*" MinWidth="90" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn x:Name="ColSupplier" Header="المورد المفضل" Binding="{Binding PreferredSupplier.Name, TargetNullValue='—'}" Width="*" MinWidth="90" Visibility="Collapsed" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="125" ElementStyle="{StaticResource RtlCellStyle}" />
-                                <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="58" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="نظام التربيح" Binding="{Binding PricingMode, Converter={StaticResource EnumArabic}}" Width="155" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack}" Width="76" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="التكلفة" Binding="{Binding DefaultCostPrice, StringFormat=N2}" Width="82" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="البيع" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="86" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn x:Name="ColMinStock" Header="حد الطلب" Binding="{Binding MinStockQuantity, StringFormat=0.#}" Width="68" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />

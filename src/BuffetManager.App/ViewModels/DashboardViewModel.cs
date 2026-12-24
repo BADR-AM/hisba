@@ -35,6 +35,7 @@ public partial class RecentActivityItem : ObservableObject
     public string Type { get; set; } = string.Empty;
     public string Details { get; set; } = string.Empty;
     public string AmountText { get; set; } = string.Empty;
+    public string NumericAmountText { get; set; } = string.Empty;
     public bool IsPositive { get; set; }
 }
 
@@ -110,6 +111,10 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _cyclePhaseBadgeText = string.Empty;
     [ObservableProperty] private string _cycleProjectionRangeText = string.Empty;
     [ObservableProperty] private bool _isSafeLandingActive;
+    [ObservableProperty] private double _cycleProgressPercent;
+    [ObservableProperty] private string _cycleProgressDetail = "0 / 30 يوم";
+    [ObservableProperty] private double _debtPayoffPercent;
+    [ObservableProperty] private double _profitMarginPercent;
 
     // Mobile Sync & Embedded Server
     [ObservableProperty] private string _serverBadgeText = "الخادم المحلي: غير نشط";
@@ -248,6 +253,13 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             await Task.WhenAll(summaryTask, alertsTask, intelligenceTask);
 
             Summary = summaryTask.Result;
+            var totalDebtExposure = Summary.TotalCycleGameyaPaid + Summary.CurrentGameyaDebt;
+            DebtPayoffPercent = totalDebtExposure > 0m
+                ? Math.Round((double)(Summary.TotalCycleGameyaPaid / totalDebtExposure) * 100.0, 1)
+                : 100.0;
+            ProfitMarginPercent = Summary.TotalCycleSalesDeducted > 0m
+                ? Math.Clamp(Math.Round((double)(Summary.TotalCycleNetRealProfit / Summary.TotalCycleSalesDeducted) * 100.0, 1), 0.0, 100.0)
+                : 0.0;
             PendingMobileInboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
             HasPendingMobileInbox = PendingMobileInboxCount > 0;
 
@@ -303,10 +315,15 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                     Type = label,
                     Details = inv.SourceType == InvoiceSourceType.ExternalExpense
                         ? $"مصروف فوري ({inv.StatementNumber ?? inv.ReceiptNumber ?? "#" + inv.Id})"
-                        : $"بيان {inv.StatementNumber ?? "-"} | تكلفة {inv.TotalCost:N2}",
+                        : (string.IsNullOrWhiteSpace(inv.StatementNumber)
+                            ? $"تكلفة {inv.TotalCost:N0}"
+                            : $"بيان {inv.StatementNumber} • {inv.TotalCost:N0}"),
+                    NumericAmountText = inv.SourceType == InvoiceSourceType.ExternalExpense
+                        ? $"-{inv.TotalCost:N2}"
+                        : $"+{inv.TotalSellValue:N2}",
                     AmountText = inv.SourceType == InvoiceSourceType.ExternalExpense
-                        ? $"\u200E-{inv.TotalCost:N2} ج.م"
-                        : $"\u200E+{inv.TotalSellValue:N2} ج.م",
+                        ? $"\u2066-{inv.TotalCost:N2}\u2069 ج.م"
+                        : $"\u2066+{inv.TotalSellValue:N2}\u2069 ج.م",
                     IsPositive = inv.SourceType != InvoiceSourceType.ExternalExpense
                 });
             }
@@ -323,8 +340,9 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 {
                     Date = st.Date,
                     Type = "تقفيل يومي",
-                    Details = $"مبيعات {st.FloorSalesDeducted:N2}",
-                    AmountText = $"\u200E{st.NetCashCollected:N2} ج.م",
+                    Details = $"مبيعات {st.FloorSalesDeducted:N0}",
+                    NumericAmountText = $"{st.NetCashCollected:N2}",
+                    AmountText = $"\u2066{st.NetCashCollected:N2}\u2069 ج.م",
                     IsPositive = true
                 });
             }
@@ -366,6 +384,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 CyclePhaseBadgeText = phaseText;
                 CycleProjectionRangeText = rangeText;
                 IsSafeLandingActive = snap.Projection.SafeLandingCutoffActive;
+                CycleProgressPercent = Math.Clamp((double)snap.Projection.ElapsedDays / Math.Max(1, snap.Projection.EstimatedTotalDays) * 100.0, 0.0, 100.0);
+                CycleProgressDetail = $"{snap.Projection.ElapsedDays} / {snap.Projection.EstimatedTotalDays} يوم";
                 DecisionBriefs = new ObservableCollection<DecisionBriefCard>(snap.DecisionBriefs);
                 HasDecisionBriefs = snap.DecisionBriefs.Count > 0;
             }).Task ?? Task.CompletedTask);

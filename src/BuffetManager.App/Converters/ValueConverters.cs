@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
 using BuffetManager.Core.Models;
+using BuffetManager.Core.Services;
 
 namespace BuffetManager.App.Converters;
 
@@ -16,10 +17,14 @@ public class CurrencyConverter : IValueConverter
             double db => (decimal)db,
             _ => 0m
         };
-        // وضع إشارة السالب قبل الرقم في سياق LTR داخل النص العربي مع ضمان الأرقام الإنجليزية 0-9
-        return d < 0
-            ? $"\u200E-{Math.Abs(d).ToString("N2", CultureInfo.InvariantCulture)} ج.م"
-            : $"\u200E{d.ToString("N2", CultureInfo.InvariantCulture)} ج.م";
+        bool showPlus = string.Equals(parameter as string, "signed", StringComparison.OrdinalIgnoreCase);
+        // عزل الرقم وإشارته بـ Unicode LRI/PDI (\u2066...\u2069) لمنع انفصال الإشارة في سياق RTL
+        var numStr = Math.Abs(d).ToString("N2", CultureInfo.InvariantCulture);
+        if (d < 0)
+            return $"\u2066-{numStr}\u2069 ج.م";
+        if (showPlus && d > 0)
+            return $"\u2066+{numStr}\u2069 ج.م";
+        return $"\u2066{numStr}\u2069 ج.م";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
@@ -151,6 +156,10 @@ public class EnumToArabicConverter : IValueConverter
             PendingScanStatus.NeedsReview => "جاهز للمراجعة",
             PendingScanStatus.Completed => "مكتمل",
             PendingScanStatus.Failed => "بانتظار الإنترنت / إعادة",
+            ThermalPrinterConnectionType.PreviewOnly => "معاينة على الشاشة فقط (بدون طابعة)",
+            ThermalPrinterConnectionType.NetworkTcp => "طابعة شبكية (TCP/IP)",
+            ThermalPrinterConnectionType.SerialCom => "منفذ تسلسلي (COM / RS232)",
+            ThermalPrinterConnectionType.SharedOrUsbPath => "طابعة ويندوز مشتركة / USB",
             _ => value?.ToString() ?? string.Empty
         };
     }

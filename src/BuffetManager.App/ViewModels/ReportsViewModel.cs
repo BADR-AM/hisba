@@ -70,6 +70,14 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private double _whatIfFinalWeekCut;
     [ObservableProperty] private WhatIfScenarioResult? _whatIfResult;
     [ObservableProperty] private string _intelligencePhaseSummary = "قيد التحليل...";
+    [ObservableProperty] private decimal _pillarsFloorValue;
+    [ObservableProperty] private decimal _pillarsNetCashValue;
+    [ObservableProperty] private decimal _pillarsNetProfitValue;
+    [ObservableProperty] private decimal _pillarsGameyaDebtValue;
+    [ObservableProperty] private double _cycleProgressPercent;
+    [ObservableProperty] private string _cycleProgressDetail = "0 / 30 يوم";
+    [ObservableProperty] private double _debtPayoffPercent;
+    [ObservableProperty] private double _profitMarginPercent;
 
     partial void OnWhatIfMarginDeltaChanged(double value) => RecomputeWhatIfInMemory();
     partial void OnWhatIfWasteReductionChanged(double value) => RecomputeWhatIfInMemory();
@@ -134,14 +142,27 @@ public partial class ReportsViewModel : ObservableObject
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
+            var acct = new AccountingService(db);
             var svc = new CycleIntelligenceService(db);
             var snap = await svc.AnalyzeActiveCycleAsync(DateTime.Today);
+            var dash = await acct.GetDashboardSummaryAsync(snap.Projection.ActiveCycleId, DateTime.Today);
             _activeWasteToDate = (await db.Returns
                 .Where(r => r.CycleId == snap.Projection.ActiveCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
                 .Select(r => r.TotalCostReturned)
                 .ToListAsync()).Sum();
 
             IntelligenceSnapshot = snap;
+            PillarsFloorValue = dash.CurrentFloor;
+            PillarsNetCashValue = dash.AvailableCashAfterGameyaPayments;
+            PillarsNetProfitValue = dash.TotalCycleNetRealProfit;
+            PillarsGameyaDebtValue = dash.CurrentGameyaDebt;
+            CycleProgressPercent = Math.Clamp((double)snap.Projection.ElapsedDays / Math.Max(1, snap.Projection.EstimatedTotalDays) * 100.0, 0.0, 100.0);
+            CycleProgressDetail = $"{snap.Projection.ElapsedDays} / {snap.Projection.EstimatedTotalDays} يوم";
+            var totalExposure = dash.TotalCycleGameyaPaid + dash.CurrentGameyaDebt;
+            DebtPayoffPercent = totalExposure > 0m ? Math.Round((double)(dash.TotalCycleGameyaPaid / totalExposure) * 100.0, 1) : 100.0;
+            ProfitMarginPercent = dash.TotalCycleSalesDeducted > 0m
+                ? Math.Clamp(Math.Round((double)(dash.TotalCycleNetRealProfit / dash.TotalCycleSalesDeducted) * 100.0, 1), 0.0, 100.0)
+                : 0.0;
             IntelligencePhaseSummary = snap.Projection.IsColdStartLearning
                 ? $"الدورة الأولى (اليوم {snap.Projection.ElapsedDays}) — جاري تجميع بيانات المقارنة"
                 : $"{snap.Projection.SafeLandingSummary} • الربح المتوقع: {snap.Projection.ProjectedRealisticProfit:N0} ج.م";
