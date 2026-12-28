@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using BuffetManager.App.Helpers;
+using BuffetManager.App.Services;
+using BuffetManager.Core.Services;
 using SkiaSharp;
 using SkiaSharp.Skottie;
 using SkiaSharp.Views.Desktop;
@@ -25,11 +27,11 @@ public partial class LottieAnimationControl : UserControl
 
     public static readonly DependencyProperty LoopProperty =
         DependencyProperty.Register(nameof(Loop), typeof(bool), typeof(LottieAnimationControl),
-            new PropertyMetadata(true));
+            new PropertyMetadata(true, OnPlaybackPropertyChanged));
 
     public static readonly DependencyProperty SpeedProperty =
         DependencyProperty.Register(nameof(Speed), typeof(double), typeof(LottieAnimationControl),
-            new PropertyMetadata(1.0));
+            new PropertyMetadata(1.0, OnPlaybackPropertyChanged));
 
     public string SourceUri
     {
@@ -71,6 +73,7 @@ public partial class LottieAnimationControl : UserControl
         Loaded += (_, _) =>
         {
             _isLoaded = true;
+            MotionBehaviors.ReducedMotionChanged -= OnReducedMotionChanged;
             MotionBehaviors.ReducedMotionChanged += OnReducedMotionChanged;
             LoadAnimation();
             UpdatePlaybackState();
@@ -137,8 +140,9 @@ public partial class LottieAnimationControl : UserControl
                     _animation.Seek(0);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.LogWarning("LottieAnimationControl.Load", $"Failed loading '{SourceUri}': {ex.Message}");
             _animation = null;
         }
         finally
@@ -182,9 +186,13 @@ public partial class LottieAnimationControl : UserControl
 
         var durationSec = _animation.Duration.TotalSeconds;
         if (durationSec <= 0.001)
+        {
+            StopPlayback();
             return;
+        }
 
-        double elapsed = _clock.Elapsed.TotalSeconds * Math.Max(0.1, Speed);
+        double safeSpeed = double.IsFinite(Speed) ? Math.Max(0.1, Speed) : 1.0;
+        double elapsed = _clock.Elapsed.TotalSeconds * safeSpeed;
         if (Loop)
         {
             double progress = (elapsed % durationSec) / durationSec;

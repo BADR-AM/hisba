@@ -93,8 +93,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="TabBorder" Property="Background" Value="#047857" />
-                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="#047857" />
+                            <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
+                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                             <Setter Property="Foreground" Value="White" />
                         </Trigger>
                     </ControlTemplate.Triggers>

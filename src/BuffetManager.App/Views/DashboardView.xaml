@@ -198,7 +198,7 @@
                         </Border>
                     </Popup>
 
-                    <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
+                    <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
                                Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,6,0" />

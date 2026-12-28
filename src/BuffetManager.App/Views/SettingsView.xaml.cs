@@ -23,7 +23,11 @@ public partial class SettingsView : UserControl, IAsyncLoadable
         InitializeComponent();
         _vm.PasswordBoxesClearRequested += ClearPasswordBoxes;
         Loaded += (_, _) => _vm.Attach();
-        Unloaded += (_, _) => _vm.Detach();
+        Unloaded += (_, _) =>
+        {
+            _vm.RevertUnsavedMotionPreview();
+            _vm.Detach();
+        };
     }
 
     public Task LoadAsync() => _vm.LoadAsync();

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BuffetManager.App.Helpers;
+using BuffetManager.App.Services;
 using BuffetManager.App.ViewModels;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
@@ -55,16 +56,22 @@ public partial class AnimatedRevenueChart : UserControl
             ncc.CollectionChanged -= OnCollectionChanged;
             ncc.CollectionChanged += OnCollectionChanged;
         }
+        MotionBehaviors.ReducedMotionChanged -= OnReducedMotionChanged;
         MotionBehaviors.ReducedMotionChanged += OnReducedMotionChanged;
+        AppStateService.ThemeApplied -= OnThemeApplied;
+        AppStateService.ThemeApplied += OnThemeApplied;
         UpdateChartSeries();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         MotionBehaviors.ReducedMotionChanged -= OnReducedMotionChanged;
+        AppStateService.ThemeApplied -= OnThemeApplied;
         if (Points is INotifyCollectionChanged ncc)
             ncc.CollectionChanged -= OnCollectionChanged;
     }
+
+    private void OnThemeApplied(bool _) => Dispatcher.BeginInvoke(UpdateChartSeries);
 
     private void OnReducedMotionChanged() => Dispatcher.BeginInvoke(UpdateChartSeries);
 

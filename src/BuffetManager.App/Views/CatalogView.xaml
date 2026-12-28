@@ -28,7 +28,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
+                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
                            Click="NewItemWizard_Click">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />

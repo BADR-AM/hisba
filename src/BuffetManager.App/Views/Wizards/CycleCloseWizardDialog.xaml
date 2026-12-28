@@ -34,21 +34,21 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
-                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="#047857" HorizontalAlignment="Center">
+                    <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource AccentEmeraldButtonBrush}" HorizontalAlignment="Center">
                         <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="مراجعة أرصدة الدورة" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step2Header_Click">
-                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step2Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step2CircleText" Text="2" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="الجرد الفعلي والفرق" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step3Header_Click">
-                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="#047857" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
+                    <Border x:Name="Step3Circle" Width="32" Height="32" CornerRadius="16" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" BorderThickness="1.5" Background="Transparent" HorizontalAlignment="Center">
                         <TextBlock x:Name="Step3CircleText" Text="3" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="الدورة الجديدة والاعتماد" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Center" />

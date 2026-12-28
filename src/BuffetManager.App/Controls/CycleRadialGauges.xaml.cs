@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BuffetManager.App.Helpers;
+using BuffetManager.App.Services;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
@@ -58,8 +59,23 @@ public partial class CycleRadialGauges : UserControl
     public CycleRadialGauges()
     {
         InitializeComponent();
-        Loaded += (_, _) => UpdateCharts();
+        Loaded += (_, _) =>
+        {
+            MotionBehaviors.ReducedMotionChanged -= OnExternalStateChanged;
+            MotionBehaviors.ReducedMotionChanged += OnExternalStateChanged;
+            AppStateService.ThemeApplied -= OnThemeApplied;
+            AppStateService.ThemeApplied += OnThemeApplied;
+            UpdateCharts();
+        };
+        Unloaded += (_, _) =>
+        {
+            MotionBehaviors.ReducedMotionChanged -= OnExternalStateChanged;
+            AppStateService.ThemeApplied -= OnThemeApplied;
+        };
     }
+
+    private void OnExternalStateChanged() => Dispatcher.BeginInvoke(UpdateCharts);
+    private void OnThemeApplied(bool _) => Dispatcher.BeginInvoke(UpdateCharts);
 
     private static void OnMetricChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -78,26 +94,29 @@ public partial class CycleRadialGauges : UserControl
         var amber = ResolveSkColor("AccentAmberBrush", new SKColor(0xF5, 0x9E, 0x0B));
         var emerald = ResolveSkColor("AccentEmeraldBrush", new SKColor(0x10, 0xB9, 0x81));
 
-        double pCycle = Math.Clamp(CycleProgressPercent, 0, 100);
+        double pCycle = SafePercent(CycleProgressPercent);
         CycleProgressChart.AnimationsSpeed = speed;
-        CycleProgressChart.Series = BuildRingSeries(pCycle, cyan, trackColor);
+        CycleProgressChart.Series = BuildRingSeries(pCycle, cyan, trackColor, speed);
         CycleProgressLabel.Text = $"{pCycle:0}%";
         CycleProgressSub.Text = string.IsNullOrWhiteSpace(CycleProgressDetail) ? "نشطة" : CycleProgressDetail;
 
-        double pDebt = Math.Clamp(DebtPayoffPercent, 0, 100);
+        double pDebt = SafePercent(DebtPayoffPercent);
         DebtPayoffChart.AnimationsSpeed = speed;
-        DebtPayoffChart.Series = BuildRingSeries(pDebt, amber, trackColor);
+        DebtPayoffChart.Series = BuildRingSeries(pDebt, amber, trackColor, speed);
         DebtPayoffLabel.Text = $"{pDebt:0}%";
 
-        double pMargin = Math.Clamp(ProfitMarginPercent, 0, 100);
+        double pMargin = SafePercent(ProfitMarginPercent);
         MarginChart.AnimationsSpeed = speed;
-        MarginChart.Series = BuildRingSeries(pMargin, emerald, trackColor);
+        MarginChart.Series = BuildRingSeries(pMargin, emerald, trackColor, speed);
         MarginLabel.Text = $"{pMargin:0.#}%";
     }
 
-    private static ISeries[] BuildRingSeries(double percent, SKColor activeColor, SKColor trackColor)
+    private static double SafePercent(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0;
+
+    private static ISeries[] BuildRingSeries(double percent, SKColor activeColor, SKColor trackColor, TimeSpan speed)
     {
-        double clamped = Math.Clamp(percent, 0, 100);
+        double clamped = SafePercent(percent);
         double remainder = Math.Max(0, 100 - clamped);
         return
         [
@@ -108,7 +127,7 @@ public partial class CycleRadialGauges : UserControl
                 MaxRadialColumnWidth = 8,
                 Fill = new SolidColorPaint(activeColor),
                 IsHoverable = false,
-                AnimationsSpeed = TimeSpan.FromMilliseconds(420)
+                AnimationsSpeed = speed
             },
             new PieSeries<double>
             {
@@ -117,7 +136,7 @@ public partial class CycleRadialGauges : UserControl
                 MaxRadialColumnWidth = 8,
                 Fill = new SolidColorPaint(trackColor.WithAlpha(160)),
                 IsHoverable = false,
-                AnimationsSpeed = TimeSpan.FromMilliseconds(420)
+                AnimationsSpeed = speed
             }
         ];
     }

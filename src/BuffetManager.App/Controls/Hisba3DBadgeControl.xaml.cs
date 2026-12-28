@@ -28,6 +28,7 @@ public partial class Hisba3DBadgeControl : UserControl
         Loaded += (_, _) =>
         {
             _isLoaded = true;
+            MotionBehaviors.ReducedMotionChanged -= OnReducedMotionChanged;
             MotionBehaviors.ReducedMotionChanged += OnReducedMotionChanged;
             UpdateMotionState();
         };

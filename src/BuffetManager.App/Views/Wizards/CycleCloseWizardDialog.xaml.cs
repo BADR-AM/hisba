@@ -49,8 +49,10 @@ public partial class CycleCloseWizardDialog : FluentWindow
 
     private static void UpdateStepCircle(System.Windows.Controls.Border circle, System.Windows.Controls.TextBlock label, bool active)
     {
-        circle.Background = active ? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57)) : Brushes.Transparent;
-        label.Foreground = active ? Brushes.White : (Brush)Application.Current.Resources["PrimaryTextBrush"];
+        circle.Background = active
+            ? (Application.Current?.TryFindResource("AccentEmeraldButtonBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57)))
+            : Brushes.Transparent;
+        label.Foreground = active ? Brushes.White : (Application.Current?.Resources["PrimaryTextBrush"] as Brush ?? Brushes.White);
     }
 
     private void FlushBindings()

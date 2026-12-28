@@ -45,11 +45,6 @@ public class ChartBarPoint
     public decimal NetCash { get; set; }
     public decimal FloorAdded { get; set; }
     public decimal InvoiceProfit { get; set; }
-    public double NetCashHeight { get; set; }
-    public double FloorAddedHeight { get; set; }
-    public double ProfitHeight { get; set; }
-    public string TooltipText =>
-        $"التاريخ: {DateLabel}\nصافي الكاش: {NetCash:N2} ج.م\nالمضاف للأرضية: {FloorAdded:N2} ج.م\nربح الفواتير: {InvoiceProfit:N2} ج.م";
 }
 
 public partial class DashboardViewModel : ObservableObject, IDisposable
@@ -266,14 +261,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             var report = await acct.GetMonthlyDailyRevenueReportAsync(cycle.Id, DateTime.Today.Year, DateTime.Today.Month);
             var recentRows = report.Rows.TakeLast(12).ToList();
 
-            decimal maxVal = 1m;
-            foreach (var r in recentRows)
-            {
-                var p = r.GameyaInvoicesSell - r.GameyaInvoicesCost + r.ExternalGoodsSell - r.ExternalGoodsCost;
-                maxVal = Math.Max(maxVal, Math.Max(Math.Max(r.NetCashCollected, r.TotalFloorAdded), p));
-            }
-
-            const double maxChartHeight = 195.0;
             var points = new List<ChartBarPoint>();
             foreach (var r in recentRows)
             {
@@ -283,10 +270,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                     DateLabel = r.Date.ToString("MM-dd"),
                     NetCash = r.NetCashCollected,
                     FloorAdded = r.TotalFloorAdded,
-                    InvoiceProfit = prof,
-                    NetCashHeight = r.NetCashCollected > 0 ? Math.Max(8, (double)(r.NetCashCollected / maxVal) * maxChartHeight) : 4,
-                    FloorAddedHeight = r.TotalFloorAdded > 0 ? Math.Max(8, (double)(r.TotalFloorAdded / maxVal) * maxChartHeight) : 4,
-                    ProfitHeight = prof > 0 ? Math.Max(8, (double)(prof / maxVal) * maxChartHeight) : 4
+                    InvoiceProfit = prof
                 });
             }
 

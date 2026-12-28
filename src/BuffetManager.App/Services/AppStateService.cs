@@ -28,7 +28,7 @@ public class AppStateService
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.2.0";
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.2.1";
         }
     }
 
@@ -86,6 +86,7 @@ public class AppStateService
     public event Action? StateChanged;
     public event Action<string>? NavigateRequested;
     public event Action<string, bool>? ToastRequested;
+    public static event Action<bool>? ThemeApplied;
 
     public string? PendingNavigationParameter { get; private set; }
     public bool IsModalDialogOpen { get; set; }
@@ -190,5 +191,7 @@ public class AppStateService
             merged[existingIndex] = colorDictionary;
         else
             merged.Add(colorDictionary);
+
+        ThemeApplied?.Invoke(isDark);
     }
 }

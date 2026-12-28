@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "4.1.0"
+  #define MyAppVersion "4.2.1"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\publish\win-x64-sc"
@@ -32,6 +32,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
 CloseApplications=yes
 RestartApplications=yes
 ShowLanguageDialog=auto
@@ -50,6 +51,7 @@ Type: files; Name: "{app}\EchoSharp*.dll"
 Type: files; Name: "{app}\OpenTK.*.dll"
 Type: files; Name: "{app}\glfw3.dll"
 Type: files; Name: "{app}\ggml-metal.metal"
+Type: files; Name: "{app}\*.pdb"
 Type: filesandordirs; Name: "{app}\runtimes\linux-arm"
 Type: filesandordirs; Name: "{app}\runtimes\linux-arm64"
 Type: filesandordirs; Name: "{app}\runtimes\linux-x64"

@@ -36,6 +36,94 @@ public class AppConvertersAndHelpersTests
     }
 
     [Fact]
+    public void CurrencyConverter_HandlesNonFiniteDoublesAndIntegerTypesSafely()
+    {
+        var conv = new CurrencyConverter();
+        var ar = CultureInfo.GetCultureInfo("ar-EG");
+
+        Assert.Equal("\u20660.00\u2069 ج.م", conv.Convert(double.NaN, typeof(string), null!, ar));
+        Assert.Equal("\u20660.00\u2069 ج.م", conv.Convert(double.PositiveInfinity, typeof(string), null!, ar));
+        Assert.Equal("\u20660.00\u2069 ج.م", conv.Convert(double.NegativeInfinity, typeof(string), null!, ar));
+        Assert.Equal("\u20660.00\u2069 ج.م", conv.Convert((double)decimal.MaxValue, typeof(string), null!, ar));
+        Assert.Equal("\u20660.00\u2069 ج.م", conv.Convert((float)decimal.MaxValue, typeof(string), null!, ar));
+        Assert.Equal("\u206650.00\u2069 ج.م", conv.Convert(50, typeof(string), null!, ar));
+        Assert.Equal("\u2066-20.00\u2069 ج.م", conv.Convert(-20L, typeof(string), null!, ar));
+        Assert.Equal("\u206612.50\u2069 ج.م", conv.Convert(12.5f, typeof(string), null!, ar));
+    }
+
+    [Fact]
+    public void ConfigureProcessCulture_SetsIsoNumericDatePatterns_AndAsciiDigits()
+    {
+        App.ConfigureProcessCultureAndNumberSubstitution();
+        var fmt = CultureInfo.CurrentCulture.DateTimeFormat;
+        Assert.Equal("yyyy-MM-dd", fmt.ShortDatePattern);
+        Assert.Equal("yyyy-MM-dd", fmt.LongDatePattern);
+        Assert.Equal("yyyy-MM-dd HH:mm", fmt.FullDateTimePattern);
+        Assert.Equal("yyyy-MM", fmt.YearMonthPattern);
+        Assert.Equal(new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+            CultureInfo.CurrentCulture.NumberFormat.NativeDigits);
+    }
+
+    [Fact]
+    public void MotionBehaviors_ReducedMotion_UpdatesStateAndNotifiesListeners()
+    {
+        bool prev = BuffetManager.App.Helpers.MotionBehaviors.IsReducedMotion;
+        int fired = 0;
+        void Handler() => fired++;
+
+        BuffetManager.App.Helpers.MotionBehaviors.ReducedMotionChanged += Handler;
+        try
+        {
+            BuffetManager.App.Helpers.MotionBehaviors.SetReducedMotion(!prev);
+            Assert.Equal(!prev, BuffetManager.App.Helpers.MotionBehaviors.IsReducedMotion);
+            Assert.Equal(1, fired);
+
+            // Setting same value should not fire again
+            BuffetManager.App.Helpers.MotionBehaviors.SetReducedMotion(!prev);
+            Assert.Equal(1, fired);
+        }
+        finally
+        {
+            BuffetManager.App.Helpers.MotionBehaviors.SetReducedMotion(prev);
+            BuffetManager.App.Helpers.MotionBehaviors.ReducedMotionChanged -= Handler;
+        }
+    }
+
+    [Fact]
+    public void EmbeddedLottieAssets_ParseCleanlyWithSkottie()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        string? animDir = null;
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "BuffetManager.App", "Resources", "Animations");
+            if (Directory.Exists(candidate))
+            {
+                animDir = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(animDir);
+
+        var jsonFiles = Directory.GetFiles(animDir!, "*.json");
+        Assert.NotEmpty(jsonFiles);
+
+        foreach (var file in jsonFiles)
+        {
+            using var fs = File.OpenRead(file);
+            var ok = SkiaSharp.Skottie.Animation.TryCreate(fs, out var anim);
+            Assert.True(ok, $"Failed parsing Lottie animation: {Path.GetFileName(file)}");
+            Assert.NotNull(anim);
+            using (anim)
+            {
+                Assert.True(anim!.Duration > TimeSpan.Zero, $"Zero duration: {Path.GetFileName(file)}");
+                Assert.True(anim.Size.Width > 0 && anim.Size.Height > 0, $"Invalid size: {Path.GetFileName(file)}");
+            }
+        }
+    }
+
+    [Fact]
     public void PlainDecimalConverter_NormalizesArabicDigits_AndReturnsDoNothingForInvalidInt()
     {
         var conv = new PlainDecimalConverter();

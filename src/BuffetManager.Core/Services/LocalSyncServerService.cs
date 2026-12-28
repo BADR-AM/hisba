@@ -408,12 +408,12 @@ public class LocalSyncServerService : IDisposable
                 SimpleHttpRequest? req;
                 try
                 {
-                    req = await ReadHttpRequestAsync(stream, PreAuthBodyLimitBytes, (path, hdrs, qTok) =>
+                    req = await ReadHttpRequestAsync(stream, PreAuthBodyLimitBytes, (path, hdrs, _) =>
                     {
                         if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
-                            return true;
+                            return false;
                         hdrs.TryGetValue("X-Hisba-Token", out var hTok);
-                        return IsRawTokenValid(hTok) || IsRawTokenValid(qTok);
+                        return IsRawTokenValid(hTok);
                     }, reqTimeoutCts.Token);
                 }
                 catch (UnauthorizedAccessException)
@@ -523,6 +523,7 @@ public class LocalSyncServerService : IDisposable
                         "<input id=\"tok\" type=\"text\" placeholder=\"ألصق رمز الجلسة هنا...\" style=\"width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0F172A;color:#fff;margin-bottom:10px;text-align:center\" />" +
                         "<button type=\"submit\" style=\"width:100%;padding:12px;border:none;border-radius:10px;background:#10B981;color:#0F172A;font-weight:700\">فتح المزامنة</button>" +
                         "</form></div></body></html>");
+                    RecordFailedAuth(remoteIp);
                     await WriteHttpResponseAsync(stream, 401, "text/html; charset=utf-8", unauthHtml);
                     return;
                 }
@@ -1072,6 +1073,8 @@ public class LocalSyncServerService : IDisposable
         var bytes = Convert.FromBase64String(raw);
         if (bytes.Length > MaxUploadedImageBytes)
             throw new InvalidOperationException("حجم الصورة يتجاوز الحد الأقصى (5 MB).");
+        if (DetectSupportedImageExtension(bytes) == null)
+            throw new FormatException("صيغة الصورة غير مدعومة (يُسمح بـ JPG أو PNG أو WEBP فقط).");
 
         var code = BarcodeService.DecodeBarcodeFromImageBytes(bytes);
         if (string.IsNullOrEmpty(code))

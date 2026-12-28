@@ -34,10 +34,10 @@
                                 MinHeight="210">
                 <hx:HelixViewport3D.Camera>
                     <PerspectiveCamera x:Name="SceneCamera"
-                                       Position="5.8,4.6,7.4"
-                                       LookDirection="-5.8,-3.5,-7.4"
+                                       Position="6.2,4.4,8.6"
+                                       LookDirection="-6.2,-4.0,-8.6"
                                        UpDirection="0,1,0"
-                                       FieldOfView="38" />
+                                       FieldOfView="40" />
                 </hx:HelixViewport3D.Camera>
 
                 <ModelVisual3D>
@@ -51,55 +51,55 @@
                 </ModelVisual3D>
 
                 <!-- قاعدة شبكة أيزومترية -->
-                <hx:GridLinesVisual3D Width="9.5" Length="5.5" MajorDistance="1" MinorDistance="0.5"
+                <hx:GridLinesVisual3D x:Name="FloorGrid" Width="9.5" Length="5.5" MajorDistance="1" MinorDistance="0.5"
                                       Thickness="0.018" Fill="#35475569" Normal="0,1,0" Center="0,-0.02,0" />
 
                 <!-- 1: الأرضية (سماوي) -->
                 <hx:BoxVisual3D Center="-2.7,0,0" Width="1.15" Height="1" Length="1.15">
                     <hx:BoxVisual3D.Transform>
                         <Transform3DGroup>
-                            <TranslateTransform3D OffsetY="0.5" />
+                            <TranslateTransform3D x:Name="FloorOffset" OffsetY="0.5" />
                             <ScaleTransform3D x:Name="FloorScale" CenterY="0" ScaleY="0.1" />
                         </Transform3DGroup>
                     </hx:BoxVisual3D.Transform>
                     <hx:BoxVisual3D.Material>
                         <MaterialGroup>
-                            <DiffuseMaterial Brush="#06B6D4" />
-                            <EmissiveMaterial Brush="#2406B6D4" />
+                            <DiffuseMaterial x:Name="FloorDiffuse" Brush="#06B6D4" />
+                            <EmissiveMaterial x:Name="FloorEmissive" Brush="#2406B6D4" />
                             <SpecularMaterial Brush="#CCFFFFFF" SpecularPower="70" />
                         </MaterialGroup>
                     </hx:BoxVisual3D.Material>
                 </hx:BoxVisual3D>
 
-                <!-- 2: صافي الكاش (أزرق) -->
+                <!-- 2: صافي الكاش (أزرق / أحمر عند العجز) -->
                 <hx:BoxVisual3D Center="-0.9,0,0" Width="1.15" Height="1" Length="1.15">
                     <hx:BoxVisual3D.Transform>
                         <Transform3DGroup>
-                            <TranslateTransform3D OffsetY="0.5" />
+                            <TranslateTransform3D x:Name="CashOffset" OffsetY="0.5" />
                             <ScaleTransform3D x:Name="CashScale" CenterY="0" ScaleY="0.1" />
                         </Transform3DGroup>
                     </hx:BoxVisual3D.Transform>
                     <hx:BoxVisual3D.Material>
                         <MaterialGroup>
-                            <DiffuseMaterial Brush="#3B82F6" />
-                            <EmissiveMaterial Brush="#243B82F6" />
+                            <DiffuseMaterial x:Name="CashDiffuse" Brush="#3B82F6" />
+                            <EmissiveMaterial x:Name="CashEmissive" Brush="#243B82F6" />
                             <SpecularMaterial Brush="#CCFFFFFF" SpecularPower="70" />
                         </MaterialGroup>
                     </hx:BoxVisual3D.Material>
                 </hx:BoxVisual3D>
 
-                <!-- 3: صافي الربح (زمردي) -->
+                <!-- 3: صافي الربح (زمردي / أحمر عند الخسارة) -->
                 <hx:BoxVisual3D Center="0.9,0,0" Width="1.15" Height="1" Length="1.15">
                     <hx:BoxVisual3D.Transform>
                         <Transform3DGroup>
-                            <TranslateTransform3D OffsetY="0.5" />
+                            <TranslateTransform3D x:Name="ProfitOffset" OffsetY="0.5" />
                             <ScaleTransform3D x:Name="ProfitScale" CenterY="0" ScaleY="0.1" />
                         </Transform3DGroup>
                     </hx:BoxVisual3D.Transform>
                     <hx:BoxVisual3D.Material>
                         <MaterialGroup>
-                            <DiffuseMaterial Brush="#10B981" />
-                            <EmissiveMaterial Brush="#2810B981" />
+                            <DiffuseMaterial x:Name="ProfitDiffuse" Brush="#10B981" />
+                            <EmissiveMaterial x:Name="ProfitEmissive" Brush="#2810B981" />
                             <SpecularMaterial Brush="#CCFFFFFF" SpecularPower="75" />
                         </MaterialGroup>
                     </hx:BoxVisual3D.Material>
@@ -109,14 +109,14 @@
                 <hx:BoxVisual3D Center="2.7,0,0" Width="1.15" Height="1" Length="1.15">
                     <hx:BoxVisual3D.Transform>
                         <Transform3DGroup>
-                            <TranslateTransform3D OffsetY="0.5" />
+                            <TranslateTransform3D x:Name="DebtOffset" OffsetY="0.5" />
                             <ScaleTransform3D x:Name="DebtScale" CenterY="0" ScaleY="0.1" />
                         </Transform3DGroup>
                     </hx:BoxVisual3D.Transform>
                     <hx:BoxVisual3D.Material>
                         <MaterialGroup>
-                            <DiffuseMaterial Brush="#F59E0B" />
-                            <EmissiveMaterial Brush="#24F59E0B" />
+                            <DiffuseMaterial x:Name="DebtDiffuse" Brush="#F59E0B" />
+                            <EmissiveMaterial x:Name="DebtEmissive" Brush="#24F59E0B" />
                             <SpecularMaterial Brush="#CCFFFFFF" SpecularPower="70" />
                         </MaterialGroup>
                     </hx:BoxVisual3D.Material>
@@ -131,28 +131,28 @@
                     <Ellipse Width="9" Height="9" Fill="#06B6D4" Margin="0,0,5,0" VerticalAlignment="Center" />
                     <TextBlock Text="الأرضية" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
-                <TextBlock x:Name="FloorLegendVal" Text="0.00" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
+                <TextBlock x:Name="FloorLegendVal" Text="0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
             </StackPanel>
             <StackPanel HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Ellipse Width="9" Height="9" Fill="#3B82F6" Margin="0,0,5,0" VerticalAlignment="Center" />
+                    <Ellipse x:Name="CashDot" Width="9" Height="9" Fill="#3B82F6" Margin="0,0,5,0" VerticalAlignment="Center" />
                     <TextBlock Text="الكاش" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
-                <TextBlock x:Name="CashLegendVal" Text="0.00" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
+                <TextBlock x:Name="CashLegendVal" Text="0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
             </StackPanel>
             <StackPanel HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Ellipse Width="9" Height="9" Fill="#10B981" Margin="0,0,5,0" VerticalAlignment="Center" />
+                    <Ellipse x:Name="ProfitDot" Width="9" Height="9" Fill="#10B981" Margin="0,0,5,0" VerticalAlignment="Center" />
                     <TextBlock Text="الربح" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
-                <TextBlock x:Name="ProfitLegendVal" Text="0.00" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
+                <TextBlock x:Name="ProfitLegendVal" Text="0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
             </StackPanel>
             <StackPanel HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Ellipse Width="9" Height="9" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" />
                     <TextBlock Text="الدين" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
-                <TextBlock x:Name="DebtLegendVal" Text="0.00" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
+                <TextBlock x:Name="DebtLegendVal" Text="0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" FlowDirection="LeftToRight" />
             </StackPanel>
         </UniformGrid>
     </Grid>

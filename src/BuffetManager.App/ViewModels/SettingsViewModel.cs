@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using BuffetManager.App.Helpers;
 using BuffetManager.App.Services;
 using BuffetManager.Core.Data;
 using BuffetManager.Core.Models;
@@ -87,7 +88,9 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _reducedMotion;
     [ObservableProperty] private bool _autoBackupEnabled = true;
 
-    partial void OnReducedMotionChanged(bool value) => _appState.SetReducedMotion(value, persist: false);
+    partial void OnReducedMotionChanged(bool value) => MotionBehaviors.SetReducedMotion(value);
+
+    public void RevertUnsavedMotionPreview() => MotionBehaviors.SetReducedMotion(_appState.ReducedMotion);
     [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
     [ObservableProperty] private string _secondaryBackupFolderPath = string.Empty;
     [ObservableProperty] private int _backupRetentionCount = 14;
@@ -104,7 +107,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v4.2.0";
+    [ObservableProperty] private string _appVersionDisplay = "v4.2.1";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;

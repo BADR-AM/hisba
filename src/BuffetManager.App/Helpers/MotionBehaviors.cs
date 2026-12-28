@@ -27,6 +27,8 @@ public static class MotionBehaviors
 
     public static void ApplyPageTransition(FrameworkElement target)
     {
+        target.BeginAnimation(UIElement.OpacityProperty, null);
+
         if (IsReducedMotion || !SystemParameters.ClientAreaAnimation)
         {
             target.Opacity = 1;
@@ -35,10 +37,15 @@ public static class MotionBehaviors
 
         try
         {
-            TransitionAnimationProvider.ApplyTransition(target, Transition.FadeInWithSlide, 220);
+            if (!TransitionAnimationProvider.ApplyTransition(target, Transition.FadeInWithSlide, 220))
+            {
+                target.BeginAnimation(UIElement.OpacityProperty, null);
+                target.Opacity = 1;
+            }
         }
         catch
         {
+            target.BeginAnimation(UIElement.OpacityProperty, null);
             target.Opacity = 1;
         }
     }
@@ -75,6 +82,9 @@ public static class MotionBehaviors
     private static readonly DependencyProperty ActiveTimerProperty =
         DependencyProperty.RegisterAttached("ActiveTimer", typeof(DispatcherTimer), typeof(MotionBehaviors), new PropertyMetadata(null));
 
+    private static readonly DependencyProperty ActiveUnloadHandlerProperty =
+        DependencyProperty.RegisterAttached("ActiveUnloadHandler", typeof(RoutedEventHandler), typeof(MotionBehaviors), new PropertyMetadata(null));
+
     private static void OnAnimatedCurrencyValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextBlock tb)
@@ -88,6 +98,11 @@ public static class MotionBehaviors
         {
             existing.Stop();
             tb.SetValue(ActiveTimerProperty, null);
+        }
+        if (tb.GetValue(ActiveUnloadHandlerProperty) is RoutedEventHandler existingUnload)
+        {
+            tb.Unloaded -= existingUnload;
+            tb.SetValue(ActiveUnloadHandlerProperty, null);
         }
 
         if (IsReducedMotion || !SystemParameters.ClientAreaAnimation || !tb.IsLoaded || oldVal == targetVal)
@@ -105,6 +120,27 @@ public static class MotionBehaviors
             Interval = TimeSpan.FromMilliseconds(intervalMs)
         };
 
+        RoutedEventHandler? onUnloaded = null;
+        void Cleanup(bool snapToTarget)
+        {
+            timer.Stop();
+            if (onUnloaded != null)
+                tb.Unloaded -= onUnloaded;
+            if (ReferenceEquals(tb.GetValue(ActiveTimerProperty), timer))
+                tb.SetValue(ActiveTimerProperty, null);
+            if (ReferenceEquals(tb.GetValue(ActiveUnloadHandlerProperty), onUnloaded))
+                tb.SetValue(ActiveUnloadHandlerProperty, null);
+            if (snapToTarget)
+            {
+                tb.SetValue(CurrentDisplayedProperty, targetVal);
+                tb.Text = FormatIsolatedCurrency(targetVal, suffix);
+            }
+        }
+
+        onUnloaded = (_, _) => Cleanup(snapToTarget: true);
+        tb.SetValue(ActiveUnloadHandlerProperty, onUnloaded);
+        tb.Unloaded += onUnloaded;
+
         timer.Tick += (_, _) =>
         {
             double t = Math.Clamp((Environment.TickCount64 - startTick) / (double)durationMs, 0.0, 1.0);
@@ -114,10 +150,7 @@ public static class MotionBehaviors
             tb.Text = FormatIsolatedCurrency(t >= 1.0 ? targetVal : current, suffix);
 
             if (t >= 1.0)
-            {
-                timer.Stop();
-                tb.SetValue(ActiveTimerProperty, null);
-            }
+                Cleanup(snapToTarget: false);
         };
 
         tb.SetValue(ActiveTimerProperty, timer);

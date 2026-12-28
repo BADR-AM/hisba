@@ -11,10 +11,15 @@ public class CurrencyConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
+        const double maxSafeDecimalDouble = 7.9e28d;
+        const float maxSafeDecimalFloat = 7.9e28f;
         decimal d = value switch
         {
             decimal m => m,
-            double db => (decimal)db,
+            double db => double.IsFinite(db) && Math.Abs(db) <= maxSafeDecimalDouble ? (decimal)db : 0m,
+            float f => float.IsFinite(f) && Math.Abs(f) <= maxSafeDecimalFloat ? (decimal)f : 0m,
+            int i => i,
+            long l => l,
             _ => 0m
         };
         bool showPlus = string.Equals(parameter as string, "signed", StringComparison.OrdinalIgnoreCase);

@@ -50,7 +50,7 @@ public class AppUpdateService
             }
 
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.2.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.2.1";
         }
     }
 
@@ -174,7 +174,7 @@ public class AppUpdateService
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
-        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.1");
+        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.2.1");
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var resp = await SharedHttp.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode)
@@ -251,55 +251,72 @@ public class AppUpdateService
 
         if (!string.IsNullOrWhiteSpace(installerDownloadUrl))
         {
+            if (string.IsNullOrWhiteSpace(checksumsDownloadUrl))
+                throw new InvalidOperationException("ملف التحقق SHA256SUMS.txt غير متوفر لهذا الإصدار؛ يُرجى التحقق والتنزيل يدوياً من صفحة الإصدارات.");
+
             var fileName = Path.GetFileName(new Uri(installerDownloadUrl).LocalPath);
             var tempInstaller = Path.Combine(
                 Path.GetTempPath(),
                 $"Hisba-Setup-Update-{DateTime.UtcNow:yyyyMMddHHmmss}.exe");
 
-            using var req = new HttpRequestMessage(HttpMethod.Get, installerDownloadUrl);
-            req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.1");
-            using var resp = await SharedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-
-            var totalBytes = resp.Content.Headers.ContentLength ?? -1L;
-            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var dst = new FileStream(tempInstaller, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+            bool startedInstaller = false;
+            try
             {
-                var buffer = new byte[65536];
-                long readTotal = 0;
-                int lastPct = -1;
-                int n;
-                while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                using var req = new HttpRequestMessage(HttpMethod.Get, installerDownloadUrl);
+                req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.2.1");
+                using var resp = await SharedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                resp.EnsureSuccessStatusCode();
+
+                var totalBytes = resp.Content.Headers.ContentLength ?? -1L;
+                await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+                await using (var dst = new FileStream(tempInstaller, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
                 {
-                    await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                    readTotal += n;
-                    if (totalBytes > 0)
+                    var buffer = new byte[65536];
+                    long readTotal = 0;
+                    int lastPct = -1;
+                    int n;
+                    while ((n = await src.ReadAsync(buffer, ct)) > 0)
                     {
-                        var pct = (int)Math.Clamp((readTotal * 100L) / totalBytes, 0, 100);
-                        if (pct != lastPct)
+                        await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                        readTotal += n;
+                        if (totalBytes > 0)
                         {
-                            lastPct = pct;
-                            onProgress?.Invoke(pct);
+                            var pct = (int)Math.Clamp((readTotal * 100L) / totalBytes, 0, 100);
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                onProgress?.Invoke(pct);
+                            }
                         }
                     }
                 }
-            }
 
-            if (!string.IsNullOrWhiteSpace(checksumsDownloadUrl))
-            {
                 await VerifySha256ChecksumAsync(tempInstaller, fileName, checksumsDownloadUrl, ct);
-            }
 
-            onBeforeRestart?.Invoke();
-            App.PrepareForUpdateRestart();
-            Process.Start(new ProcessStartInfo
+                onBeforeRestart?.Invoke();
+                App.PrepareForUpdateRestart();
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = tempInstaller,
+                    Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /NORESTART",
+                    UseShellExecute = true
+                });
+                startedInstaller = true;
+                System.Windows.Application.Current?.Shutdown();
+                return;
+            }
+            finally
             {
-                FileName = tempInstaller,
-                Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /NORESTART",
-                UseShellExecute = true
-            });
-            System.Windows.Application.Current?.Shutdown();
-            return;
+                if (!startedInstaller)
+                {
+                    try
+                    {
+                        if (File.Exists(tempInstaller))
+                            File.Delete(tempInstaller);
+                    }
+                    catch { }
+                }
+            }
         }
 
         OpenReleasesPage();
@@ -312,7 +329,7 @@ public class AppUpdateService
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, checksumsUrl);
-        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.1");
+        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.2.1");
         using var resp = await SharedHttp.SendAsync(req, ct);
         resp.EnsureSuccessStatusCode();
         var body = await resp.Content.ReadAsStringAsync(ct);

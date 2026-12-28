@@ -54,7 +54,8 @@
                                    or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('/', '\').StartsWith('runtimes\win-x86\'))
                                    or '%(Filename)%(Extension)' == 'ggml-metal.metal'
                                    or $([System.String]::Copy('%(Filename)').StartsWith('OpenTK.'))
-                                   or '%(Filename)%(Extension)' == 'glfw3.dll'" />
+                                   or '%(Filename)%(Extension)' == 'glfw3.dll'
+                                   or '%(Extension)' == '.pdb'" />
       <ResolvedFileToPublish Remove="@(_TrimmedPublishFile)" />
     </ItemGroup>
   </Target>
@@ -64,7 +65,7 @@
           Condition="'$(RuntimeIdentifier)' == 'win-x64'">
     <RemoveDir Directories="$(PublishDir)runtimes\linux-arm;$(PublishDir)runtimes\linux-arm64;$(PublishDir)runtimes\linux-x64;$(PublishDir)runtimes\macos-arm64;$(PublishDir)runtimes\macos-x64;$(PublishDir)runtimes\win-arm64;$(PublishDir)runtimes\win-x86" />
     <ItemGroup>
-      <_ResidualTrimFile Include="$(PublishDir)OpenTK.*.dll;$(PublishDir)glfw3.dll;$(PublishDir)ggml-metal.metal" />
+      <_ResidualTrimFile Include="$(PublishDir)OpenTK.*.dll;$(PublishDir)glfw3.dll;$(PublishDir)ggml-metal.metal;$(PublishDir)*.pdb;$(PublishDir)runtimes\**\*.pdb" />
     </ItemGroup>
     <Delete Files="@(_ResidualTrimFile)" />
   </Target>

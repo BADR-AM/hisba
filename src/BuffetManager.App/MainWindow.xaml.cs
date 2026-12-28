@@ -243,8 +243,8 @@ public partial class MainWindow : FluentWindow
             SidebarCycleName.Foreground = _syncServer.IsRunning
                 ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
                 : (TryFindResource("SecondaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)));
-            SidebarFloorText.Text = $"\u200E{_appState.LiveFloorBalance:N2} ج.م";
-            SidebarDebtText.Text = $"\u200E{_appState.LiveGameyaDebt:N2} ج.م";
+            SidebarFloorText.Text = $"\u2066{_appState.LiveFloorBalance:N2}\u2069 ج.م";
+            SidebarDebtText.Text = $"\u2066{_appState.LiveGameyaDebt:N2}\u2069 ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
 
             if (_appState.PendingInvoicesBadgeCount > 0)
@@ -339,7 +339,7 @@ public partial class MainWindow : FluentWindow
                 ? Color.FromRgb(0x34, 0xD3, 0x99)
                 : Color.FromRgb(0x94, 0xA3, 0xB8));
             FooterDevicesText.Text = $"الأجهزة المتصلة: {_syncServer.ConnectedClientsCount}";
-            FooterVersionText.Text = $"نظام حِسبة \u200E{AppStateService.AppVersion}\u200E • Windows x64";
+            FooterVersionText.Text = $"نظام حِسبة \u2066{AppStateService.AppVersion}\u2069 • Windows x64";
         });
     }
 
@@ -417,7 +417,6 @@ public partial class MainWindow : FluentWindow
         var prevScope = _currentViewScope;
         _currentViewScope = newScope;
 
-        PageHost.Opacity = 0;
         PageHost.Content = view;
         prevScope?.Dispose();
         AnimatePageEntrance();
@@ -447,26 +446,9 @@ public partial class MainWindow : FluentWindow
 
     private void AnimatePageEntrance()
     {
-        if (Helpers.MotionBehaviors.IsReducedMotion)
-        {
-            PageHost.Opacity = 1;
-            PageSlideTransform.Y = 0;
-            return;
-        }
-
+        PageSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        PageSlideTransform.Y = 0;
         Helpers.MotionBehaviors.ApplyPageTransition(PageHost);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
-        {
-            EasingFunction = ease
-        };
-        var slide = new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(240))
-        {
-            EasingFunction = ease
-        };
-
-        PageHost.BeginAnimation(OpacityProperty, fade);
-        PageSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, slide);
     }
 
     private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -553,6 +535,41 @@ public partial class MainWindow : FluentWindow
         CommandPaletteIcon.Margin = footerMargin;
         QuickBackupIcon.Margin = footerMargin;
         ThemeToggleIcon.Margin = footerMargin;
+
+        var navPadding = isCompact ? new Thickness(2, 0, 2, 0) : new Thickness(12, 0, 12, 0);
+        var navAlign = isCompact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        foreach (var rb in new[] { NavDashboard, NavInvoices, NavSettlement, NavReturns, NavCatalog, NavReports, NavCycles, NavSettings })
+        {
+            rb.Padding = navPadding;
+            rb.HorizontalContentAlignment = navAlign;
+        }
+
+        if (isCompact)
+        {
+            InvoicesBadgeText.Visibility = Visibility.Collapsed;
+            InvoicesBadgeBorder.Width = 7;
+            InvoicesBadgeBorder.Height = 7;
+            InvoicesBadgeBorder.Padding = new Thickness(0);
+            InvoicesBadgeBorder.Margin = new Thickness(-4, 0, 0, 12);
+            SettingsBadgeText.Visibility = Visibility.Collapsed;
+            SettingsBadgeBorder.Width = 7;
+            SettingsBadgeBorder.Height = 7;
+            SettingsBadgeBorder.Padding = new Thickness(0);
+            SettingsBadgeBorder.Margin = new Thickness(-4, 0, 0, 12);
+        }
+        else
+        {
+            InvoicesBadgeText.Visibility = Visibility.Visible;
+            InvoicesBadgeBorder.Width = double.NaN;
+            InvoicesBadgeBorder.Height = double.NaN;
+            InvoicesBadgeBorder.Padding = new Thickness(5, 1, 5, 1);
+            InvoicesBadgeBorder.Margin = new Thickness(0, 0, 6, 0);
+            SettingsBadgeText.Visibility = Visibility.Visible;
+            SettingsBadgeBorder.Width = double.NaN;
+            SettingsBadgeBorder.Height = double.NaN;
+            SettingsBadgeBorder.Padding = new Thickness(5, 1, 5, 1);
+            SettingsBadgeBorder.Margin = new Thickness(0, 0, 6, 0);
+        }
 
         CollapseSidebarIcon.Symbol = isCompact ? SymbolRegular.Navigation24 : SymbolRegular.PanelRightContract24;
     }

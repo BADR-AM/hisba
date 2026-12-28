@@ -460,26 +460,44 @@ public class GeminiInvoiceScannerService
 
         const int maxDim = 1600;
         const int maxDirectBytes = 900 * 1024;
+        const long maxInputPixels = 50_000_000L;
+        bool mustTranscode = rawMime.Equals("image/bmp", StringComparison.OrdinalIgnoreCase);
         try
         {
             var origin = SKEncodedOrigin.TopLeft;
+            bool exceedsPixelCap = false;
+            SKBitmap? decoded = null;
             using (var ms = new MemoryStream(rawBytes, writable: false))
             using (var codec = SKCodec.Create(ms))
             {
-                if (codec != null)
-                    origin = codec.EncodedOrigin;
+                if (codec == null)
+                    throw new InvalidOperationException("تعذر قراءة بيانات الصورة المرفقة؛ تأكد من أنها صورة صالحة (JPG / PNG / WEBP).");
+                var info = codec.Info;
+                if (info.Width <= 0 || info.Height <= 0)
+                    throw new InvalidOperationException("أبعاد الصورة غير صالحة.");
+                origin = codec.EncodedOrigin;
+                exceedsPixelCap = (long)info.Width * info.Height > maxInputPixels;
+                if (exceedsPixelCap)
+                {
+                    var scale = Math.Min((float)maxDim / info.Width, (float)maxDim / info.Height);
+                    var scaledDim = codec.GetScaledDimensions(scale);
+                    if (scaledDim.Width <= 0 || scaledDim.Height <= 0 || (long)scaledDim.Width * scaledDim.Height > maxInputPixels)
+                        throw new InvalidOperationException("أبعاد الصورة تتجاوز الحد الأقصى المسموح (50 ميجابكسل).");
+                    decoded = SKBitmap.Decode(codec, new SKImageInfo(scaledDim.Width, scaledDim.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+                }
             }
 
-            using var decoded = SKBitmap.Decode(rawBytes);
+            decoded ??= SKBitmap.Decode(rawBytes);
             if (decoded == null || decoded.Width <= 0 || decoded.Height <= 0)
-                return (Convert.ToBase64String(rawBytes), rawMime, false);
+                throw new InvalidOperationException("تعذر فك ضغط الصورة المرفقة.");
 
+            using var decodedScope = decoded;
             SKBitmap oriented = ApplyExifOrientation(decoded, origin);
             bool hasExifTransform = !ReferenceEquals(oriented, decoded);
             try
             {
                 bool needsResize = oriented.Width > maxDim || oriented.Height > maxDim;
-                if (!hasExifTransform && !needsResize && rawBytes.Length <= maxDirectBytes)
+                if (!mustTranscode && !exceedsPixelCap && !hasExifTransform && !needsResize && rawBytes.Length <= maxDirectBytes)
                     return (Convert.ToBase64String(rawBytes), rawMime, false);
 
                 SKBitmap targetBitmap = oriented;
@@ -504,7 +522,7 @@ public class GeminiInvoiceScannerService
                         return (Convert.ToBase64String(rawBytes), rawMime, false);
 
                     var outBytes = encoded.ToArray();
-                    if (!hasExifTransform && !needsResize && outBytes.Length >= rawBytes.Length)
+                    if (!mustTranscode && !exceedsPixelCap && !hasExifTransform && !needsResize && outBytes.Length >= rawBytes.Length)
                         return (Convert.ToBase64String(rawBytes), rawMime, false);
 
                     return (Convert.ToBase64String(outBytes), "image/jpeg", true);
@@ -520,8 +538,14 @@ public class GeminiInvoiceScannerService
                     oriented.Dispose();
             }
         }
+        catch (InvalidOperationException)
+        {
+            throw;
+        }
         catch
         {
+            if (mustTranscode)
+                throw new InvalidOperationException("تعذر تحويل صورة BMP المرفقة؛ يُرجى حفظها بصيغة JPG أو PNG.");
             return (Convert.ToBase64String(rawBytes), rawMime, false);
         }
     }
@@ -536,7 +560,7 @@ public class GeminiInvoiceScannerService
         int outW = swapAxes ? src.Height : src.Width;
         int outH = swapAxes ? src.Width : src.Height;
 
-        var rotated = new SKBitmap(outW, outH, src.ColorType, src.AlphaType);
+        var rotated = new SKBitmap(new SKImageInfo(outW, outH, SKColorType.Rgba8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(rotated))
         {
             switch (origin)
@@ -602,10 +626,9 @@ public class GeminiInvoiceScannerService
             throw new FileNotFoundException("ملف صورة الفاتورة غير موجود.", imagePath);
 
         var rawMime = GetMimeType(imagePath);
-        if (rawMime.Equals("application/pdf", StringComparison.OrdinalIgnoreCase) &&
-            new FileInfo(imagePath).Length > 18L * 1024 * 1024)
+        if (new FileInfo(imagePath).Length > 18L * 1024 * 1024)
         {
-            throw new InvalidOperationException("حجم ملف PDF يتجاوز الحد المسموح للإرسال المباشر (18 ميجابايت).");
+            throw new InvalidOperationException("حجم الملف يتجاوز الحد المسموح للإرسال المباشر (18 ميجابايت).");
         }
         var rawBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
         var (base64, mime, _) = PrepareImageForAi(rawBytes, rawMime);

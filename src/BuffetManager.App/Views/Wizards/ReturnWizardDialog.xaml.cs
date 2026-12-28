@@ -52,7 +52,7 @@ public partial class ReturnWizardDialog : FluentWindow
         SaveBtn.Visibility = _step == 2 ? Visibility.Visible : Visibility.Collapsed;
 
         Step2Circle.Background = _step >= 2
-            ? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57))
+            ? (TryFindResource("AccentEmeraldButtonBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x04, 0x78, 0x57)))
             : Brushes.Transparent;
         Step2CircleText.Foreground = _step >= 2
             ? Brushes.White

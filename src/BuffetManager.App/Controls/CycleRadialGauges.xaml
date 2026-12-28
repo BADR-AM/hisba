@@ -14,13 +14,9 @@
         </Grid.ColumnDefinitions>
 
         <!-- مؤشر 1: تقدم الدورة -->
-        <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}" Padding="10,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="64" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" Width="60" Height="60">
+        <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}" Padding="8,10">
+            <StackPanel HorizontalAlignment="Center">
+                <Grid Width="62" Height="62" HorizontalAlignment="Center">
                     <lvc:PieChart x:Name="CycleProgressChart"
                                   InitialRotation="-90"
                                   MaxAngle="360"
@@ -29,21 +25,17 @@
                                Foreground="{DynamicResource AccentCyanBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
                 </Grid>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-                    <TextBlock Text="تقدم الدورة" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <TextBlock x:Name="CycleProgressSub" Text="0 / 30 يوم" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
-                </StackPanel>
-            </Grid>
+                <TextBlock Text="تقدم الدورة" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock x:Name="CycleProgressSub" Text="0 / 30 يوم" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,1,0,0" />
+            </StackPanel>
         </Border>
 
         <!-- مؤشر 2: نسبة تغطية الجمعية -->
-        <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}" Padding="10,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="64" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" Width="60" Height="60">
+        <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}" Padding="8,10">
+            <StackPanel HorizontalAlignment="Center">
+                <Grid Width="62" Height="62" HorizontalAlignment="Center">
                     <lvc:PieChart x:Name="DebtPayoffChart"
                                   InitialRotation="-90"
                                   MaxAngle="360"
@@ -52,21 +44,17 @@
                                Foreground="{DynamicResource AccentAmberBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
                 </Grid>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-                    <TextBlock Text="سداد الجمعية" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <TextBlock x:Name="DebtPayoffSub" Text="من إجمالي المديونية" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
-                </StackPanel>
-            </Grid>
+                <TextBlock Text="سداد الجمعية" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock x:Name="DebtPayoffSub" Text="من إجمالي المديونية" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,1,0,0" />
+            </StackPanel>
         </Border>
 
         <!-- مؤشر 3: هامش الربح الفعلي -->
-        <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}" Padding="10,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="64" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" Width="60" Height="60">
+        <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}" Padding="8,10">
+            <StackPanel HorizontalAlignment="Center">
+                <Grid Width="62" Height="62" HorizontalAlignment="Center">
                     <lvc:PieChart x:Name="MarginChart"
                                   InitialRotation="-90"
                                   MaxAngle="360"
@@ -75,11 +63,11 @@
                                Foreground="{DynamicResource AccentEmeraldBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
                 </Grid>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-                    <TextBlock Text="كفاءة التربيح" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <TextBlock x:Name="MarginSub" Text="هامش الربح للدورة" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
-                </StackPanel>
-            </Grid>
+                <TextBlock Text="كفاءة التربيح" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock x:Name="MarginSub" Text="هامش الربح للدورة" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,1,0,0" />
+            </StackPanel>
         </Border>
     </Grid>
 </UserControl>

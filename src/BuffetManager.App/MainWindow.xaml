@@ -31,16 +31,18 @@
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd"
                                 Background="Transparent"
                                 CornerRadius="10"
-                                Padding="12,0"
+                                Padding="{TemplateBinding Padding}"
                                 BorderThickness="1"
                                 BorderBrush="Transparent">
-                            <ContentPresenter VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -48,18 +50,14 @@
                                 <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#047857" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#047857" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-        </Style>
-
-        <Style x:Key="CompactNavToggleStyle" TargetType="RadioButton" BasedOn="{StaticResource SidebarNavButtonStyle}">
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
 
         <Style x:Key="ShortcutBadgeStyle" TargetType="Border">
@@ -358,12 +356,13 @@
 
                         <ui:Button x:Name="CommandPaletteButton"
                                    HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Center"
                                    Appearance="Secondary"
                                    Click="CommandPaletteButton_Click"
                                    ToolTip="لوحة الأوامر والبحث السريع (Ctrl+K)"
                                    Height="34"
                                    Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <ui:SymbolIcon x:Name="CommandPaletteIcon" Symbol="Search24" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,8,0" />
                                 <TextBlock x:Name="CommandPaletteLabel" Text="أوامر سريعة (Ctrl+K)" FontSize="12" />
                             </StackPanel>
@@ -371,12 +370,13 @@
 
                         <ui:Button x:Name="QuickBackupButton"
                                    HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Center"
                                    Appearance="Secondary"
                                    Click="QuickBackupButton_Click"
                                    ToolTip="نسخ احتياطي سريع"
                                    Height="36"
                                    Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <ui:SymbolIcon x:Name="QuickBackupIcon" Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
                                 <TextBlock x:Name="QuickBackupText" Text="نسخ احتياطي سريع" />
                             </StackPanel>
@@ -384,11 +384,12 @@
 
                         <ui:Button x:Name="ThemeToggleButton"
                                    HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Center"
                                    Appearance="Secondary"
                                    Click="ThemeToggleButton_Click"
                                    ToolTip="تبديل المظهر (ليلي / نهاري)"
                                    Height="36">
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <ui:SymbolIcon x:Name="ThemeToggleIcon" Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
                                 <TextBlock x:Name="ThemeButtonText" Text="تبديل للوضع النهاري" />
                             </StackPanel>
@@ -455,7 +456,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.2.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.2.1 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
             </Grid>
         </Border>
     </Grid>

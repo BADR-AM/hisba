@@ -1,5 +1,22 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v4.2.1] - 2026-12-28
+- **تنحيف الحزمة وتنظيف المرفقات:**
+  - استبعاد ملفات الرموز البرمجية الجاهزة `*.pdb` (`libSkiaSharp.pdb` بحجم `79.95 MB` و`libHarfBuzzSharp.pdb` بحجم `19.95 MB`) من `TrimUnusedPublishAssets` و`CleanupTrimmedPublishOutputs` وحذفها عند الترقية عبر `installer/Hisba.iss` (`[InstallDelete]`).
+  - توثيق الحد الأدنى `MinVersion=10.0.19041` في `installer/Hisba.iss` وتوحيد ثوابت الإصدار إلى `4.2.1` (`Directory.Build.props`, `Hisba.iss`, `build-installer.ps1`, `AppUpdateService`).
+  - حذف ملف الرسوم غير المستخدم `success-check.json` وخصائص `ChartBarPoint` الميتة، وجعل تعبئة `empty-ledger.json` متوافقة مع الوضعين الليلي والنهاري.
+- **إصلاحات الواجهة والثيمات و`2D/3D/Lottie`:**
+  - إضافة حدث `AppStateService.ThemeApplied` لتحديث ألوان `AnimatedRevenueChart` و`CycleRadialGauges` و`FinancialPillars3DControl` فور تبديل الوضع الليلي ↔ النهاري.
+  - إعادة تصميم `CycleRadialGauges` عمودياً لمنع قص النصوص العربية في `ReportsView`، وتمرير `AnimationsSpeed` الصحيح لوضع `ReducedMotion` مع حماية ضد قيم `NaN`.
+  - إظهار القيم السالبة في `FinancialPillars3DControl` بوضوح باللون الأحمر وأسفل مستوى الشبكة.
+  - توحيد حركة انتقال الصفحات في `MainWindow.AnimatePageEntrance()` لإزالة التضارب، وإصلاح حشوة الشريط الجانبي المطوي (`68px`) وتحويل الشارات لنقاط مدمجة، وتنظيف مؤقت `MotionBehaviors.AnimatedCurrencyValue` عند `Unloaded`، وإصلاح تكرار الاشتراك بحدث `ReducedMotionChanged`.
+  - جعل معاينة `ReducedMotion` في الإعدادات تُعكس تلقائياً عند المغادرة دون حفظ، وإزالة الحشوة المضاعفة في `RtlCellStyle` وتوحيد استخدام `AccentEmeraldButtonBrush`، وتحصين `CurrencyConverter` ضد قيم `double.NaN`/`Infinity`.
+- **تقوية الأمان والاختبارات:**
+  - فحص أبعاد الصور (`<= 50MP`) عبر `SKCodec.Create` قبل فك الضغط في `BarcodeService` و`GeminiInvoiceScannerService` وتوحيد `ApplyExifOrientation` على `Rgba8888/Premul`.
+  - تفعيل `RecordFailedAuth` على محاولات `401` في `/hisba-sync` وفحص `magic bytes` في `DecodeBarcodeFromImageBodyAsync` وتقييد `isAuthorizedForLargeBody` بـ Header فقط.
+  - تشديد التحقق من بصمة `SHA256SUMS.txt` في `AppUpdateService` (Fail-Closed) وحذف المثبّت المؤقت من `%TEMP%` عند الفشل.
+  - إضافة اختبارات `V421RegressionTests` واختبارات Lottie JSON و`MotionBehaviors` و`CurrencyConverter` الحدية.
+
 ## [v4.2.0] - 2026-12-24
 - **إصلاحات شاملة لتدقيق الواجهة وتجربة المستخدم (`UI/UX Audit v4.1.0`):**
   - تثبيت لون العلامة الزمردي الرسمي عبر `ApplicationAccentColorManager.Apply` داخل `AppStateService.ApplyTheme` لمنع تسرّب لون نظام ويندوز الأصفر إلى أزرار `Appearance="Primary"`.

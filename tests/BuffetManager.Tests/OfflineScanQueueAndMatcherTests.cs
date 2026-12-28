@@ -105,7 +105,12 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaQueueTest_{Guid.NewGuid():N}.db");
         var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaImg_{Guid.NewGuid():N}.jpg");
         var staleImg = Path.Combine(Path.GetTempPath(), $"HisbaStale_{Guid.NewGuid():N}.jpg");
-        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+        using (var bmp = new SkiaSharp.SKBitmap(4, 4, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var encoded = img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80))
+        {
+            File.WriteAllBytes(imgTemp, encoded.ToArray());
+        }
         File.WriteAllBytes(staleImg, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
 
         string? queuedCopyPath = null;
@@ -227,7 +232,12 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
     {
         var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaConcTest_{Guid.NewGuid():N}.db");
         var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaConcImg_{Guid.NewGuid():N}.jpg");
-        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+        using (var bmp = new SkiaSharp.SKBitmap(4, 4, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var encoded = img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80))
+        {
+            File.WriteAllBytes(imgTemp, encoded.ToArray());
+        }
 
         try
         {

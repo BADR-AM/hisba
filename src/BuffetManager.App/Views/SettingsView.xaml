@@ -62,7 +62,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                                     <Setter Property="Foreground" Value="White" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -95,7 +95,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                                     <Setter Property="Foreground" Value="White" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -128,7 +128,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                                     <Setter Property="Foreground" Value="White" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -161,7 +161,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                                     <Setter Property="Foreground" Value="White" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -194,7 +194,7 @@
                                                     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#047857" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
                                                     <Setter Property="Foreground" Value="White" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>

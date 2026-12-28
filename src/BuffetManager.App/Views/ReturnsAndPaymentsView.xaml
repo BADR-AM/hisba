@@ -25,7 +25,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="#047857" BorderBrush="#047857" Foreground="White" Height="38" Padding="16,0" Margin="0,0,8,0"
+                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="38" Padding="16,0" Margin="0,0,8,0"
                            Click="NewPayment_Click">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="Money24" Foreground="White" Margin="0,0,6,0" />

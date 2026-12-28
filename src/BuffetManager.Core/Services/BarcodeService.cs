@@ -79,7 +79,10 @@ public static class BarcodeService
         using var bitmap = new SKBitmap(
             new SKImageInfo(pixelData.Width, pixelData.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
-        Marshal.Copy(pixelData.Pixels, 0, bitmap.GetPixels(), pixelData.Pixels.Length);
+        var pixelsPtr = bitmap.GetPixels();
+        if (pixelsPtr == IntPtr.Zero || pixelData.Pixels.Length > bitmap.ByteCount)
+            throw new InvalidOperationException("بيانات بكسل الباركود غير صالحة.");
+        Marshal.Copy(pixelData.Pixels, 0, pixelsPtr, pixelData.Pixels.Length);
 
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100)
@@ -92,11 +95,22 @@ public static class BarcodeService
         if (imageBytes is null || imageBytes.Length == 0)
             return null;
 
+        const int maxDecodeDim = 1800;
+        const long maxInputPixels = 50_000_000L;
+        using (var codecStream = new MemoryStream(imageBytes, writable: false))
+        using (var codec = SKCodec.Create(codecStream))
+        {
+            if (codec == null)
+                return null;
+            var info = codec.Info;
+            if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > maxInputPixels)
+                return null;
+        }
+
         using var decoded = SKBitmap.Decode(imageBytes);
         if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0)
             return null;
 
-        const int maxDecodeDim = 1800;
         SKBitmap? resized = null;
         if (decoded.Width > maxDecodeDim || decoded.Height > maxDecodeDim)
         {
@@ -115,10 +129,15 @@ public static class BarcodeService
             ? null
             : baseBitmap.Copy(SKColorType.Bgra8888);
         var sourceBitmap = rgba ?? baseBitmap;
+        if (sourceBitmap.ColorType != SKColorType.Bgra8888)
+            return null;
 
-        var byteCount = sourceBitmap.RowBytes * sourceBitmap.Height;
+        var srcPtr = sourceBitmap.GetPixels();
+        if (srcPtr == IntPtr.Zero)
+            return null;
+        var byteCount = checked(sourceBitmap.RowBytes * sourceBitmap.Height);
         var pixels = new byte[byteCount];
-        Marshal.Copy(sourceBitmap.GetPixels(), pixels, 0, byteCount);
+        Marshal.Copy(srcPtr, pixels, 0, byteCount);
 
         var luminance = new RGBLuminanceSource(
             pixels,
