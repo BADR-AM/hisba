@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.Core.Services;
 
+public sealed record PagedAuditLogResult(IReadOnlyList<AuditLog> Items, int TotalCount);
+
 public class AuditLogService
 {
     private readonly BuffetDbContext _db;
@@ -49,9 +51,8 @@ public class AuditLogService
         await _db.SaveChangesAsync(ct);
     }
 
-    public async Task<List<AuditLog>> QueryAsync(AuditLogFilterDto? filter = null, CancellationToken ct = default)
+    private IQueryable<AuditLog> BuildFilteredQuery(AuditLogFilterDto filter)
     {
-        filter ??= new AuditLogFilterDto();
         var q = _db.AuditLogs.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(filter.EntityType) && filter.EntityType != "الكل")
@@ -63,22 +64,53 @@ public class AuditLogService
         if (filter.CycleId.HasValue)
             q = q.Where(a => a.CycleId == filter.CycleId.Value);
 
+        if (!string.IsNullOrWhiteSpace(filter.SearchText))
+        {
+            var term = filter.SearchText.Trim();
+            var pattern = $"%{EscapeLikePattern(term)}%";
+            q = q.Where(a =>
+                EF.Functions.Like(a.Summary, pattern, "\\") ||
+                EF.Functions.Like(a.EntityType, pattern, "\\") ||
+                EF.Functions.Like(a.Actor, pattern, "\\"));
+        }
+
+        return q;
+    }
+
+    private static string EscapeLikePattern(string term) =>
+        term.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+
+    public async Task<List<AuditLog>> QueryAsync(AuditLogFilterDto? filter = null, CancellationToken ct = default)
+    {
+        filter ??= new AuditLogFilterDto();
         var maxRows = Math.Clamp(filter.MaxRows, 10, 1000);
-        var list = await q
+        return await BuildFilteredQuery(filter)
             .OrderByDescending(a => a.TimestampUtc)
             .ThenByDescending(a => a.Id)
             .Take(maxRows)
             .ToListAsync(ct);
+    }
 
-        if (!string.IsNullOrWhiteSpace(filter.SearchText))
-        {
-            var term = filter.SearchText.Trim();
-            list = list.Where(a =>
-                a.Summary.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                a.EntityType.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                a.Actor.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
+    public async Task<PagedAuditLogResult> QueryPagedAsync(AuditLogFilterDto? filter = null, CancellationToken ct = default)
+    {
+        filter ??= new AuditLogFilterDto();
+        var q = BuildFilteredQuery(filter);
+        var total = await q.CountAsync(ct);
 
-        return list;
+        var pageSize = Math.Clamp(filter.PageSize, 10, 250);
+        var pageIndex = Math.Max(0, filter.PageIndex);
+        if (total > 0 && pageIndex * pageSize >= total)
+            pageIndex = (total - 1) / pageSize;
+
+        var items = await q
+            .OrderByDescending(a => a.TimestampUtc)
+            .ThenByDescending(a => a.Id)
+            .Skip(pageIndex * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedAuditLogResult(items, total);
     }
 }

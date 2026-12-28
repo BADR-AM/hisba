@@ -50,6 +50,15 @@ public class AppSettings
     public decimal HighWasteItemThresholdPercent { get; set; } = 10m;
 
     public bool EnableLocalSyncServer { get; set; } = true;
+
+    public bool? LastSecondaryBackupOk { get; set; }
+
+    [MaxLength(400)]
+    public string? LastSecondaryBackupError { get; set; }
+
+    public DateTime? LastSecondaryBackupAt { get; set; }
+
+    public int ArchivedAttachmentsRetentionDays { get; set; } = 180;
 }
 
 public class MobileInboxItem

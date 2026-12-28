@@ -72,6 +72,13 @@
     <div id="wsBadge" class="badge">● متصل</div>
   </div>
 
+  <div id="reconnectBanner" class="card" style="display:none;border:1px solid #f59e0b;background:rgba(245,158,11,0.12);margin-bottom:12px">
+    <div id="reconnectText" style="font-size:13px;font-weight:700;color:#fbbf24;margin-bottom:8px">
+      تعذر الوصول لبرنامج حِسبة — تأكد من اتصال الواي فاي وتشغيل البرنامج، أو أعد مسح رمز QR إذا تغيّر عنوان الراوتر.
+    </div>
+    <button type="button" class="btn-sec" style="width:100%" onclick="retryConnectionNow()">إعادة المحاولة الآن</button>
+  </div>
+
   <div class="tabs">
     <button class="tab active" onclick="switchTab('photoPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -194,6 +201,18 @@ function switchTab(id, btn) {
   if (id === 'auditPane' && !document.getElementById('catalogList').children.length) loadCatalog();
 }
 
+function showReconnectBanner(text) {
+  const box = document.getElementById('reconnectBanner');
+  const lbl = document.getElementById('reconnectText');
+  if (lbl && text) lbl.textContent = text;
+  if (box) box.style.display = 'block';
+}
+
+function hideReconnectBanner() {
+  const box = document.getElementById('reconnectBanner');
+  if (box) box.style.display = 'none';
+}
+
 function setTokenExpiredUi(targetMsgEl) {
   tokenExpired = true;
   if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
@@ -201,10 +220,20 @@ function setTokenExpiredUi(targetMsgEl) {
   const b = document.getElementById('wsBadge');
   b.textContent = '● الجلسة منتهية — امسح QR';
   b.classList.add('err');
+  showReconnectBanner('انتهت صلاحية الجلسة أو أُعيد تشغيل البرنامج — يُرجى مسح رمز QR الجديد من شاشة حِسبة.');
   if (targetMsgEl) {
     targetMsgEl.textContent = 'انتهت صلاحية رمز الجلسة — يُرجى إعادة مسح كود QR من شاشة حِسبة.';
     targetMsgEl.classList.add('err');
   }
+}
+
+function retryConnectionNow() {
+  if (tokenExpired) {
+    showReconnectBanner('رمز الجلسة منتهٍ — افتح كاميرا الجوال وامسح رمز QR من شاشة حِسبة.');
+    return;
+  }
+  fetchStatus();
+  connectWs();
 }
 
 function applyData(d) {
@@ -224,8 +253,13 @@ async function fetchStatus() {
   try {
     const r = await fetch('/api/status', { headers: { 'X-Hisba-Token': getToken() } });
     if (r.status === 401) { setTokenExpiredUi(); return; }
-    if (r.ok) applyData(await r.json());
-  } catch {}
+    if (r.ok) {
+      hideReconnectBanner();
+      applyData(await r.json());
+    }
+  } catch {
+    showReconnectBanner('انقطع الاتصال بالخادم المحلي — تأكد من شبكة الواي فاي، وإذا أُعيد تشغيل الراوتر امسح رمز QR الجديد.');
+  }
 }
 
 function connectWs() {
@@ -237,6 +271,7 @@ function connectWs() {
       if (!tokenExpired) {
         badge.textContent = '● متصل';
         badge.classList.remove('err');
+        hideReconnectBanner();
       }
     };
     ws.onmessage = e => { try { applyData(JSON.parse(e.data)); } catch {} };

@@ -189,6 +189,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     private async Task RefreshFirewallIndicatorAsync(int port, int seq)
     {
         bool allowed = await FirewallHelper.IsPortAllowedAsync(port).ConfigureAwait(false);
+        bool isPublicProfile = await FirewallHelper.IsPublicNetworkProfileActiveAsync().ConfigureAwait(false);
         if (seq != Volatile.Read(ref _firewallCheckSeq)) return;
 
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -196,10 +197,13 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _ = dispatcher.BeginInvoke(() =>
         {
             if (seq != Volatile.Read(ref _firewallCheckSeq)) return;
-            IsFirewallAllowed = allowed;
-            FirewallStatusText = allowed
-                ? $"الجدار الناري مفتوح (منفذ {port})"
-                : $"قد يمنع جدار الحماية اتصال الموبايل على منفذ {port}";
+            IsFirewallAllowed = allowed && !isPublicProfile;
+            if (!allowed)
+                FirewallStatusText = $"قد يمنع جدار الحماية اتصال الموبايل على منفذ {port}";
+            else if (isPublicProfile)
+                FirewallStatusText = $"الشبكة الحالية عامة (Public) — يُنصح بتبديلها إلى خاصة (Private) لاستقرار اتصال الموبايل (منفذ {port})";
+            else
+                FirewallStatusText = $"الجدار الناري مفتوح والشبكة متوافقة (منفذ {port})";
         });
     }
 

@@ -94,7 +94,12 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _backupFolderPath = BackupService.GetDefaultBackupDirectory();
     [ObservableProperty] private string _secondaryBackupFolderPath = string.Empty;
     [ObservableProperty] private int _backupRetentionCount = 14;
+    [ObservableProperty] private int _archivedAttachmentsRetentionDays = 180;
     [ObservableProperty] private string _lastBackupText = "لم يتم النسخ الاحتياطي بعد";
+    [ObservableProperty] private string _secondaryBackupStatusText = string.Empty;
+    [ObservableProperty] private bool _hasSecondaryBackupError;
+    [ObservableProperty] private string _storageFootprintText = string.Empty;
+    [ObservableProperty] private string _needsGeminiKeyReentryNotice = string.Empty;
     [ObservableProperty] private decimal _wasteAlertThresholdPercent = 5m;
     [ObservableProperty] private decimal _gameyaDebtAlertLimit = 100_000m;
     [ObservableProperty] private decimal _highWasteItemThresholdPercent = 10m;
@@ -107,7 +112,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v4.2.1";
+    [ObservableProperty] private string _appVersionDisplay = "v4.3.0";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;
@@ -116,6 +121,13 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private ObservableCollection<AuditLogRowVm> _auditLogs = new();
     [ObservableProperty] private string _auditEntityFilter = "الكل";
     [ObservableProperty] private string _auditSearchText = string.Empty;
+    [ObservableProperty] private int _auditPageIndex;
+    [ObservableProperty] private int _auditTotalCount;
+    [ObservableProperty] private string _auditPageSummaryText = "0 سجل";
+    public int AuditPageSize => 50;
+    public int AuditTotalPages => Math.Max(1, (int)Math.Ceiling(AuditTotalCount / (double)AuditPageSize));
+    public bool CanGoPrevAuditPage => AuditPageIndex > 0;
+    public bool CanGoNextAuditPage => AuditPageIndex + 1 < AuditTotalPages;
 
     // Thermal Printer (#24)
     [ObservableProperty] private ThermalPrinterConnectionType _printerConnectionType = ThermalPrinterConnectionType.PreviewOnly;
@@ -221,16 +233,53 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 : settings.BackupFolderPath;
             SecondaryBackupFolderPath = settings.SecondaryBackupFolderPath ?? string.Empty;
             BackupRetentionCount = Math.Clamp(settings.BackupRetentionCount, 3, 90);
+            ArchivedAttachmentsRetentionDays = Math.Clamp(settings.ArchivedAttachmentsRetentionDays, 30, 1095);
             LastBackupText = settings.LastBackupAt.HasValue
                 ? ArabicTimeFormatter.ToRelativeWithTimestamp(settings.LastBackupAt.Value)
                 : "لم يتم بعد";
+
+            if (string.IsNullOrWhiteSpace(settings.SecondaryBackupFolderPath))
+            {
+                HasSecondaryBackupError = false;
+                SecondaryBackupStatusText = string.Empty;
+            }
+            else if (settings.LastSecondaryBackupOk == false)
+            {
+                HasSecondaryBackupError = true;
+                SecondaryBackupStatusText = string.IsNullOrWhiteSpace(settings.LastSecondaryBackupError)
+                    ? "تعذر النسخ الاحتياطي الثانوي في آخر محاولة."
+                    : $"فشل النسخ الثانوي: {settings.LastSecondaryBackupError}";
+            }
+            else if (settings.LastSecondaryBackupOk == true && settings.LastSecondaryBackupAt.HasValue)
+            {
+                HasSecondaryBackupError = false;
+                SecondaryBackupStatusText = $"تم النسخ الثانوي بنجاح ({ArabicTimeFormatter.ToRelativeWithTimestamp(settings.LastSecondaryBackupAt.Value)})";
+            }
+            else
+            {
+                HasSecondaryBackupError = false;
+                SecondaryBackupStatusText = "مُفعّل — سيتم النسخ عند الحفظ أو الإغلاق.";
+            }
+
             WasteAlertThresholdPercent = settings.WasteAlertThresholdPercent > 0 ? settings.WasteAlertThresholdPercent : 5m;
             GameyaDebtAlertLimit = settings.GameyaDebtAlertLimit >= 0 ? settings.GameyaDebtAlertLimit : 100_000m;
             HighWasteItemThresholdPercent = settings.HighWasteItemThresholdPercent > 0 ? settings.HighWasteItemThresholdPercent : 10m;
             CompletedScanImageRetentionDays = Math.Clamp(settings.CompletedScanImageRetentionDays, 1, 365);
-            GeminiApiKey = SecretProtectionService.Unprotect(settings.GeminiApiKey) ?? string.Empty;
+
+            if (!SecretProtectionService.TryUnprotect(settings.GeminiApiKey, out var unlockedKey, out var failedDpapi) && failedDpapi)
+            {
+                GeminiApiKey = string.Empty;
+                NeedsGeminiKeyReentryNotice = "تنبيه: تم نقل قاعدة البيانات من جهاز أو حساب ويندوز آخر؛ يُرجى إعادة إدخال مفتاح Gemini API وحفظه.";
+            }
+            else
+            {
+                GeminiApiKey = unlockedKey ?? string.Empty;
+                NeedsGeminiKeyReentryNotice = string.Empty;
+            }
+
             var activeModel = GeminiInvoiceScannerService.UpgradeRetiredOrDefaultModel(settings.GeminiModel);
             UpdateAvailableGeminiModels(GeminiInvoiceScannerService.RecommendedModels, activeModel);
+            RefreshStorageFootprint(settings.BackupFolderPath);
         }
 
         var printerCfg = ThermalPrintService.LoadConfig();
@@ -256,11 +305,13 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     partial void OnAuditEntityFilterChanged(string value)
     {
+        AuditPageIndex = 0;
         _ = RefreshAuditLogsAsync();
     }
 
     partial void OnAuditSearchTextChanged(string value)
     {
+        AuditPageIndex = 0;
         var prevCts = _auditSearchCts;
         try { prevCts?.Cancel(); } catch { }
         try { prevCts?.Dispose(); } catch { }
@@ -280,26 +331,55 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task PreviousAuditPageAsync()
+    {
+        if (!CanGoPrevAuditPage) return;
+        AuditPageIndex--;
+        await RefreshAuditLogsAsync();
+    }
+
+    [RelayCommand]
+    private async Task NextAuditPageAsync()
+    {
+        if (!CanGoNextAuditPage) return;
+        AuditPageIndex++;
+        await RefreshAuditLogsAsync();
+    }
+
+    [RelayCommand]
     private async Task RefreshAuditLogsAsync()
     {
         try
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
             var auditSvc = new AuditLogService(db);
-            var items = await auditSvc.QueryAsync(new AuditLogFilterDto
+            var paged = await auditSvc.QueryPagedAsync(new AuditLogFilterDto
             {
                 EntityType = AuditEntityFilter,
                 SearchText = AuditSearchText,
-                MaxRows = 150
+                PageIndex = AuditPageIndex,
+                PageSize = AuditPageSize
             });
 
-            AuditLogs = new ObservableCollection<AuditLogRowVm>(items.Select(a => new AuditLogRowVm(
+            AuditTotalCount = paged.TotalCount;
+            var totalPages = AuditTotalPages;
+            if (AuditPageIndex >= totalPages)
+                AuditPageIndex = Math.Max(0, totalPages - 1);
+
+            AuditLogs = new ObservableCollection<AuditLogRowVm>(paged.Items.Select(a => new AuditLogRowVm(
                 a.Id,
                 ArabicTimeFormatter.ToRelativeWithTimestamp(a.TimestampUtc, "yyyy-MM-dd HH:mm:ss"),
                 FormatActionType(a.ActionType),
                 FormatEntityType(a.EntityType),
                 a.Actor,
                 a.Summary)));
+
+            AuditPageSummaryText = AuditTotalCount == 0
+                ? "0 سجل"
+                : $"عرض {AuditLogs.Count} من أصل {AuditTotalCount} سجل (صفحة {AuditPageIndex + 1} من {totalPages})";
+            OnPropertyChanged(nameof(AuditTotalPages));
+            OnPropertyChanged(nameof(CanGoPrevAuditPage));
+            OnPropertyChanged(nameof(CanGoNextAuditPage));
         }
         catch (Exception ex)
         {
@@ -488,6 +568,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 ? null
                 : SecondaryBackupFolderPath.Trim();
             settings.BackupRetentionCount = Math.Clamp(BackupRetentionCount, 3, 90);
+            settings.ArchivedAttachmentsRetentionDays = Math.Clamp(ArchivedAttachmentsRetentionDays, 30, 1095);
             settings.WasteAlertThresholdPercent = Math.Clamp(WasteAlertThresholdPercent, 0.5m, 100m);
             settings.GameyaDebtAlertLimit = Math.Max(0m, GameyaDebtAlertLimit);
             settings.HighWasteItemThresholdPercent = Math.Clamp(HighWasteItemThresholdPercent, 1m, 100m);
@@ -664,6 +745,144 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void RefreshStorageFootprint(string? backupDir = null)
+    {
+        try
+        {
+            var info = BackupService.GetStorageFootprint(BackupService.GetDatabasePath(), backupDir ?? BackupFolderPath);
+            static string Fmt(long bytes) => bytes >= 1024 * 1024
+                ? $"{bytes / (1024.0 * 1024.0):0.##} MB"
+                : $"{bytes / 1024.0:0.#} KB";
+
+            StorageFootprintText =
+                $"القاعدة: {Fmt(info.DatabaseBytes + info.WalBytes)} • المرفقات ({info.AttachmentsCount} ملف): {Fmt(info.AttachmentsBytes)} • النسخ الاحتياطي: {Fmt(info.BackupsBytes)}";
+        }
+        catch
+        {
+            StorageFootprintText = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenDataDirectory()
+    {
+        try
+        {
+            var dir = BackupService.GetDefaultDataDirectory();
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر فتح مجلد البيانات: {ex.Message}", isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private void CopyDefenderExclusionCommand()
+    {
+        try
+        {
+            var appDir = AppContext.BaseDirectory.TrimEnd('\\');
+            var dataDir = BackupService.GetDefaultDataDirectory().TrimEnd('\\');
+            var script = $"Add-MpPreference -ExclusionPath \"{appDir}\",\"{dataDir}\"";
+            System.Windows.Clipboard.SetText(script);
+            SetStatus("تم نسخ أمر استثناء Windows Defender — شغّل PowerShell كمسؤول للصقه.");
+            _appState.ShowToast(StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر النسخ إلى الحافظة: {ex.Message}", isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PruneOrphanedAttachmentsAsync()
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var res = await BackupService.PruneOrphanedAndAgedAttachmentsAsync(
+                db,
+                BackupService.GetAttachmentsDirectory(),
+                orphanMinAgeDays: 7);
+
+            RefreshStorageFootprint();
+            await new AuditLogService(db).RecordAsync(
+                AuditActionType.BackupAction,
+                nameof(BackupService),
+                null,
+                _activeCycleId > 0 ? _activeCycleId : null,
+                $"تنظيف المرفقات اليتيمة: حذف {res.OrphansDeleted} ملف ({res.BytesFreed / 1024.0:0.#} KB)");
+
+            var msg = res.OrphansDeleted == 0
+                ? "لا توجد مرفقات يتيمة قديمة للحذف."
+                : $"تم حذف {res.OrphansDeleted} ملف يتيم وتحرير {res.BytesFreed / 1024.0:0.#} KB.";
+            SetStatus(msg);
+            _appState.ShowToast(msg);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"تعذر تنظيف المرفقات: {ex.Message}", isError: true);
+            _appState.ShowToast(StatusMessage, isError: true);
+        }
+    }
+
+    public async Task<string> CreateFullArchiveBackupAsync(string outputZipPath)
+    {
+        await BackupService.CreateFullPortableArchiveAsync(
+            BackupService.GetDatabasePath(),
+            BackupService.GetAttachmentsDirectory(),
+            outputZipPath);
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        if (settings != null)
+        {
+            using (db.BeginAuditSuppressedScope())
+            {
+                settings.LastBackupAt = DateTime.Now;
+                await db.SaveChangesAsync();
+            }
+        }
+        await new AuditLogService(db).RecordAsync(
+            AuditActionType.BackupAction,
+            nameof(BackupService),
+            null,
+            _activeCycleId > 0 ? _activeCycleId : null,
+            $"إنشاء أرشيف محمول كامل (.zip): {Path.GetFileName(outputZipPath)}");
+        await _appState.RefreshStateAsync();
+        await LoadAsync();
+        SetStatus($"تم حفظ الأرشيف الكامل مع الصور في: {Path.GetFileName(outputZipPath)}");
+        _appState.ShowToast(StatusMessage);
+        return outputZipPath;
+    }
+
+    public async Task ArchiveAgedAttachmentsAsync(string outputZipPath)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var days = Math.Clamp(ArchivedAttachmentsRetentionDays, 30, 1095);
+        var res = await BackupService.PruneOrphanedAndAgedAttachmentsAsync(
+            db,
+            BackupService.GetAttachmentsDirectory(),
+            orphanMinAgeDays: 7,
+            agedClosedCycleDays: days,
+            archiveZipBeforeDeletePath: outputZipPath);
+
+        RefreshStorageFootprint();
+        await new AuditLogService(db).RecordAsync(
+            AuditActionType.BackupAction,
+            nameof(BackupService),
+            null,
+            _activeCycleId > 0 ? _activeCycleId : null,
+            $"أرشفة وتفريغ مرفقات الدورات المغلقة الأقدم من {days} يوماً: {res.AgedArchivedDeleted} ملف مؤرشف + {res.OrphansDeleted} يتيم");
+
+        var msg = res.AgedArchivedDeleted == 0 && res.OrphansDeleted == 0
+            ? $"لا توجد مرفقات من دورات مغلقة أقدم من {days} يوماً."
+            : $"تم أرشفة {res.AgedArchivedDeleted} صورة فاتورة قديمة (وحذف {res.OrphansDeleted} يتيم) وتحرير {res.BytesFreed / (1024.0 * 1024.0):0.##} MB.";
+        SetStatus(msg);
+        _appState.ShowToast(msg);
+    }
+
     [RelayCommand]
     private async Task CreateBackupNowAsync()
     {
@@ -671,7 +890,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         {
             var dbPath = BackupService.GetDatabasePath();
             var retention = Math.Clamp(BackupRetentionCount, 3, 90);
-            var file = BackupService.CreateBackup(dbPath, BackupFolderPath, SecondaryBackupFolderPath, retention);
+            var backupRes = BackupService.CreateBackupDetailed(dbPath, BackupFolderPath, SecondaryBackupFolderPath, retention);
+            var file = backupRes.PrimaryBackupPath;
 
             await using var db = await _dbFactory.CreateDbContextAsync();
             var settings = await db.AppSettings.FirstOrDefaultAsync();
@@ -679,7 +899,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 using (db.BeginAuditSuppressedScope())
                 {
-                    settings.LastBackupAt = DateTime.Now;
+                    BackupService.ApplyBackupOutcome(settings, backupRes);
                     await db.SaveChangesAsync();
                 }
             }
@@ -688,10 +908,23 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 nameof(BackupService),
                 null,
                 _activeCycleId > 0 ? _activeCycleId : null,
-                $"إنشاء نسخة احتياطية يدوية: {Path.GetFileName(file)}");
+                $"إنشاء نسخة احتياطية يدوية: {Path.GetFileName(file)}" +
+                (backupRes.SecondaryAttempted && !backupRes.SecondarySucceeded
+                    ? $" (تعذر النسخ الثانوي: {backupRes.SecondaryErrorMessage})"
+                    : string.Empty));
+            await _appState.RefreshStateAsync();
             await LoadAsync();
-            SetStatus($"تم إنشاء نسخة احتياطية بنجاح في: {file}");
-            _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {Path.GetFileName(file)}");
+
+            if (backupRes.SecondaryAttempted && !backupRes.SecondarySucceeded)
+            {
+                SetStatus($"تم إنشاء النسخة محلياً ({Path.GetFileName(file)})، لكن فشل النسخ الثانوي: {backupRes.SecondaryErrorMessage}", isError: true);
+                _appState.ShowToast(StatusMessage, isError: true);
+            }
+            else
+            {
+                SetStatus($"تم إنشاء نسخة احتياطية بنجاح في: {file}");
+                _appState.ShowToast($"تم إنشاء النسخة الاحتياطية: {Path.GetFileName(file)}");
+            }
         }
         catch (Exception ex)
         {
@@ -707,6 +940,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         var dbPath = BackupService.GetDatabasePath();
         var crashLogPath = Path.Combine(dataDir, "crash.log");
         var appLogPath = AppLogger.GetLogFilePath();
+        var footprint = BackupService.GetStorageFootprint(dbPath, BackupFolderPath);
 
         await using var db = await _dbFactory.CreateDbContextAsync();
         var cyclesCount = await db.TrainingCycles.CountAsync();
@@ -718,6 +952,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         var pendingJobsCount = await db.PendingScanJobs.CountAsync(j => j.Status != PendingScanStatus.Completed);
 
         var recentAudit = await new AuditLogService(db).QueryAsync(new AuditLogFilterDto { MaxRows = 30 });
+        var settingsSnap = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync();
+        var fwPortAllowed = await FirewallHelper.IsPortAllowedAsync(_syncServer.BoundPort > 0 ? _syncServer.BoundPort : 8080);
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"Hisba Diagnostics Report — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
@@ -727,8 +963,12 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         sb.AppendLine($"DataDirectory: {dataDir}");
         sb.AppendLine($"DbPath: {dbPath}");
         sb.AppendLine($"DbExists: {File.Exists(dbPath)}");
-        if (File.Exists(dbPath))
-            sb.AppendLine($"DbSizeBytes: {new FileInfo(dbPath).Length}");
+        sb.AppendLine($"DbSizeBytes: {footprint.DatabaseBytes} (+WAL/SHM: {footprint.WalBytes})");
+        sb.AppendLine($"AttachmentsCount: {footprint.AttachmentsCount}, AttachmentsBytes: {footprint.AttachmentsBytes}");
+        sb.AppendLine($"BackupsBytes: {footprint.BackupsBytes}, ScanQueueBytes: {footprint.ScanQueueBytes}");
+        sb.AppendLine($"LastBackupAt: {settingsSnap?.LastBackupAt}");
+        sb.AppendLine($"SecondaryBackupOk: {settingsSnap?.LastSecondaryBackupOk}, LastAt: {settingsSnap?.LastSecondaryBackupAt}, Error: {settingsSnap?.LastSecondaryBackupError}");
+        sb.AppendLine($"LocalSyncRunning: {_syncServer.IsRunning}, Url: {_syncServer.ServerBaseUrl}, FirewallRulePresent: {fwPortAllowed}");
         sb.AppendLine($"TrainingCycles: {cyclesCount}");
         sb.AppendLine($"Invoices: {invoicesCount}");
         sb.AppendLine($"CatalogItems: {catalogCount}");

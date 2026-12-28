@@ -331,18 +331,18 @@ public partial class App : Application
         if (dbFactory == null) return;
 
         await using var db = await dbFactory.CreateDbContextAsync();
-        var settings = await db.AppSettings.FirstOrDefaultAsync();
+        var settings = await db.AppSettings.FirstOrDefaultAsync().ConfigureAwait(false);
         if (settings is { AutoBackupEnabled: true })
         {
-            BackupService.CreateBackup(
+            var backupRes = BackupService.CreateBackupDetailed(
                 BackupService.GetDatabasePath(),
                 settings.BackupFolderPath,
                 settings.SecondaryBackupFolderPath,
                 settings.BackupRetentionCount);
             using (db.BeginAuditSuppressedScope())
             {
-                settings.LastBackupAt = DateTime.Now;
-                await db.SaveChangesAsync();
+                BackupService.ApplyBackupOutcome(settings, backupRes);
+                await db.SaveChangesAsync().ConfigureAwait(false);
             }
         }
     }
@@ -353,7 +353,7 @@ public partial class App : Application
         {
             Services?.GetService<OfflineScanQueueService>()?.Stop();
             Services?.GetService<LocalSyncServerService>()?.Stop();
-            RunExitAutoBackupAsync().Wait(TimeSpan.FromSeconds(5));
+            Task.Run(RunExitAutoBackupAsync).Wait(TimeSpan.FromSeconds(8));
         }
         catch (Exception ex)
         {

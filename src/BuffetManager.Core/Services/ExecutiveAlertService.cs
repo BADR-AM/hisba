@@ -55,6 +55,41 @@ public class ExecutiveAlertService
             });
         }
 
+        if (settings != null &&
+            !string.IsNullOrWhiteSpace(settings.SecondaryBackupFolderPath) &&
+            settings.LastSecondaryBackupOk == false)
+        {
+            alerts.Add(new DashboardAlert
+            {
+                Severity = AlertSeverity.Warning,
+                Title = "تعذّر النسخ الاحتياطي الثانوي (الفلاشة / المجلد السحابي)",
+                Description = string.IsNullOrWhiteSpace(settings.LastSecondaryBackupError)
+                    ? "لم تكتمل نسخة الأمان على المسار الثانوي. تأكد من توصيل الفلاشة أو توفر المسار."
+                    : $"فشل النسخ إلى المسار الثانوي: {settings.LastSecondaryBackupError}",
+                ActionLabel = "فتح إعدادات النسخ",
+                TargetViewKey = "Settings",
+                NavigationParameter = "Backup"
+            });
+        }
+
+        var backupOverdue = settings is { AutoBackupEnabled: true } &&
+            ((settings.LastBackupAt.HasValue && (DateTime.Now - settings.LastBackupAt.Value).TotalDays >= 7) ||
+             (!settings.LastBackupAt.HasValue && cycle != null && (DateTime.Today - cycle.StartDate.Date).TotalDays >= 3));
+        if (backupOverdue)
+        {
+            alerts.Add(new DashboardAlert
+            {
+                Severity = AlertSeverity.Warning,
+                Title = settings!.LastBackupAt.HasValue
+                    ? "مرّ أكثر من 7 أيام دون نسخة احتياطية"
+                    : "لم يتم إنشاء أي نسخة احتياطية منذ أكثر من 3 أيام",
+                Description = "يُنصح بأخذ نسخة احتياطية كاملة الآن لحماية قاعدة البيانات وصور الفواتير.",
+                ActionLabel = "نسخ احتياطي الآن",
+                TargetViewKey = "Settings",
+                NavigationParameter = "Backup"
+            });
+        }
+
         if (cycle != null)
         {
             var yesterday = DateTime.Today.AddDays(-1);

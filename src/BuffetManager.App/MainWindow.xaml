@@ -456,7 +456,7 @@
 
                 <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.2.1 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.3.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
             </Grid>
         </Border>
     </Grid>

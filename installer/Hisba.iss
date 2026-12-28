@@ -1,5 +1,5 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "4.2.1"
+  #define MyAppVersion "4.3.0"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\publish\win-x64-sc"

@@ -244,25 +244,51 @@
                                 <ui:Button Grid.Column="2" Content="استعراض" Appearance="Secondary" Height="38" Click="BrowseSecondaryBackupFolder_Click" />
                             </Grid>
 
-                            <Grid Margin="0,0,0,14">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="150" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding LastBackupText}" FontSize="12" FontWeight="SemiBold" />
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="آخر نسخة احتياطية:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding LastBackupText}" FontSize="12" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SecondaryBackupStatusText}"
+                                               Visibility="{Binding SecondaryBackupStatusText, Converter={StaticResource NotEmptyToVis}}"
+                                               FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasSecondaryBackupError}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding StorageFootprintText}"
+                                               Visibility="{Binding StorageFootprintText, Converter={StaticResource NotEmptyToVis}}"
+                                               FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Text="النسخ المحتفظ بها" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,2" />
                                     <ui:TextBox Text="{Binding BackupRetentionCount, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="34" />
+                                    <TextBlock Text="أرشفة صور الدورات (يوم)" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,2" />
+                                    <ui:TextBox Text="{Binding ArchivedAttachmentsRetentionDays, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" Height="32" />
                                 </StackPanel>
                             </Grid>
 
                             <WrapPanel Orientation="Horizontal">
-                                <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,4" Command="{Binding SaveSettingsCommand}" />
-                                <ui:Button Content="نسخ احتياطي الآن" Appearance="Secondary" Height="38" Margin="0,0,8,4" Command="{Binding CreateBackupNowCommand}" />
-                                <ui:Button Content="استعادة نسخة" Appearance="Secondary" Height="38" Margin="0,0,0,4" Click="RestoreBackup_Click" />
+                                <ui:Button Content="حفظ الإعدادات" Appearance="Primary" Height="38" Margin="0,0,8,6" Command="{Binding SaveSettingsCommand}" />
+                                <ui:Button Content="نسخ احتياطي الآن" Appearance="Secondary" Height="38" Margin="0,0,8,6" Command="{Binding CreateBackupNowCommand}" />
+                                <ui:Button Content="أرشيف كامل مع الصور (.zip)" Appearance="Secondary" Height="38" Margin="0,0,8,6" Click="CreateFullArchive_Click" />
+                                <ui:Button Content="استعادة نسخة / أرشيف" Appearance="Secondary" Height="38" Margin="0,0,8,6" Click="RestoreBackup_Click" />
+                                <ui:Button Content="تنظيف اليتيم" Appearance="Secondary" Height="34" Margin="0,0,8,6" Command="{Binding PruneOrphanedAttachmentsCommand}" />
+                                <ui:Button Content="أرشفة الصور القديمة" Appearance="Secondary" Height="34" Margin="0,0,8,6" Click="ArchiveAgedAttachments_Click" />
+                                <ui:Button Content="فتح مجلد البيانات" Appearance="Secondary" Height="34" Margin="0,0,8,6" Command="{Binding OpenDataDirectoryCommand}" />
+                                <ui:Button Content="نسخ أمر استثناء Defender" Appearance="Secondary" Height="34" Margin="0,0,0,6" Command="{Binding CopyDefenderExclusionCommand}" />
                             </WrapPanel>
 
                             <Separator Margin="0,18,0,14" Background="{DynamicResource CardBorderBrush}" />
@@ -367,6 +393,9 @@
                                 </Grid>
 
                                 <TextBlock Text="مفتاح Gemini API (مشفر محلياً via Windows DPAPI)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding NeedsGeminiKeyReentryNotice}"
+                                           Visibility="{Binding NeedsGeminiKeyReentryNotice, Converter={StaticResource NotEmptyToVis}}"
+                                           Foreground="{DynamicResource AccentAmberBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap" />
                                 <ui:TextBox Text="{Binding GeminiApiKey, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" PlaceholderText="AIzaSy..." Height="38" Margin="0,0,0,10" />
 
                                 <Grid>
@@ -561,6 +590,7 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -605,6 +635,20 @@
                                         </Style>
                                     </controls:EmptyStateControl.Style>
                                 </controls:EmptyStateControl>
+
+                                <Grid Grid.Row="2" Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding AuditPageSummaryText}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <ui:Button Content="السابق" Appearance="Secondary" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                                   IsEnabled="{Binding CanGoPrevAuditPage}" Command="{Binding PreviousAuditPageCommand}" />
+                                        <ui:Button Content="التالي" Appearance="Secondary" Height="32" Padding="12,0"
+                                                   IsEnabled="{Binding CanGoNextAuditPage}" Command="{Binding NextAuditPageCommand}" />
+                                    </StackPanel>
+                                </Grid>
                             </Grid>
                         </Border>
                     </StackPanel>

@@ -704,16 +704,17 @@ public partial class MainWindow : FluentWindow
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
             var settings = await db.AppSettings.FirstOrDefaultAsync();
-            var path = BackupService.CreateBackup(
+            var backupRes = BackupService.CreateBackupDetailed(
                 BackupService.GetDatabasePath(),
                 settings?.BackupFolderPath,
                 settings?.SecondaryBackupFolderPath,
                 settings?.BackupRetentionCount ?? 14);
+            var path = backupRes.PrimaryBackupPath;
             if (settings != null)
             {
                 using (db.BeginAuditSuppressedScope())
                 {
-                    settings.LastBackupAt = DateTime.Now;
+                    BackupService.ApplyBackupOutcome(settings, backupRes);
                     await db.SaveChangesAsync();
                 }
             }
@@ -724,7 +725,16 @@ public partial class MainWindow : FluentWindow
                 _appState.ActiveCycleId > 0 ? _appState.ActiveCycleId : null,
                 $"نسخ احتياطي سريع: {Path.GetFileName(path)}");
 
-            _appState.ShowToast($"تم حفظ النسخة الاحتياطية بنجاح: {Path.GetFileName(path)}");
+            if (backupRes.SecondaryAttempted && !backupRes.SecondarySucceeded)
+            {
+                _appState.ShowToast(
+                    $"تم الحفظ محلياً ({Path.GetFileName(path)})، لكن تعذر النسخ الثانوي: {backupRes.SecondaryErrorMessage}",
+                    isError: true);
+            }
+            else
+            {
+                _appState.ShowToast($"تم حفظ النسخة الاحتياطية بنجاح: {Path.GetFileName(path)}");
+            }
         }
         catch (Exception ex)
         {

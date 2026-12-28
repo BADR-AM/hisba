@@ -1,5 +1,22 @@
 # سجل الإصدارات — حِسبة (Hisba)
 
+## [v4.3.0] - 2026-12-29
+- **تحصين النسخ الاحتياطي، المرفقات، واستعادة `DPAPI`:**
+  - إضافة `BackupService.CreateBackupDetailed` مع `TryCheckpointWal` (`PRAGMA wal_checkpoint(TRUNCATE)`) وتسجيل نجاح/فشل النسخ الثانوي صراحةً في `AppSettings` (`LastSecondaryBackupOk`, `LastSecondaryBackupError`, `LastSecondaryBackupAt`) وعرض تنبيهات تنفيذية في `ExecutiveAlertService` عند فشل الفلاشة/المجلد الثانوي أو مرور 7 أيام دون نسخة احتياطية (أو 3 أيام تشغيل دون أول نسخة).
+  - دعم الحزمة المحمولة الشاملة `.zip` عبر `CreateFullPortableArchiveAsync` و`RestoreFullArchiveOrDbAsync` (القاعدة + `Attachments/` + `manifest.json`) مع فحص Zip Slip واكتشاف فشل فك تشفير `DPAPI` لـ `GeminiApiKey` وتنبيه المستخدم لإعادة إدخاله عند النقل لجهاز آخر.
+  - إضافة أداة إدارة دورة حياة المرفقات `PruneOrphanedAndAgedAttachmentsAsync` (تنظيف اليتيم الأقدم من 7 أيام، وأرشفة وتفريغ صور الدورات المغلقة الأقدم من `ArchivedAttachmentsRetentionDays` يدوياً بصيغة `.zip`) وأزرار فتح مجلد البيانات ونسخ أمر استثناء `Windows Defender`.
+- **تحجيم الاستعلامات والصفحات (`Pagination`):**
+  - ترقية `AuditLogService` بدالة `QueryPagedAsync` ونقل البحث `EF.Functions.Like` إلى SQLite قبل `Skip`/`Take` مع تصفح بالصفحات في `SettingsViewModel` و`SettingsView`.
+  - إضافة صفحات الفواتير في `InvoicesViewModel` و`InvoicesView` (50 فاتورة/صفحة مع خيار عرض الكل) وتحويل جمع الديون التاريخية إلى `SumAsync` في SQL، وتفعيل `VirtualizingPanel.IsVirtualizing` وتقييد القوائم في `CatalogView` و`ReturnsAndPaymentsViewModel`.
+- **استمرارية الذكاء الاصطناعي وتطهير المرادفات (`CatalogItemAliases`):**
+  - إرجاع الموديل الفعلي المستخدم عبر `ScanInvoiceToRawJsonWithModelInfoAsync` وحفظ الموديل البديل تلقائياً في `AppSettings.GeminiModel` عند تقاعد الموديل السابق (`404`/`410`)، مع تمييز نتائج القراءة المحلية بوضوح بعبارة `[OCR محلي أوفلاين]`.
+  - منع حفظ المرادفات التافهة أو الرقمية البحتة في `LearnCatalogAliasAsync` وإضافة تبويب **«مراجعة المرادفات»** في `CatalogView` للبحث والحذف وتطهير المرادفات المهجورة (90+ يوم).
+- **مرونة الشبكة المحلية وتوافق الـ PWA:**
+  - إضافة مراقبة تغيّر الـ IP (`NetworkChange.NetworkAddressChanged` ومؤقت كل 30 ثانية عبر `RefreshLanIpIfChanged`) في `LocalSyncServerService` لتحديث كود الـ QR تلقائياً بعد إعادة تشغيل الراوتر.
+  - فحص ملف تعريف الشبكة (`Public` مقابل `Private`) في `FirewallHelper` وتنبيه المستخدم في لوحة التحكم، وترقية الـ PWA (`hisba-pwa-v4.3.0`) بشريط إعادة الاتصال السريع عند تغيّر الشبكة أو انتهاء الجلسة.
+- **الاختبارات والترحيل:**
+  - إضافة الترحيل `20261229001000_AddV430Resilience` واختبارات `FieldResilienceV430Tests` (8 اختبارات شاملة)، ليصل إجمالي الاختبارات الناجحة إلى 83 اختباراً (71 في `BuffetManager.Tests` + 12 في `BuffetManager.App.Tests`).
+
 ## [v4.2.1] - 2026-12-28
 - **تنحيف الحزمة وتنظيف المرفقات:**
   - استبعاد ملفات الرموز البرمجية الجاهزة `*.pdb` (`libSkiaSharp.pdb` بحجم `79.95 MB` و`libHarfBuzzSharp.pdb` بحجم `19.95 MB`) من `TrimUnusedPublishAssets` و`CleanupTrimmedPublishOutputs` وحذفها عند الترقية عبر `installer/Hisba.iss` (`[InstallDelete]`).

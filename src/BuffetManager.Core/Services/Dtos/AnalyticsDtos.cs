@@ -99,4 +99,6 @@ public class AuditLogFilterDto
     public int? CycleId { get; set; }
     public string? SearchText { get; set; }
     public int MaxRows { get; set; } = 200;
+    public int PageIndex { get; set; } = 0;
+    public int PageSize { get; set; } = 50;
 }

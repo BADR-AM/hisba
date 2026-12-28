@@ -265,10 +265,23 @@ public sealed class OfflineScanQueueService : IDisposable
                 var catalog = await db.CatalogItems.AsNoTracking().ToListAsync(jobCts.Token);
                 var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync(jobCts.Token);
                 var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync(jobCts.Token);
-                var rawJson = await _scanner.ScanInvoiceToRawJsonAsync(job.ImageFilePath, apiKey, catalog, model, jobCts.Token, aliases, categories);
-                job.RawJsonResult = rawJson;
+                var scanExec = await _scanner.ScanInvoiceToRawJsonWithModelInfoAsync(job.ImageFilePath, apiKey, catalog, model, jobCts.Token, aliases, categories);
+                if (scanExec.SwitchedFromRetiredModel && !string.IsNullOrWhiteSpace(scanExec.EffectiveModel))
+                {
+                    var trackedSettings = await db.AppSettings.FirstOrDefaultAsync(jobCts.Token);
+                    if (trackedSettings != null && !string.Equals(trackedSettings.GeminiModel, scanExec.EffectiveModel, StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (db.BeginAuditSuppressedScope())
+                        {
+                            trackedSettings.GeminiModel = scanExec.EffectiveModel;
+                        }
+                    }
+                }
+                job.RawJsonResult = scanExec.RawJson;
                 job.Status = PendingScanStatus.NeedsReview;
-                job.ErrorMessage = null;
+                job.ErrorMessage = scanExec.SwitchedFromRetiredModel
+                    ? $"تم التبديل التلقائي إلى موديل {scanExec.EffectiveModel} بعد تقاعد الموديل السابق."
+                    : null;
                 return await TrySaveJobAsync(db, job, jobCts.Token) ? job : null;
             }
             catch (OperationCanceledException) when (_cancelledJobIds.TryRemove(jobId, out _) || (jobCts.IsCancellationRequested && !ct.IsCancellationRequested))
@@ -335,7 +348,9 @@ public sealed class OfflineScanQueueService : IDisposable
 
             job.RawJsonResult = res.RawJson;
             job.Status = PendingScanStatus.NeedsReview;
-            job.ErrorMessage = res.WarningMessage;
+            job.ErrorMessage = string.IsNullOrWhiteSpace(res.WarningMessage)
+                ? "[OCR محلي أوفلاين] تمت القراءة بدون Gemini — راجع الأسعار والبنود بعناية."
+                : $"[OCR محلي أوفلاين] {res.WarningMessage}";
             return true;
         }
         catch (Exception ex)

@@ -140,6 +140,7 @@ public class BuffetDbContext : DbContext
         modelBuilder.Entity<AppSettings>(e =>
         {
             e.Property(x => x.EnableLocalSyncServer).HasDefaultValue(true);
+            e.Property(x => x.ArchivedAttachmentsRetentionDays).HasDefaultValue(180);
         });
 
         modelBuilder.Entity<TrainingCycle>(e =>

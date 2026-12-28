@@ -108,30 +108,33 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
         Statement = await acct.GetGameyaStatementAsync(cycle.Id);
 
         CatalogItems = new ObservableCollection<CatalogItem>(
-            await db.CatalogItems.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync());
+            await db.CatalogItems.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync());
 
         ExternalSuppliers = new ObservableCollection<Supplier>(
-            await db.Suppliers.Where(s => !s.IsGameya).OrderBy(s => s.Name).ToListAsync());
+            await db.Suppliers.AsNoTracking().Where(s => !s.IsGameya).OrderBy(s => s.Name).ToListAsync());
 
         CycleInvoices = new ObservableCollection<Invoice>(
-            await db.Invoices.Include(i => i.Supplier)
+            await db.Invoices.AsNoTracking().Include(i => i.Supplier)
                 .Where(i => i.CycleId == cycle.Id && i.SourceType != InvoiceSourceType.ExternalExpense)
                 .OrderByDescending(i => i.InvoiceDate)
                 .ThenByDescending(i => i.Id)
+                .Take(200)
                 .ToListAsync());
 
         ReturnsHistory = new ObservableCollection<ReturnRecord>(
-            await db.Returns.Include(r => r.Supplier).Include(r => r.Lines).Include(r => r.OriginalInvoice)
+            await db.Returns.AsNoTracking().Include(r => r.Supplier).Include(r => r.Lines).Include(r => r.OriginalInvoice)
                 .Where(r => r.CycleId == cycle.Id)
                 .OrderByDescending(r => r.ReturnDate)
                 .ThenByDescending(r => r.Id)
+                .Take(200)
                 .ToListAsync());
 
         PaymentsHistory = new ObservableCollection<GameyaPayment>(
-            await db.GameyaPayments
+            await db.GameyaPayments.AsNoTracking()
                 .Where(p => p.CycleId == cycle.Id)
                 .OrderByDescending(p => p.PaymentDate)
                 .ThenByDescending(p => p.Id)
+                .Take(200)
                 .ToListAsync());
     }
 

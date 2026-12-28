@@ -32,6 +32,8 @@ public class LocalSyncServerService : IDisposable
     private readonly ConcurrentDictionary<string, (int Count, DateTime WindowStartUtc)> _failedAuthByIp = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
+    private Timer? _networkMonitorTimer;
+    private bool _networkSubscribed;
     private DateTime _lastMobileActivityUtc = DateTime.MinValue;
     private string _sessionToken = GenerateNewToken();
 
@@ -45,6 +47,7 @@ public class LocalSyncServerService : IDisposable
     public string LocalIpAddress { get; private set; } = "127.0.0.1";
     public string SessionToken => _sessionToken;
     public string ServerBaseUrl => $"http://{LocalIpAddress}:{BoundPort}";
+    public string MachineHostUrl => $"http://{Environment.MachineName}.local:{BoundPort}";
     public string SyncPageUrl => $"{ServerBaseUrl}/hisba-sync?token={Uri.EscapeDataString(_sessionToken)}";
     public bool IsMobileConnected => _wsClients.Count > 0 || (DateTime.UtcNow - _lastMobileActivityUtc).TotalSeconds < 25;
     public int ConnectedClientsCount => Math.Max(_wsClients.Count, IsMobileConnected ? 1 : 0);
@@ -206,6 +209,37 @@ public class LocalSyncServerService : IDisposable
         StatusChanged?.Invoke();
     }
 
+    public bool RefreshLanIpIfChanged()
+    {
+        var candidates = DetectCandidateLanIps();
+        if (candidates.Count == 0)
+            return false;
+
+        var current = LocalIpAddress;
+        bool currentStillValid = !string.Equals(current, "127.0.0.1", StringComparison.Ordinal) &&
+                                 candidates.Contains(current, StringComparer.Ordinal);
+        if (currentStillValid)
+            return false;
+
+        var nextIp = candidates[0];
+        if (string.Equals(current, nextIp, StringComparison.Ordinal))
+            return false;
+
+        LocalIpAddress = nextIp;
+        StatusChanged?.Invoke();
+        return true;
+    }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (!IsRunning) return;
+        _ = Task.Run(() =>
+        {
+            try { RefreshLanIpIfChanged(); }
+            catch { }
+        });
+    }
+
     public void Start(int preferredPort = 8080)
     {
         if (IsRunning) return;
@@ -233,12 +267,35 @@ public class LocalSyncServerService : IDisposable
 
         if (!IsRunning || _listener == null) return;
 
+        if (!_networkSubscribed)
+        {
+            NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+            _networkSubscribed = true;
+        }
+        _networkMonitorTimer?.Dispose();
+        _networkMonitorTimer = new Timer(_ =>
+        {
+            if (IsRunning)
+            {
+                try { RefreshLanIpIfChanged(); }
+                catch { }
+            }
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+
         _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
         StatusChanged?.Invoke();
     }
 
     public void Stop()
     {
+        if (_networkSubscribed)
+        {
+            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+            _networkSubscribed = false;
+        }
+        try { _networkMonitorTimer?.Dispose(); } catch { }
+        _networkMonitorTimer = null;
+
         if (!IsRunning && _cts == null && _listener == null) return;
         IsRunning = false;
         try { _cts?.Cancel(); } catch { }

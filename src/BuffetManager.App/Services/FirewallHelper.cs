@@ -106,4 +106,32 @@ public static class FirewallHelper
             return (false, ex.Message);
         }
     }
+
+    public static async Task<bool> IsPublicNetworkProfileActiveAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "netsh",
+                Arguments = "advfirewall monitor show currentprofile",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            if (proc == null) return false;
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            var outputTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            var output = await outputTask.ConfigureAwait(false);
+            return output.Contains("Public Profile", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

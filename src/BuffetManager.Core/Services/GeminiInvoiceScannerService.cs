@@ -49,6 +49,16 @@ public sealed record GeminiModelsListResult(
     System.Net.HttpStatusCode? StatusCode,
     string? ErrorMessage);
 
+public sealed record RawScanExecutionResult(
+    string RawJson,
+    string EffectiveModel,
+    bool SwitchedFromRetiredModel);
+
+public sealed record ScannedInvoiceWithModelInfo(
+    ScannedInvoiceResult Result,
+    string EffectiveModel,
+    bool SwitchedFromRetiredModel);
+
 public class GeminiInvoiceScannerService
 {
     public const string DefaultModel = "gemini-3.8-flash";
@@ -607,11 +617,38 @@ public class GeminiInvoiceScannerService
         IReadOnlyList<ItemCategory>? categories = null,
         CancellationToken cancellationToken = default)
     {
-        var textPayload = await ScanInvoiceToRawJsonAsync(imagePath, apiKey, catalogItems, model, cancellationToken, aliases, categories);
-        return ParseAndMatchResponse(textPayload, catalogItems, aliases, categories);
+        var res = await ScanInvoiceImageWithModelInfoAsync(imagePath, apiKey, catalogItems, model, aliases, categories, cancellationToken);
+        return res.Result;
+    }
+
+    public async Task<ScannedInvoiceWithModelInfo> ScanInvoiceImageWithModelInfoAsync(
+        string imagePath,
+        string apiKey,
+        IReadOnlyList<CatalogItem> catalogItems,
+        string model = DefaultModel,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        IReadOnlyList<ItemCategory>? categories = null,
+        CancellationToken cancellationToken = default)
+    {
+        var raw = await ScanInvoiceToRawJsonWithModelInfoAsync(imagePath, apiKey, catalogItems, model, cancellationToken, aliases, categories);
+        var parsed = ParseAndMatchResponse(raw.RawJson, catalogItems, aliases, categories);
+        return new ScannedInvoiceWithModelInfo(parsed, raw.EffectiveModel, raw.SwitchedFromRetiredModel);
     }
 
     public async Task<string> ScanInvoiceToRawJsonAsync(
+        string imagePath,
+        string apiKey,
+        IReadOnlyList<CatalogItem> catalogItems,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        IReadOnlyList<ItemCategory>? categories = null)
+    {
+        var res = await ScanInvoiceToRawJsonWithModelInfoAsync(imagePath, apiKey, catalogItems, model, cancellationToken, aliases, categories);
+        return res.RawJson;
+    }
+
+    public async Task<RawScanExecutionResult> ScanInvoiceToRawJsonWithModelInfoAsync(
         string imagePath,
         string apiKey,
         IReadOnlyList<CatalogItem> catalogItems,
@@ -718,6 +755,8 @@ public class GeminiInvoiceScannerService
 
         var cleanKey = apiKey.Trim();
         var primaryModel = UpgradeRetiredOrDefaultModel(model);
+        var effectiveModel = primaryModel;
+        bool switchedFromRetired = false;
         var requestJson = JsonSerializer.Serialize(requestBody);
 
         var (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(primaryModel, cleanKey, requestJson, cancellationToken);
@@ -728,19 +767,26 @@ public class GeminiInvoiceScannerService
         }
         if (!ok && ShouldFallbackOnStatus(statusCode))
         {
+            var initialStatus = statusCode;
             var listResult = await ListAvailableModelsAsync(cleanKey, cancellationToken);
             var fallbackPool = (listResult.Ok && listResult.Models.Count > 0 ? listResult.Models : RecommendedModels)
                 .Concat(RecommendedModels)
                 .Select(NormalizeModelName)
                 .Where(m => !IsRetiredModel(m) && !string.Equals(m, primaryModel, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(3)
+                .Take(4)
                 .ToList();
 
             foreach (var fallbackModel in fallbackPool)
             {
                 (ok, rawJson, statusCode, errorMsg) = await SendGenerateContentAsync(fallbackModel, cleanKey, requestJson, cancellationToken);
-                if (ok || !ShouldFallbackOnStatus(statusCode))
+                if (ok)
+                {
+                    effectiveModel = fallbackModel;
+                    switchedFromRetired = initialStatus is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone;
+                    break;
+                }
+                if (!ShouldFallbackOnStatus(statusCode))
                     break;
             }
         }
@@ -755,7 +801,7 @@ public class GeminiInvoiceScannerService
             throw new HttpRequestException($"{prefix}: {detail}", null, statusCode);
         }
 
-        return ExtractCandidateText(rawJson);
+        return new RawScanExecutionResult(ExtractCandidateText(rawJson), effectiveModel, switchedFromRetired);
     }
 
     private async Task<(bool Ok, string RawBody, System.Net.HttpStatusCode? StatusCode, string? ErrorMessage)> SendGenerateContentAsync(

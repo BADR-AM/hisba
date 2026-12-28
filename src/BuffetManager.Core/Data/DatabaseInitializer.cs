@@ -203,6 +203,7 @@ public static class DatabaseInitializer
             bool hasV300AuditLines = await TableExistsAsync(conn, "InventoryAuditLines");
             bool hasCatalogBarcode = await ColumnExistsAsync(conn, "CatalogItems", "Barcode");
             bool hasSyncPreference = await ColumnExistsAsync(conn, "AppSettings", "EnableLocalSyncServer");
+            bool hasResilienceSettings = await ColumnExistsAsync(conn, "AppSettings", "ArchivedAttachmentsRetentionDays");
 
             foreach (var migId in db.Database.GetMigrations().Where(m => m != BaselineMigrationId))
             {
@@ -212,7 +213,8 @@ public static class DatabaseInitializer
                     (migId.Contains("V200", StringComparison.OrdinalIgnoreCase) && hasAuditLogs) ||
                     (migId.Contains("V300", StringComparison.OrdinalIgnoreCase) && hasV300Aliases && hasV300AuditLines) ||
                     (migId.Contains("V330", StringComparison.OrdinalIgnoreCase) && hasCatalogBarcode) ||
-                    (migId.Contains("V410", StringComparison.OrdinalIgnoreCase) && hasSyncPreference);
+                    (migId.Contains("V410", StringComparison.OrdinalIgnoreCase) && hasSyncPreference) ||
+                    (migId.Contains("V430", StringComparison.OrdinalIgnoreCase) && hasResilienceSettings);
 
                 if (alreadyApplied)
                 {
@@ -329,6 +331,14 @@ public static class DatabaseInitializer
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN SecondaryBackupFolderPath TEXT NULL;");
         if (!existingCols.Contains("BackupRetentionCount"))
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN BackupRetentionCount INTEGER NOT NULL DEFAULT 14;");
+        if (!existingCols.Contains("LastSecondaryBackupOk"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN LastSecondaryBackupOk INTEGER NULL;");
+        if (!existingCols.Contains("LastSecondaryBackupError"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN LastSecondaryBackupError TEXT NULL;");
+        if (!existingCols.Contains("LastSecondaryBackupAt"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN LastSecondaryBackupAt TEXT NULL;");
+        if (!existingCols.Contains("ArchivedAttachmentsRetentionDays"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE AppSettings ADD COLUMN ArchivedAttachmentsRetentionDays INTEGER NOT NULL DEFAULT 180;");
 
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS MobileInboxItems (

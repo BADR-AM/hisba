@@ -85,12 +85,12 @@ public partial class SettingsView : UserControl, IAsyncLoadable
             var dlg = new OpenFileDialog
             {
                 Title = "اختر ملف النسخة الاحتياطية لاستعادتها",
-                Filter = "Database Backup|*.db"
+                Filter = "Hisba Backups (*.db;*.zip)|*.db;*.zip|Database Backup (*.db)|*.db|Portable Archive (*.zip)|*.zip"
             };
             if (dlg.ShowDialog() != true) return;
 
             var confirm = MessageBox.Show(
-                "سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة. هل أنت متأكد من المتابعة؟",
+                "سيتم استبدال قاعدة البيانات الحالية بالنسخة المختارة (واستعادة المرفقات إن كانت أرشيفاً كاملاً). هل أنت متأكد من المتابعة؟",
                 "تأكيد الاستعادة",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
@@ -106,9 +106,13 @@ public partial class SettingsView : UserControl, IAsyncLoadable
             scanQueue.Stop();
             if (wasSyncRunning) App.SetLocalSyncServerEnabled(false);
 
+            RestoreExecutionResult restoreResult;
             try
             {
-                BackupService.RestoreBackup(dlg.FileName, BackupService.GetDatabasePath());
+                restoreResult = await BackupService.RestoreFullArchiveOrDbAsync(
+                    dlg.FileName,
+                    BackupService.GetDatabasePath(),
+                    BackupService.GetAttachmentsDirectory());
                 var dbFactory = App.Services.GetRequiredService<IDbContextFactory<BuffetDbContext>>();
                 await using (var db = await dbFactory.CreateDbContextAsync())
                 {
@@ -124,11 +128,73 @@ public partial class SettingsView : UserControl, IAsyncLoadable
             await _appState.RefreshStateAsync();
             await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
             await _vm.LoadAsync();
-            _appState.ShowToast("تمت استعادة النسخة الاحتياطية وترقيتها بنجاح!");
+
+            var toastMsg = restoreResult.RestoredAttachmentCount > 0
+                ? $"تمت استعادة القاعدة و {restoreResult.RestoredAttachmentCount} صورة مرفقة بنجاح!"
+                : "تمت استعادة النسخة الاحتياطية وترقيتها بنجاح!";
+            _appState.ShowToast(toastMsg);
+
+            if (restoreResult.NeedsApiKeyReentry)
+            {
+                MessageBox.Show(
+                    "تم استرداد البيانات بنجاح، لكن مفتاح Gemini API كان مشفراً لحساب مستخدم ويندوز آخر.\nيُرجى إعادة إدخال مفتاح Gemini وحفظه في قسم «الموبايل والذكاء الاصطناعي».",
+                    "مطلوب إعادة إدخال مفتاح Gemini",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information,
+                    MessageBoxResult.OK,
+                    MessageBoxOptions.RtlReading);
+            }
         }
         catch (Exception ex)
         {
             _appState.ShowToast($"تعذرت استعادة النسخة الاحتياطية: {ex.Message}", isError: true);
+        }
+    }
+
+    private async void CreateFullArchive_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "حفظ أرشيف محمول كامل (القاعدة + صور الفواتير)",
+                Filter = "Portable Archive (*.zip)|*.zip",
+                FileName = $"Hisba_FullArchive_{DateTime.Now:yyyyMMdd_HHmm}.zip"
+            };
+            if (dlg.ShowDialog() == true)
+                await _vm.CreateFullArchiveBackupAsync(dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر إنشاء الأرشيف الكامل: {ex.Message}", isError: true);
+        }
+    }
+
+    private async void ArchiveAgedAttachments_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var confirm = MessageBox.Show(
+                $"سيتم ضغط صور الفواتير التابعة للدورات المغلقة الأقدم من {_vm.ArchivedAttachmentsRetentionDays} يوماً في ملف ZIP وحذفها من المجلد النشط لتوفير المساحة، مع حذف المرفقات اليتيمة القديمة.\nهل تود المتابعة؟",
+                "تأكيد أرشفة المرفقات القديمة",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No,
+                MessageBoxOptions.RtlReading);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            var dlg = new SaveFileDialog
+            {
+                Title = "حفظ أرشيف الصور القديمة قبل التفريغ (ZIP)",
+                Filter = "ZIP Archive|*.zip",
+                FileName = $"Hisba_AgedAttachments_{DateTime.Now:yyyyMMdd}.zip"
+            };
+            if (dlg.ShowDialog() == true)
+                await _vm.ArchiveAgedAttachmentsAsync(dlg.FileName);
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر أرشفة المرفقات: {ex.Message}", isError: true);
         }
     }
 

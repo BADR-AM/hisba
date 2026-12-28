@@ -103,6 +103,8 @@
                         </Grid>
 
                         <DataGrid x:Name="CatalogDataGrid" Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Items}" IsReadOnly="True"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                   SelectionMode="Single" SelectionChanged="CatalogDataGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="1.8*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
@@ -330,6 +332,54 @@
                         </StackPanel>
                     </Border>
                 </Grid>
+            </TabItem>
+
+            <!-- تبويب 4: مراجعة وتطهير المرادفات (Alias Hygiene) -->
+            <TabItem Header="مراجعة المرادفات">
+                <Border Margin="0,12,0,0" Style="{StaticResource ModernCardStyle}" Padding="14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="مرادفات أسماء الفواتير المتعلّمة" FontSize="15" FontWeight="Bold" />
+                                <TextBlock Text="احذف أي ربط خاطئ حتى لا يتكرر في فواتير قادمة." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:TextBox Width="220" Text="{Binding AliasSearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="بحث بالمرادف أو الصنف..." Height="36" Margin="0,0,8,4" />
+                                <ui:Button Content="تحديث" Appearance="Secondary" Height="36" Margin="0,0,8,4" Command="{Binding LoadAllAliasesCommand}" />
+                                <ui:Button Content="تطهير المهجور (90+ يوم)" Appearance="Secondary" Height="36" Margin="0,0,0,4" Command="{Binding PruneLowUsageAliasesCommand}" />
+                            </WrapPanel>
+                        </Grid>
+
+                        <DataGrid Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding AllAliases}" IsReadOnly="True"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="النص بالفاتورة (المرادف)" Binding="{Binding AliasName}" Width="1.5*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="الصنف المربوط" Binding="{Binding CatalogItemName}" Width="1.5*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="المصدر" Binding="{Binding SourceLabel}" Width="110" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="الاستخدام" Binding="{Binding UsageCount}" Width="75" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="آخر استخدام" Binding="{Binding LastUsedText}" Width="140" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTemplateColumn Header="إجراء" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ui:Button Content="حذف" Appearance="Danger" Padding="10,4"
+                                                       Command="{Binding DataContext.DeleteGlobalAliasCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Border>
             </TabItem>
         </TabControl>
     </Grid>

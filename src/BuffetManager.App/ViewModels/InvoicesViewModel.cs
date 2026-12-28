@@ -197,6 +197,14 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
     [ObservableProperty] private TrainingCycle? _selectedHistoryCycle;
     [ObservableProperty] private string _historySearchText = string.Empty;
     [ObservableProperty] private string _historySourceFilter = "الكل";
+    [ObservableProperty] private int _historyPageIndex;
+    [ObservableProperty] private int _historyTotalCount;
+    [ObservableProperty] private bool _showAllHistoryInCycle;
+    [ObservableProperty] private string _historySummaryText = "0 فاتورة";
+    public int HistoryPageSize => 50;
+    public int HistoryTotalPages => Math.Max(1, (int)Math.Ceiling(HistoryTotalCount / (double)HistoryPageSize));
+    public bool CanGoPrevHistoryPage => !ShowAllHistoryInCycle && HistoryPageIndex > 0;
+    public bool CanGoNextHistoryPage => !ShowAllHistoryInCycle && HistoryPageIndex + 1 < HistoryTotalPages;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private bool _updateCatalogOnSave = true;
@@ -232,16 +240,30 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
     public bool IsExpenseOnly => SourceType == InvoiceSourceType.ExternalExpense;
     public bool IsGameya => SourceType == InvoiceSourceType.Gameya;
 
-    partial void OnHistorySourceFilterChanged(string value) => _ = LoadHistoryAsync();
+    partial void OnHistorySourceFilterChanged(string value)
+    {
+        HistoryPageIndex = 0;
+        _ = LoadHistoryAsync();
+    }
 
     partial void OnSelectedHistoryCycleChanged(TrainingCycle? value)
     {
         if (!_isLoadingCycles)
+        {
+            HistoryPageIndex = 0;
             _ = LoadHistoryAsync();
+        }
+    }
+
+    partial void OnShowAllHistoryInCycleChanged(bool value)
+    {
+        HistoryPageIndex = 0;
+        _ = LoadHistoryAsync();
     }
 
     partial void OnHistorySearchTextChanged(string value)
     {
+        HistoryPageIndex = 0;
         var oldCts = _historySearchCts;
         try { oldCts?.Cancel(); } catch { }
         try { oldCts?.Dispose(); } catch { }
@@ -378,6 +400,22 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task PreviousHistoryPageAsync()
+    {
+        if (!CanGoPrevHistoryPage) return;
+        HistoryPageIndex--;
+        await LoadHistoryAsync();
+    }
+
+    [RelayCommand]
+    private async Task NextHistoryPageAsync()
+    {
+        if (!CanGoNextHistoryPage) return;
+        HistoryPageIndex++;
+        await LoadHistoryAsync();
+    }
+
+    [RelayCommand]
     public async Task LoadHistoryAsync()
     {
         int seq = Interlocked.Increment(ref _historyLoadSeq);
@@ -387,6 +425,7 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
         int targetCycleId = SelectedHistoryCycle?.Id ?? activeCycle.Id;
 
         var query = db.Invoices
+            .AsNoTracking()
             .Include(i => i.Supplier)
             .Include(i => i.Lines)
             .Where(i => i.CycleId == targetCycleId);
@@ -408,13 +447,31 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
                 i.Lines.Any(l => l.ItemName.Contains(term)));
         }
 
-        var list = await query
+        var totalCount = await query.CountAsync();
+        var orderedQuery = query
             .OrderByDescending(i => i.InvoiceDate)
-            .ThenByDescending(i => i.Id)
-            .ToListAsync();
+            .ThenByDescending(i => i.Id);
+
+        int pageIndex = HistoryPageIndex;
+        if (!ShowAllHistoryInCycle && totalCount > 0 && pageIndex * HistoryPageSize >= totalCount)
+            pageIndex = (totalCount - 1) / HistoryPageSize;
+
+        List<Invoice> list = ShowAllHistoryInCycle
+            ? await orderedQuery.ToListAsync()
+            : await orderedQuery.Skip(pageIndex * HistoryPageSize).Take(HistoryPageSize).ToListAsync();
 
         if (seq != Volatile.Read(ref _historyLoadSeq)) return;
+        HistoryTotalCount = totalCount;
+        HistoryPageIndex = pageIndex;
         InvoiceHistory = new ObservableCollection<Invoice>(list);
+        HistorySummaryText = totalCount == 0
+            ? "إجمالي الفواتير: 0 فاتورة"
+            : ShowAllHistoryInCycle
+                ? $"عرض الكل ({totalCount} فاتورة)"
+                : $"عرض {list.Count} من أصل {totalCount} فاتورة (صفحة {HistoryPageIndex + 1} من {HistoryTotalPages})";
+        OnPropertyChanged(nameof(HistoryTotalPages));
+        OnPropertyChanged(nameof(CanGoPrevHistoryPage));
+        OnPropertyChanged(nameof(CanGoNextHistoryPage));
 
         var inbox = await db.MobileInboxItems
             .Where(m => !m.IsProcessed)
@@ -755,24 +812,24 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
         if (cycle == null) return (0m, 0m);
 
         var invDay = inv.InvoiceDate.Date;
-        var priorInvoices = (await db.Invoices
+        var priorInvoices = (decimal)await db.Invoices
             .AsNoTracking()
             .Where(i => i.CycleId == inv.CycleId && i.SourceType == InvoiceSourceType.Gameya &&
                         (i.InvoiceDate.Date < invDay || (i.InvoiceDate.Date == invDay && i.Id < inv.Id)))
-            .Select(i => i.TotalCost)
-            .ToListAsync()).Sum();
+            .Select(i => (double)i.TotalCost)
+            .SumAsync();
 
-        var priorReturns = (await db.Returns
+        var priorReturns = (decimal)await db.Returns
             .AsNoTracking()
             .Where(r => r.CycleId == inv.CycleId && r.SourceType == ReturnSourceType.Gameya && r.ReturnDate.Date <= invDay)
-            .Select(r => r.TotalCostReturned)
-            .ToListAsync()).Sum();
+            .Select(r => (double)r.TotalCostReturned)
+            .SumAsync();
 
-        var priorPayments = (await db.GameyaPayments
+        var priorPayments = (decimal)await db.GameyaPayments
             .AsNoTracking()
             .Where(p => p.CycleId == inv.CycleId && p.PaymentDate.Date <= invDay)
-            .Select(p => p.Amount)
-            .ToListAsync()).Sum();
+            .Select(p => (double)p.Amount)
+            .SumAsync();
 
         var debtBefore = cycle.OpeningGameyaDebt + priorInvoices - priorReturns - priorPayments;
         var debtAfter = inv.SourceType == InvoiceSourceType.Gameya ? debtBefore + inv.TotalCost : debtBefore;
@@ -1190,7 +1247,17 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
             var catalogList = await db.CatalogItems.ToListAsync();
             var aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
             var categories = await db.ItemCategories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
-            var scanned = await _scanner.ScanInvoiceImageAsync(archivedPath, apiKey, catalogList, model, aliases, categories);
+            var scannedExec = await _scanner.ScanInvoiceImageWithModelInfoAsync(archivedPath, apiKey, catalogList, model, aliases, categories);
+            var scanned = scannedExec.Result;
+            if (scannedExec.SwitchedFromRetiredModel && !string.IsNullOrWhiteSpace(scannedExec.EffectiveModel))
+            {
+                using (db.BeginAuditSuppressedScope())
+                {
+                    settings!.GeminiModel = scannedExec.EffectiveModel;
+                    await db.SaveChangesAsync();
+                }
+                _appState.ShowToast($"تم التبديل التلقائي لموديل Gemini إلى {scannedExec.EffectiveModel}.");
+            }
 
             ImagePath = archivedPath;
             if (!string.IsNullOrWhiteSpace(scanned.StatementNumber))

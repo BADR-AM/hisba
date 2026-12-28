@@ -48,6 +48,8 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showOnlyPriceSpike;
     [ObservableProperty] private ObservableCollection<CatalogPriceHistory> _editingItemPriceHistory = new();
     [ObservableProperty] private ObservableCollection<CatalogItemAlias> _editingItemAliases = new();
+    [ObservableProperty] private ObservableCollection<CatalogAliasRowVm> _allAliases = new();
+    [ObservableProperty] private string _aliasSearchText = string.Empty;
     public bool IsEditingItem => EditingItemId > 0;
     partial void OnEditingItemIdChanged(int value) => OnPropertyChanged(nameof(IsEditingItem));
 
@@ -103,6 +105,17 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
         try { cts?.Dispose(); } catch { }
     }
 
+    partial void OnAliasSearchTextChanged(string value) => _ = LoadAllAliasesAsync();
+
+    public sealed record CatalogAliasRowVm(
+        int Id,
+        int CatalogItemId,
+        string CatalogItemName,
+        string AliasName,
+        string SourceLabel,
+        int UsageCount,
+        string LastUsedText);
+
     private async Task DebouncedSearchAsync(CancellationToken ct)
     {
         try
@@ -152,6 +165,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
         Suppliers = new ObservableCollection<Supplier>(await db.Suppliers.OrderByDescending(s => s.IsGameya).ToListAsync());
         await LoadItemsOnlyAsync();
         await ComputeReorderSuggestionsAsync();
+        await LoadAllAliasesAsync();
     }
 
     [RelayCommand]
@@ -202,6 +216,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
                 .Where(h => h.RecordedAt >= spikeCutoff)
                 .OrderByDescending(h => h.RecordedAt)
                 .ThenByDescending(h => h.Id)
+                .Take(2000)
                 .ToListAsync(ct);
 
             var spikedIds = new HashSet<int>();
@@ -380,20 +395,108 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task LoadAllAliasesAsync()
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var q = db.CatalogItemAliases
+                .AsNoTracking()
+                .Include(a => a.CatalogItem)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(AliasSearchText))
+            {
+                var norm = GeminiInvoiceScannerService.NormalizeArabic(AliasSearchText);
+                var raw = AliasSearchText.Trim();
+                q = q.Where(a =>
+                    a.AliasName.Contains(raw) ||
+                    a.NormalizedAlias.Contains(norm) ||
+                    (a.CatalogItem != null && a.CatalogItem.Name.Contains(raw)));
+            }
+
+            var list = await q
+                .OrderByDescending(a => a.LastUsedAtUtc)
+                .ThenBy(a => a.UsageCount)
+                .Take(300)
+                .ToListAsync();
+
+            AllAliases = new ObservableCollection<CatalogAliasRowVm>(list.Select(a => new CatalogAliasRowVm(
+                a.Id,
+                a.CatalogItemId,
+                a.CatalogItem?.Name ?? $"#{a.CatalogItemId}",
+                a.AliasName,
+                a.Source switch
+                {
+                    "ManualLink" => "ربط يدوي",
+                    "ScanReviewCreate" => "إنشاء من المسح",
+                    "ScanReviewBatch" => "استيراد جماعي",
+                    _ => a.Source
+                },
+                a.UsageCount,
+                ArabicTimeFormatter.ToRelativeWithTimestamp(a.LastUsedAtUtc))));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogWarning("CatalogViewModel.LoadAllAliases", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteGlobalAliasAsync(CatalogAliasRowVm? row)
+    {
+        if (row == null) return;
+        await DeleteAliasCoreAsync(row.Id);
+        AllAliases.Remove(row);
+    }
+
+    [RelayCommand]
+    private async Task PruneLowUsageAliasesAsync()
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-90);
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var stale = await db.CatalogItemAliases
+                .Where(a => a.UsageCount <= 1 && a.LastUsedAtUtc < cutoff)
+                .ToListAsync();
+            if (stale.Count == 0)
+            {
+                _appState.ShowToast("لا توجد مرادفات مهجورة (استخدام واحد أقدم من 90 يوماً).");
+                return;
+            }
+            db.CatalogItemAliases.RemoveRange(stale);
+            await db.SaveChangesAsync();
+            await LoadAllAliasesAsync();
+            _appState.ShowToast($"تم تطهير {stale.Count} مرادف مهجور.");
+        }
+        catch (Exception ex)
+        {
+            _appState.ShowToast($"تعذر تطهير المرادفات: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task DeleteAliasCoreAsync(int aliasId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var entity = await db.CatalogItemAliases.FindAsync(aliasId);
+        if (entity != null)
+        {
+            db.CatalogItemAliases.Remove(entity);
+            await db.SaveChangesAsync();
+        }
+        _appState.ShowToast("تم حذف المرادف.");
+    }
+
+    [RelayCommand]
     private async Task DeleteAliasAsync(CatalogItemAlias? alias)
     {
         if (alias == null) return;
         try
         {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var entity = await db.CatalogItemAliases.FindAsync(alias.Id);
-            if (entity != null)
-            {
-                db.CatalogItemAliases.Remove(entity);
-                await db.SaveChangesAsync();
-            }
+            await DeleteAliasCoreAsync(alias.Id);
             EditingItemAliases.Remove(alias);
-            _appState.ShowToast("تم حذف المرادف.");
+            await LoadAllAliasesAsync();
         }
         catch (Exception ex)
         {

@@ -23,6 +23,11 @@ namespace BuffetManager.Core.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("ArchivedAttachmentsRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(180);
+
                     b.Property<bool>("AutoBackupEnabled")
                         .HasColumnType("INTEGER");
 
@@ -69,6 +74,16 @@ namespace BuffetManager.Core.Migrations
 
                     b.Property<DateTime?>("LastBackupAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSecondaryBackupAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastSecondaryBackupError")
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("LastSecondaryBackupOk")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(256)

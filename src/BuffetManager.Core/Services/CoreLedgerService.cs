@@ -288,10 +288,10 @@ public class CoreLedgerService
     public async Task LearnCatalogAliasAsync(int catalogItemId, string rawAliasName, string source = "ManualLink")
     {
         var trimmed = rawAliasName?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        if (trimmed.Length < 2 || trimmed.All(char.IsDigit)) return;
 
         var normAlias = GeminiInvoiceScannerService.NormalizeArabic(trimmed);
-        if (string.IsNullOrWhiteSpace(normAlias)) return;
+        if (normAlias.Length < 2) return;
 
         var item = await _db.CatalogItems.AsNoTracking().FirstOrDefaultAsync(c => c.Id == catalogItemId);
         if (item == null) return;
@@ -899,7 +899,7 @@ public class CoreLedgerService
                 File.Exists(dataSource))
             {
                 var settings = await _db.AppSettings.FirstOrDefaultAsync();
-                BackupService.CreateBackup(
+                var backupRes = BackupService.CreateBackupDetailed(
                     dataSource,
                     settings?.BackupFolderPath,
                     settings?.SecondaryBackupFolderPath,
@@ -908,7 +908,7 @@ public class CoreLedgerService
                 {
                     using (_db.BeginAuditSuppressedScope())
                     {
-                        settings.LastBackupAt = DateTime.Now;
+                        BackupService.ApplyBackupOutcome(settings, backupRes);
                         await _db.SaveChangesAsync();
                     }
                 }

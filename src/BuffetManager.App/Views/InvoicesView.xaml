@@ -173,7 +173,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="{Binding InvoiceHistory.Count, StringFormat='إجمالي الفواتير: {0} فاتورة'}"
+                <TextBlock Grid.Column="0" Text="{Binding HistorySummaryText}"
                            FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -198,7 +198,13 @@
         <!-- Full-Height Invoice History List (#16 أعمدة مركّزة + قائمة إجراءات + DoubleClick) -->
         <Border Grid.Row="4" Style="{StaticResource ModernCardStyle}" Padding="12">
             <Grid>
-                <DataGrid x:Name="InvoicesDataGrid"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DataGrid Grid.Row="0" x:Name="InvoicesDataGrid"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
                           Style="{StaticResource ModernDataGridStyle}"
                           ItemsSource="{Binding InvoiceHistory}"
                           IsReadOnly="True"
@@ -244,7 +250,7 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <controls:EmptyStateControl IconSymbol="Receipt24"
+                <controls:EmptyStateControl Grid.Row="0" IconSymbol="Receipt24"
                                             Title="لا توجد فواتير مطابقة في هذه الدورة"
                                             Subtitle="ابدأ بإضافة أول فاتورة عبر المعالج التفاعلي السهل أو امسح صورة بالذكاء الاصطناعي"
                                             ActionText="+ إضافة أول فاتورة الآن"
@@ -260,6 +266,22 @@
                         </Style>
                     </controls:EmptyStateControl.Style>
                 </controls:EmptyStateControl>
+
+                <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox Grid.Column="0" Content="عرض كل فواتير الدورة دفعة واحدة"
+                              IsChecked="{Binding ShowAllHistoryInCycle, Mode=TwoWay}"
+                              VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <ui:Button Content="السابق" Appearance="Secondary" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   IsEnabled="{Binding CanGoPrevHistoryPage}" Command="{Binding PreviousHistoryPageCommand}" />
+                        <ui:Button Content="التالي" Appearance="Secondary" Height="32" Padding="12,0"
+                                   IsEnabled="{Binding CanGoNextHistoryPage}" Command="{Binding NextHistoryPageCommand}" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

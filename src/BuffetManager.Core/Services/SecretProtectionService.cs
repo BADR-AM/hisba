@@ -33,12 +33,24 @@ public static class SecretProtectionService
 
     public static string? Unprotect(string? storedValue)
     {
+        TryUnprotect(storedValue, out var plaintext, out _);
+        return plaintext;
+    }
+
+    public static bool TryUnprotect(string? storedValue, out string? plaintext, out bool failedDifferentUserOrCorrupt)
+    {
+        plaintext = null;
+        failedDifferentUserOrCorrupt = false;
+
         if (string.IsNullOrWhiteSpace(storedValue))
-            return null;
+            return true;
 
         var trimmed = storedValue.Trim();
         if (!IsProtected(trimmed))
-            return trimmed; // Legacy plaintext fallback before silent migration
+        {
+            plaintext = trimmed; // Legacy plaintext fallback before silent migration
+            return true;
+        }
 
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Windows DPAPI is only supported on Windows.");
@@ -47,12 +59,14 @@ public static class SecretProtectionService
         {
             var payload = Convert.FromBase64String(trimmed[Prefix.Length..]);
             var rawBytes = ProtectedData.Unprotect(payload, Entropy, DataProtectionScope.CurrentUser);
-            return Encoding.UTF8.GetString(rawBytes);
+            plaintext = Encoding.UTF8.GetString(rawBytes);
+            return true;
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException)
         {
+            failedDifferentUserOrCorrupt = true;
             AppLogger.LogWarning("SecretProtectionService.Unprotect", "تعذر فك تشفير المفتاح المحفوظ (ربما من جهاز أو حساب مستخدم آخر).", ex);
-            return null;
+            return false;
         }
     }
 }
