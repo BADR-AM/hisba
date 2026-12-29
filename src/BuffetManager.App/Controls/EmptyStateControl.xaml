@@ -6,10 +6,17 @@
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
-        <Grid Width="84" Height="84" HorizontalAlignment="Center" Margin="0,0,0,8">
-            <controls:LottieAnimationControl Width="84" Height="84"
-                                             SourceUri="pack://application:,,,/Resources/Animations/empty-ledger.json" />
-        </Grid>
+        <Border Width="64" Height="64" CornerRadius="32"
+                Background="{DynamicResource CardAltBgBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="1"
+                HorizontalAlignment="Center" Margin="0,0,0,10">
+            <ui:SymbolIcon Symbol="{Binding IconSymbol, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                           FontSize="28"
+                           Foreground="{DynamicResource AccentEmeraldBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+        </Border>
         <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=UserControl}}"
                    FontSize="15.5"
                    FontWeight="Bold"

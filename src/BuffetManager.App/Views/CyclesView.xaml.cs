@@ -6,7 +6,7 @@ using BuffetManager.App.Views.Wizards;
 
 namespace BuffetManager.App.Views;
 
-public partial class CyclesView : UserControl, IAsyncLoadable
+public partial class CyclesView : UserControl, IAsyncLoadable, IKeyboardShortcutHandler
 {
     private readonly CyclesViewModel _vm;
     private readonly IDialogService _dialogs;
@@ -20,6 +20,12 @@ public partial class CyclesView : UserControl, IAsyncLoadable
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
+
+    public void FocusPrimaryInput(string? navigationParameter = null) { }
+
+    public Task ExecuteSaveShortcutAsync() => _vm.UpdateOpeningBalancesCommand.ExecuteAsync(null);
+
+    public void ExecuteCancelOrEscape() { }
 
     private void OpenCycleCloseWizard_Click(object sender, RoutedEventArgs e)
     {

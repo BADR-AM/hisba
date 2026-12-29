@@ -5,10 +5,10 @@
                  xmlns:models="clr-namespace:BuffetManager.Core.Models;assembly=BuffetManager.Core"
                  Title="مراجعة نتائج الذكاء الاصطناعي ومطابقة صورة الفاتورة"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="980"
-                 Height="620"
-                 MinWidth="840"
-                 MinHeight="540"
+                 Width="1220"
+                 Height="680"
+                 MinWidth="960"
+                 MinHeight="560"
                  WindowStartupLocation="CenterOwner"
                  FontFamily="{StaticResource AppFontFamily}"
                  Background="{DynamicResource PageBgBrush}">
@@ -35,13 +35,13 @@
 
         <Grid Grid.Row="1" Margin="14,8,14,14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="0.92*" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="1.25*" />
+                <ColumnDefinition x:Name="ImageColumn" Width="0.88*" />
+                <ColumnDefinition x:Name="ImageSplitterColumn" Width="12" />
+                <ColumnDefinition Width="1.35*" />
             </Grid.ColumnDefinitions>
 
             <!-- النصف الأيمن (RTL): عارض الصورة مع Zoom / Pan / Rotate -->
-            <Border Grid.Column="0" Style="{StaticResource ModernCardStyle}" Padding="12">
+            <Border x:Name="ImagePaneBorder" Grid.Column="0" Style="{StaticResource ModernCardStyle}" Padding="12">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -240,9 +240,22 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn x:Name="ImportSelectColumn" Header="استيراد" Binding="{Binding IncludeInCatalog, UpdateSourceTrigger=PropertyChanged}" Width="52" />
-                            <DataGridTextColumn Header="الصنف" Binding="{Binding ItemName, UpdateSourceTrigger=LostFocus}" Width="1.7*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTextColumn Header="الحالة" Binding="{Binding ConfidenceBadge}" IsReadOnly="True" Width="66" ElementStyle="{StaticResource RtlCellStyle}" />
-                            <DataGridTemplateColumn x:Name="CategorySelectColumn" Header="المجموعة" Width="110">
+                            <DataGridTemplateColumn Header="الصنف والحالة" Width="1.8*" MinWidth="135">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ItemName}" Style="{StaticResource RtlCellStyle}" FontWeight="Medium" />
+                                            <TextBlock Text="{Binding ConfidenceBadge}" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate>
+                                        <TextBox Text="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" FlowDirection="RightToLeft" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="CategorySelectColumn" Header="المجموعة" Width="106">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding DataContext.Categories, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -253,9 +266,9 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn x:Name="QtyColumn" Header="الكمية" Binding="{Binding Quantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="56" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTemplateColumn Header="التربيح" Width="112">
+                            <DataGridTextColumn x:Name="QtyColumn" Header="الكمية" Binding="{Binding Quantity, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="54" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="التكلفة" Binding="{Binding UnitCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="66" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTemplateColumn Header="التربيح" Width="108">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{StaticResource ReviewPricingModesList}" SelectedItem="{Binding PricingMode, UpdateSourceTrigger=PropertyChanged}">
@@ -268,21 +281,24 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="54" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTextColumn Header="بيع وحدة" Binding="{Binding UnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="82" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTemplateColumn Header="ربط / إنشاء" Width="168">
+                            <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="52" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="بيع وحدة" Binding="{Binding UnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="66" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="78" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTemplateColumn Header="إجراءات" Width="140">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <ui:Button Content="ربط بصنف" Appearance="Secondary" Padding="6,3" Margin="0,0,4,0" FontSize="11"
+                                            <ui:Button Content="ربط" Appearance="Secondary" MinHeight="30" Padding="8,3" Margin="0,0,4,0" FontSize="11"
+                                                       ToolTip="ربط بصنف موجود في الكتالوج"
                                                        Command="{Binding DataContext.OpenLinkCatalogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        CommandParameter="{Binding}"
                                                        Click="OpenLinkButton_Click" />
-                                            <ui:Button Content="+ صنف جديد" Appearance="Primary" Padding="6,3" Margin="0,0,4,0" FontSize="11"
+                                            <ui:Button Content="+ صنف" Appearance="Primary" MinHeight="30" Padding="8,3" Margin="0,0,4,0" FontSize="11"
+                                                       ToolTip="إنشاء صنف جديد في الكتالوج"
                                                        Command="{Binding DataContext.CreateCatalogItemFromLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        CommandParameter="{Binding}" />
-                                            <ui:Button Content="×" Appearance="Danger" Padding="6,3" FontSize="11"
+                                            <ui:Button Content="×" Appearance="Danger" MinHeight="30" MinWidth="30" Padding="6,3" FontSize="11"
+                                                       ToolTip="حذف السطر"
                                                        Command="{Binding DataContext.RemoveReviewLineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        CommandParameter="{Binding}" />
                                         </StackPanel>
@@ -325,14 +341,23 @@
                                           IsChecked="{Binding AutoAddNewItemsToCatalog}"
                                           Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
                                           Margin="0,0,10,4" VerticalAlignment="Center" />
-                                <ui:Button Content="+ الكل للكتالوج" Appearance="Secondary" Height="36" Padding="10,0" Margin="0,0,10,4"
+                                <ui:Button x:Name="ToggleImagePaneBtn" Content="إخفاء الصورة" Appearance="Secondary" Height="36" Padding="10,0" Margin="0,0,8,4"
+                                           Click="ToggleImagePane_Click" />
+                                <ui:Button Content="+ الكل للكتالوج" Appearance="Secondary" Height="36" Padding="10,0" Margin="0,0,8,4"
                                            Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
                                            Command="{Binding AddAllUnmatchedToCatalogCommand}" />
                                 <CheckBox Content="متابعة رغم فرق المجموع"
                                           IsChecked="{Binding MismatchAcknowledged}"
                                           Visibility="{Binding ShowTotalMismatchCheckbox, Converter={StaticResource BoolToVis}}"
                                           Margin="0,0,10,4" VerticalAlignment="Center" />
+                                <ui:Button Content="حفظ وترحيل نهائي فوراً" Appearance="Success" Height="38" Padding="14,0" FontWeight="Bold" Margin="0,0,8,4"
+                                           Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
+                                           Click="DirectSaveNow_Click" />
+                                <ui:Button Content="متابعة للملخص ←" Appearance="Primary" Height="38" Padding="14,0" FontWeight="Bold" Margin="0,0,8,4"
+                                           Visibility="{Binding IsInvoiceReviewMode, Converter={StaticResource BoolToVis}}"
+                                           Click="ApproveAndTransfer_Click" />
                                 <ui:Button Content="{Binding PrimaryApproveButtonText}" Appearance="Success" Height="38" Padding="16,0" FontWeight="Bold" Margin="0,0,8,4"
+                                           Visibility="{Binding IsCatalogImportMode, Converter={StaticResource BoolToVis}}"
                                            Click="ApproveAndTransfer_Click" />
                                 <ui:Button Content="إلغاء" Appearance="Secondary" Height="38" Margin="0,0,0,4" Click="Cancel_Click" />
                             </WrapPanel>

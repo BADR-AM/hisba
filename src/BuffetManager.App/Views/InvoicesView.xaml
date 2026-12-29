@@ -229,16 +229,18 @@
                         <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCost, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
                         <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, StringFormat=N2}" Width="92" ElementStyle="{StaticResource LtrCellStyle}" />
                         <DataGridTextColumn Header="الربح" Binding="{Binding ProfitMargin, StringFormat=N2}" Width="88" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
-                        <DataGridTemplateColumn Header="إجراءات" Width="92">
+                        <DataGridTemplateColumn Header="إجراءات" Width="104">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <ui:Button Appearance="Secondary" Padding="7,4" Margin="0,0,4,0"
+                                        <ui:Button Appearance="Secondary" MinWidth="32" MinHeight="32" Padding="8,4" Margin="0,0,4,0"
+                                                   AutomationProperties.Name="تعديل الفاتورة"
                                                    ToolTip="تعديل الفاتورة (أو انقر مرتين)"
                                                    Tag="{Binding}" Click="EditInvoiceWizard_Click">
                                             <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
                                         </ui:Button>
-                                        <ui:Button Appearance="Secondary" Padding="7,4"
+                                        <ui:Button Appearance="Secondary" MinWidth="32" MinHeight="32" Padding="8,4"
+                                                   AutomationProperties.Name="خيارات الفاتورة"
                                                    ToolTip="خيارات إضافية (PDF / الصورة / حذف)"
                                                    Tag="{Binding}" Click="OpenInvoiceActionsMenu_Click">
                                             <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
@@ -267,21 +269,15 @@
                     </controls:EmptyStateControl.Style>
                 </controls:EmptyStateControl>
 
-                <Grid Grid.Row="1" Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <CheckBox Grid.Column="0" Content="عرض كل فواتير الدورة دفعة واحدة"
-                              IsChecked="{Binding ShowAllHistoryInCycle, Mode=TwoWay}"
-                              VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <ui:Button Content="السابق" Appearance="Secondary" Height="32" Padding="12,0" Margin="0,0,8,0"
-                                   IsEnabled="{Binding CanGoPrevHistoryPage}" Command="{Binding PreviousHistoryPageCommand}" />
-                        <ui:Button Content="التالي" Appearance="Secondary" Height="32" Padding="12,0"
-                                   IsEnabled="{Binding CanGoNextHistoryPage}" Command="{Binding NextHistoryPageCommand}" />
-                    </StackPanel>
-                </Grid>
+                <controls:PaginationFooterControl Grid.Row="1" Margin="0,10,0,0"
+                                                SummaryText="{Binding HistorySummaryText}"
+                                                ShowAllOptionVisible="True"
+                                                ShowAllLabel="عرض كل فواتير الدورة دفعة واحدة"
+                                                ShowAllChecked="{Binding ShowAllHistoryInCycle, Mode=TwoWay}"
+                                                CanGoPrev="{Binding CanGoPrevHistoryPage}"
+                                                CanGoNext="{Binding CanGoNextHistoryPage}"
+                                                PreviousCommand="{Binding PreviousHistoryPageCommand}"
+                                                NextCommand="{Binding NextHistoryPageCommand}" />
             </Grid>
         </Border>
     </Grid>

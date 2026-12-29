@@ -90,11 +90,11 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
                 var s1 = plt.Add.Scatter(xs, cost);
                 s1.Color = ScottPlot.Color.FromHex("#F59E0B");
                 s1.LineWidth = 2.2f;
-                s1.LegendText = "Cost";
+                s1.LegendText = "التكلفة";
                 var s2 = plt.Add.Scatter(xs, sell);
                 s2.Color = ScottPlot.Color.FromHex("#10B981");
                 s2.LineWidth = 2.2f;
-                s2.LegendText = "Sell";
+                s2.LegendText = "البيع";
                 PriceChartSubtext.Text = "السعر الافتراضي الحالي (لم تُسجل تغيرات سابقة)";
             }
             else
@@ -115,13 +115,13 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
                 scCost.Color = ScottPlot.Color.FromHex("#F59E0B");
                 scCost.LineWidth = 2.4f;
                 scCost.MarkerSize = 6;
-                scCost.LegendText = "Cost";
+                scCost.LegendText = "التكلفة";
 
                 var scSell = plt.Add.Scatter(dates, sells);
                 scSell.Color = ScottPlot.Color.FromHex("#10B981");
                 scSell.LineWidth = 2.4f;
                 scSell.MarkerSize = 6;
-                scSell.LegendText = "Sell";
+                scSell.LegendText = "البيع";
 
                 plt.Axes.DateTimeTicksBottom();
                 PriceChartSubtext.Text = $"عدد التغيرات المسجلة: {history.Count}";
@@ -153,6 +153,11 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
             else if (string.Equals(navigationParameter, "Reorder", StringComparison.OrdinalIgnoreCase))
             {
                 CatalogTabs.SelectedIndex = 2;
+            }
+            else if (!string.IsNullOrWhiteSpace(navigationParameter))
+            {
+                CatalogTabs.SelectedIndex = 0;
+                _vm.SearchText = navigationParameter.Trim();
             }
         });
     }
@@ -267,6 +272,15 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
         catch (Exception ex)
         {
             _appState.ShowToast($"تعذر استيراد الأصناف من الفاتورة: {ex.Message}", isError: true);
+        }
+    }
+
+    private void CatalogDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (CatalogDataGrid.SelectedItem is CatalogItem item)
+        {
+            _vm.EditItem(item);
+            OpenItemWizard();
         }
     }
 

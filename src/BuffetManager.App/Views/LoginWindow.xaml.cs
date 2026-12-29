@@ -43,8 +43,8 @@ public partial class LoginWindow : FluentWindow
             }
             else
             {
-                TitleText.Text = settings?.BuffetTitle ?? "حِسبة — بوفيه مركز تدريب المجندين";
-                SubtitleText.Text = "أدخل كلمة مرور الضابط لفتح التطبيق";
+                TitleText.Text = settings?.BuffetTitle ?? "حِسبة — إدارة الحسابات والتربيح";
+                SubtitleText.Text = "أدخل كلمة مرور المدير / المسؤول لفتح التطبيق";
                 FirstRunPanel.Visibility = Visibility.Collapsed;
                 LoginPanel.Visibility = Visibility.Visible;
                 ActionButton.Content = "دخول للنظام";

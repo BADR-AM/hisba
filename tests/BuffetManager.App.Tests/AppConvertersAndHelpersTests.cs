@@ -196,4 +196,14 @@ public class AppConvertersAndHelpersTests
         // Just confirm async check returns cleanly without throwing or blocking
         _ = await FirewallHelper.IsPortAllowedAsync(59999);
     }
+
+    [Fact]
+    public void PlainDecimalConverter_PreservesInProgressDecimalTyping()
+    {
+        var conv = new PlainDecimalConverter();
+        Assert.Same(System.Windows.Data.Binding.DoNothing, conv.ConvertBack("12.", typeof(decimal), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Same(System.Windows.Data.Binding.DoNothing, conv.ConvertBack("١٢٫", typeof(decimal), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Same(System.Windows.Data.Binding.DoNothing, conv.ConvertBack("-", typeof(decimal), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(12.5m, conv.ConvertBack("١٢٫٥", typeof(decimal), null!, System.Globalization.CultureInfo.InvariantCulture));
+    }
 }

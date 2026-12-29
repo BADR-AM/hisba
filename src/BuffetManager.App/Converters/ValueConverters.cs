@@ -69,6 +69,9 @@ public class PlainDecimalConverter : IValueConverter
         }
         var clean = new string(normalized).Replace(",", "");
 
+        if (clean.EndsWith('.') || clean is "-" or "-.")
+            return Binding.DoNothing;
+
         if (targetType == typeof(int) || targetType == typeof(int?))
         {
             if (int.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intRes))

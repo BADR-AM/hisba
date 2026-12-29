@@ -1,8 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
 
-    <DropShadowEffect x:Key="SoftCardShadow" Color="#000000" BlurRadius="16" ShadowDepth="3" Opacity="0.24" Direction="270" />
-    <DropShadowEffect x:Key="SubtleGlowBlue" Color="#10B981" BlurRadius="18" ShadowDepth="0" Opacity="0.22" />
+    <DropShadowEffect x:Key="SoftCardShadow" Color="#000000" BlurRadius="14" ShadowDepth="2" Opacity="0.12" Direction="270" />
+    <DropShadowEffect x:Key="SubtleGlowBlue" Color="#10B981" BlurRadius="18" ShadowDepth="0" Opacity="0.18" />
 
     <Style TargetType="Control">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
@@ -104,15 +105,15 @@
     </Style>
 
     <Style x:Key="StatusBannerBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="#1E10B981" />
+        <Setter Property="Background" Value="{DynamicResource StatusBannerBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="12,8" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsStatusError}" Value="True">
-                <Setter Property="Background" Value="#24EF4444" />
-                <Setter Property="BorderBrush" Value="{DynamicResource AccentRedBrush}" />
+                <Setter Property="Background" Value="{DynamicResource StatusBannerErrorBgBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -131,7 +132,7 @@
         <Setter Property="CanUserDeleteRows" Value="False" />
         <Setter Property="SelectionMode" Value="Single" />
         <Setter Property="HeadersVisibility" Value="Column" />
-        <Setter Property="RowHeight" Value="42" />
+        <Setter Property="RowHeight" Value="46" />
         <Setter Property="ColumnHeaderHeight" Value="42" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12.5" />
@@ -230,6 +231,29 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- أزرار قياسية موحدة لجميع الشاشات -->
+    <Style x:Key="PrimaryCtaButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="Background" Value="{DynamicResource AccentEmeraldButtonBrush}" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="16,0" />
+    </Style>
+
+    <Style x:Key="SuccessSaveButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="Appearance" Value="Success" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="16,0" />
+    </Style>
+
+    <Style x:Key="GridActionButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="FontSize" Value="12" />
     </Style>
 
 </ResourceDictionary>

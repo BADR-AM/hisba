@@ -136,7 +136,20 @@ public partial class MainWindow : FluentWindow
     private void ExecuteF2Shortcut()
     {
         if (!CanExecuteWindowShortcut()) return;
+        if (IsEditingTextInputFocused()) return;
         _appState.RequestNavigate("invoices", "NewInvoice");
+    }
+
+    private static bool IsEditingTextInputFocused()
+    {
+        var el = Keyboard.FocusedElement as DependencyObject;
+        while (el != null)
+        {
+            if (el is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.PasswordBox or System.Windows.Controls.Primitives.DatePickerTextBox)
+                return true;
+            el = System.Windows.Media.VisualTreeHelper.GetParent(el) ?? LogicalTreeHelper.GetParent(el);
+        }
+        return false;
     }
 
     private void ExecuteF3Shortcut()
@@ -232,39 +245,40 @@ public partial class MainWindow : FluentWindow
     {
         Dispatcher.BeginInvoke(() =>
         {
-            var serverStateLabel = _syncServer.IsRunning ? "خادم محلي نشط" : "خادم محلي متوقف";
-            Title = $"حِسبة - إدارة الحسابات والتربيح {AppStateService.AppVersion} • {serverStateLabel}";
+            Title = $"حِسبة — إدارة الحسابات والتربيح {AppStateService.AppVersion}";
             AppTitleBar.Title = Title;
             SidebarBuffetTitle.Text = _appState.BuffetTitle;
-            SidebarCycleName.Text = $"{_appState.ActiveCycleName} • {(_syncServer.IsRunning ? "متصل" : "غير متصل")}";
+            SidebarCycleName.Text = _appState.ActiveCycleName;
             StatusDot.Fill = _syncServer.IsRunning
                 ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
-                : (TryFindResource("AccentRedBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)));
-            SidebarCycleName.Foreground = _syncServer.IsRunning
-                ? (TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)))
                 : (TryFindResource("SecondaryTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)));
+            SidebarCycleName.Foreground = TryFindResource("AccentEmeraldBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81));
             SidebarFloorText.Text = $"\u2066{_appState.LiveFloorBalance:N2}\u2069 ج.م";
             SidebarDebtText.Text = $"\u2066{_appState.LiveGameyaDebt:N2}\u2069 ج.م";
-            ThemeButtonText.Text = _appState.IsDarkTheme ? "تبديل للوضع النهاري" : "تبديل للوضع الليلي";
+            ThemeButtonText.Text = _appState.IsDarkTheme ? "الوضع النهاري" : "الوضع الليلي";
 
             if (_appState.PendingInvoicesBadgeCount > 0)
             {
-                InvoicesBadgeText.Text = _appState.PendingInvoicesBadgeCount.ToString();
+                InvoicesBadgeText.Text = _appState.PendingInvoicesBadgeCount > 99 ? "99+" : _appState.PendingInvoicesBadgeCount.ToString();
                 InvoicesBadgeBorder.Visibility = Visibility.Visible;
+                NavInvoices.ToolTip = $"الفواتير والتربيح (F2) — {_appState.PendingInvoicesBadgeCount} بانتظار المراجعة";
             }
             else
             {
                 InvoicesBadgeBorder.Visibility = Visibility.Collapsed;
+                NavInvoices.ToolTip = "الفواتير والتربيح (F2)";
             }
 
             if (_appState.PendingDraftAuditsBadgeCount > 0)
             {
-                SettingsBadgeText.Text = _appState.PendingDraftAuditsBadgeCount.ToString();
-                SettingsBadgeBorder.Visibility = Visibility.Visible;
+                CyclesBadgeText.Text = _appState.PendingDraftAuditsBadgeCount > 99 ? "99+" : _appState.PendingDraftAuditsBadgeCount.ToString();
+                CyclesBadgeBorder.Visibility = Visibility.Visible;
+                NavCycles.ToolTip = $"الدورات والجرد (F7) — {_appState.PendingDraftAuditsBadgeCount} مسودة جرد";
             }
             else
             {
-                SettingsBadgeBorder.Visibility = Visibility.Collapsed;
+                CyclesBadgeBorder.Visibility = Visibility.Collapsed;
+                NavCycles.ToolTip = "الدورات والجرد (F7)";
             }
 
             UpdateFooterStatus();
@@ -287,12 +301,10 @@ public partial class MainWindow : FluentWindow
                 var ct = _toastCts.Token;
 
                 ToastText.Text = message;
-                ToastBanner.Background = new SolidColorBrush(isError
-                    ? Color.FromRgb(0x7F, 0x1D, 0x1D)
-                    : Color.FromRgb(0x06, 0x5F, 0x46));
-                ToastBanner.BorderBrush = new SolidColorBrush(isError
-                    ? Color.FromRgb(0xEF, 0x44, 0x44)
-                    : Color.FromRgb(0x10, 0xB9, 0x81));
+                ToastBanner.Background = (TryFindResource(isError ? "ToastErrorBgBrush" : "ToastSuccessBgBrush") as Brush)
+                    ?? new SolidColorBrush(isError ? Color.FromRgb(0x7F, 0x1D, 0x1D) : Color.FromRgb(0x06, 0x5F, 0x46));
+                ToastBanner.BorderBrush = (TryFindResource(isError ? "ToastErrorBorderBrush" : "ToastSuccessBorderBrush") as Brush)
+                    ?? new SolidColorBrush(isError ? Color.FromRgb(0xEF, 0x44, 0x44) : Color.FromRgb(0x10, 0xB9, 0x81));
                 ToastIcon.Symbol = isError ? SymbolRegular.ErrorCircle24 : SymbolRegular.CheckmarkCircle24;
                 ToastIcon.Foreground = new SolidColorBrush(isError
                     ? Color.FromRgb(0xFC, 0xA5, 0xA5)
@@ -333,14 +345,23 @@ public partial class MainWindow : FluentWindow
                 : $"قاعدة البيانات: SQLite نشطة ({sizeKb:N0} KB)";
 
             FooterServerText.Text = _syncServer.IsRunning
-                ? $"الخادم المحلي: Active • {_syncServer.LocalIpAddress}:{_syncServer.BoundPort}"
+                ? $"الخادم المحلي: نشط • \u2066{_syncServer.LocalIpAddress}:{_syncServer.BoundPort}\u2069"
                 : "الخادم المحلي: متوقف";
-            FooterServerText.Foreground = new SolidColorBrush(_syncServer.IsRunning
-                ? Color.FromRgb(0x34, 0xD3, 0x99)
-                : Color.FromRgb(0x94, 0xA3, 0xB8));
+            FooterServerText.Foreground = (TryFindResource(_syncServer.IsRunning ? "AccentEmeraldBrush" : "SecondaryTextBrush") as Brush)
+                ?? new SolidColorBrush(_syncServer.IsRunning ? Color.FromRgb(0x34, 0xD3, 0x99) : Color.FromRgb(0x94, 0xA3, 0xB8));
             FooterDevicesText.Text = $"الأجهزة المتصلة: {_syncServer.ConnectedClientsCount}";
-            FooterVersionText.Text = $"نظام حِسبة \u2066{AppStateService.AppVersion}\u2069 • Windows x64";
+            FooterVersionText.Text = $"نظام حِسبة \u2066{AppStateService.AppVersion}\u2069 • \u2066Windows x64\u2069";
         });
+    }
+
+    private void FooterServerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (PageHost.Content is DashboardView { DataContext: DashboardViewModel dashVm })
+        {
+            dashVm.ToggleSyncPopoverCommand.Execute(null);
+            return;
+        }
+        _appState.RequestNavigate("dashboard", "OpenQr");
     }
 
     private void NavButton_Click(object sender, RoutedEventArgs e)
@@ -459,15 +480,15 @@ public partial class MainWindow : FluentWindow
 
     private void ApplyResponsiveSidebarState()
     {
-        bool shouldCollapse = _manualCompactOverride ?? (ActualWidth > 0 && ActualWidth < 1366);
+        bool shouldCollapse = _manualCompactOverride ?? (ActualWidth > 0 && ActualWidth < 1080);
         SetSidebarCompactState(shouldCollapse);
     }
 
     private void SetSidebarCompactState(bool isCompact)
     {
         _isSidebarCollapsed = isCompact;
-        SidebarColumn.Width = isCompact ? new GridLength(68) : new GridLength(260);
-        SidebarPanel.Padding = isCompact ? new Thickness(8, 12, 8, 12) : new Thickness(14, 16, 14, 16);
+        SidebarColumn.Width = isCompact ? new GridLength(68) : new GridLength(228);
+        SidebarPanel.Padding = isCompact ? new Thickness(8, 10, 8, 10) : new Thickness(12, 12, 12, 12);
 
         var textVis = isCompact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrandText.Visibility = textVis;
@@ -503,7 +524,6 @@ public partial class MainWindow : FluentWindow
 
         AskHisbaLabel.Visibility = textVis;
         VoiceDraftLabel.Visibility = textVis;
-        CommandPaletteLabel.Visibility = textVis;
         QuickBackupText.Visibility = textVis;
         ThemeButtonText.Visibility = textVis;
 
@@ -513,15 +533,20 @@ public partial class MainWindow : FluentWindow
         Grid.SetRow(VoiceDraftButton, isCompact ? 2 : 0);
         Grid.SetColumn(VoiceDraftButton, isCompact ? 0 : 2);
 
-        var compactBtnPadding = isCompact ? new Thickness(0) : new Thickness(10, 5, 10, 5);
+        UtilityButtonsColGap.Width = isCompact ? new GridLength(0) : new GridLength(6);
+        UtilityButtonsSecondCol.Width = isCompact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        UtilityButtonsRowGap.Height = isCompact ? new GridLength(6) : new GridLength(0);
+        Grid.SetRow(ThemeToggleButton, isCompact ? 2 : 0);
+        Grid.SetColumn(ThemeToggleButton, isCompact ? 0 : 2);
+
+        var compactBtnPadding = isCompact ? new Thickness(0) : new Thickness(8, 4, 8, 4);
         AskHisbaButton.Padding = compactBtnPadding;
         VoiceDraftButton.Padding = compactBtnPadding;
-        CommandPaletteButton.Padding = compactBtnPadding;
         QuickBackupButton.Padding = compactBtnPadding;
         ThemeToggleButton.Padding = compactBtnPadding;
 
         var iconMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 10, 0);
-        var footerMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 8, 0);
+        var footerMargin = isCompact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
         NavIconDashboard.Margin = iconMargin;
         NavIconInvoices.Margin = iconMargin;
         NavIconSettlement.Margin = iconMargin;
@@ -530,13 +555,12 @@ public partial class MainWindow : FluentWindow
         NavIconReports.Margin = iconMargin;
         NavIconCycles.Margin = iconMargin;
         NavIconSettings.Margin = iconMargin;
-        AskHisbaIcon.Margin = isCompact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
-        VoiceDraftIcon.Margin = isCompact ? new Thickness(0) : new Thickness(0, 0, 6, 0);
-        CommandPaletteIcon.Margin = footerMargin;
+        AskHisbaIcon.Margin = footerMargin;
+        VoiceDraftIcon.Margin = footerMargin;
         QuickBackupIcon.Margin = footerMargin;
         ThemeToggleIcon.Margin = footerMargin;
 
-        var navPadding = isCompact ? new Thickness(2, 0, 2, 0) : new Thickness(12, 0, 12, 0);
+        var navPadding = isCompact ? new Thickness(2, 0, 2, 0) : new Thickness(10, 0, 10, 0);
         var navAlign = isCompact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         foreach (var rb in new[] { NavDashboard, NavInvoices, NavSettlement, NavReturns, NavCatalog, NavReports, NavCycles, NavSettings })
         {
@@ -546,29 +570,33 @@ public partial class MainWindow : FluentWindow
 
         if (isCompact)
         {
-            InvoicesBadgeText.Visibility = Visibility.Collapsed;
-            InvoicesBadgeBorder.Width = 7;
-            InvoicesBadgeBorder.Height = 7;
-            InvoicesBadgeBorder.Padding = new Thickness(0);
-            InvoicesBadgeBorder.Margin = new Thickness(-4, 0, 0, 12);
-            SettingsBadgeText.Visibility = Visibility.Collapsed;
-            SettingsBadgeBorder.Width = 7;
-            SettingsBadgeBorder.Height = 7;
-            SettingsBadgeBorder.Padding = new Thickness(0);
-            SettingsBadgeBorder.Margin = new Thickness(-4, 0, 0, 12);
+            InvoicesBadgeText.Visibility = Visibility.Visible;
+            InvoicesBadgeText.FontSize = 9.5;
+            InvoicesBadgeBorder.MinWidth = 16;
+            InvoicesBadgeBorder.Height = 16;
+            InvoicesBadgeBorder.Padding = new Thickness(3, 0, 3, 0);
+            InvoicesBadgeBorder.Margin = new Thickness(0, 0, 2, 0);
+            CyclesBadgeText.Visibility = Visibility.Visible;
+            CyclesBadgeText.FontSize = 9.5;
+            CyclesBadgeBorder.MinWidth = 16;
+            CyclesBadgeBorder.Height = 16;
+            CyclesBadgeBorder.Padding = new Thickness(3, 0, 3, 0);
+            CyclesBadgeBorder.Margin = new Thickness(0, 0, 2, 0);
         }
         else
         {
             InvoicesBadgeText.Visibility = Visibility.Visible;
-            InvoicesBadgeBorder.Width = double.NaN;
+            InvoicesBadgeText.FontSize = 10.5;
+            InvoicesBadgeBorder.MinWidth = 0;
             InvoicesBadgeBorder.Height = double.NaN;
             InvoicesBadgeBorder.Padding = new Thickness(5, 1, 5, 1);
             InvoicesBadgeBorder.Margin = new Thickness(0, 0, 6, 0);
-            SettingsBadgeText.Visibility = Visibility.Visible;
-            SettingsBadgeBorder.Width = double.NaN;
-            SettingsBadgeBorder.Height = double.NaN;
-            SettingsBadgeBorder.Padding = new Thickness(5, 1, 5, 1);
-            SettingsBadgeBorder.Margin = new Thickness(0, 0, 6, 0);
+            CyclesBadgeText.Visibility = Visibility.Visible;
+            CyclesBadgeText.FontSize = 10.5;
+            CyclesBadgeBorder.MinWidth = 0;
+            CyclesBadgeBorder.Height = double.NaN;
+            CyclesBadgeBorder.Padding = new Thickness(5, 1, 5, 1);
+            CyclesBadgeBorder.Margin = new Thickness(0, 0, 6, 0);
         }
 
         CollapseSidebarIcon.Symbol = isCompact ? SymbolRegular.Navigation24 : SymbolRegular.PanelRightContract24;

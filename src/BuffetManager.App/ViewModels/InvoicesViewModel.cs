@@ -586,6 +586,7 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
         var name = string.IsNullOrWhiteSpace(QuickItemName) ? SelectedCatalogItem?.Name : QuickItemName.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
+            IsStatusError = true;
             StatusMessage = "يرجى كتابة اسم الصنف أو اختياره من الكتالوج.";
             return;
         }
@@ -661,6 +662,7 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
         QuickUnitCost = 0m;
         QuickUnitsPerPack = 1;
         QuickUnitSellPrice = 0m;
+        IsStatusError = false;
         StatusMessage = string.Empty;
         NotifyQuickPreviewChanged();
     }
@@ -706,12 +708,14 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
     {
         if (!Lines.Any())
         {
+            IsStatusError = true;
             StatusMessage = "لا يمكن حفظ فاتورة فارغة — أضف صنفاً واحداً على الأقل.";
             ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
             return null;
         }
         if (SelectedSupplier == null)
         {
+            IsStatusError = true;
             StatusMessage = "يرجى اختيار المورد.";
             ValidationFailedFocusRequested?.Invoke(-1, StatusMessage);
             return null;
@@ -722,24 +726,28 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
             var l = Lines[idx];
             if (string.IsNullOrWhiteSpace(l.ItemName))
             {
+                IsStatusError = true;
                 StatusMessage = $"البند رقم {idx + 1} ينقصه اسم الصنف.";
                 ValidationFailedFocusRequested?.Invoke(idx, "ItemName");
                 return null;
             }
             if (l.Quantity <= 0m)
             {
+                IsStatusError = true;
                 StatusMessage = $"البند «{l.ItemName}» كميته يجب أن تكون أكبر من صفر.";
                 ValidationFailedFocusRequested?.Invoke(idx, "Quantity");
                 return null;
             }
             if (l.UnitCostPrice < 0m)
             {
+                IsStatusError = true;
                 StatusMessage = $"البند «{l.ItemName}» تكلفته غير صالحة.";
                 ValidationFailedFocusRequested?.Invoke(idx, "UnitCostPrice");
                 return null;
             }
             if (!IsExpenseOnly && l.PricingMode != PricingMode.ConsumableZero && l.UnitSellPrice <= 0m && l.TotalSellValue <= 0m)
             {
+                IsStatusError = true;
                 StatusMessage = $"البند «{l.ItemName}» ينقصه سعر البيع/التربيح (أو حوّله لخامة بدون تربيح).";
                 ValidationFailedFocusRequested?.Invoke(idx, "UnitSellPrice");
                 return null;

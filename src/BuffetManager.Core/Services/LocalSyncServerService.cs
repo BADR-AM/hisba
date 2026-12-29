@@ -1040,7 +1040,7 @@ public class LocalSyncServerService : IDisposable
                 .ToList();
         }
 
-        return JsonSerializer.Serialize(items.Take(100).Select(c => new
+        return JsonSerializer.Serialize(items.Take(500).Select(c => new
         {
             id = c.Id,
             name = c.Name,

@@ -24,11 +24,11 @@
                            FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
             </StackPanel>
 
-            <ui:Button Grid.Column="1" Background="#F59E0B" BorderBrush="#F59E0B" Foreground="#0F172A" Height="40" Padding="18,0"
+            <ui:Button Grid.Column="1" Style="{StaticResource PrimaryCtaButtonStyle}" Height="40" Padding="18,0"
                        VerticalAlignment="Center" Click="OpenCycleCloseWizard_Click">
                 <StackPanel Orientation="Horizontal">
-                    <ui:SymbolIcon Symbol="LockClosed24" Foreground="#0F172A" Margin="0,0,7,0" />
-                    <TextBlock Text="معالج جرد وتقفيل الدورة" FontWeight="Bold" Foreground="#0F172A" />
+                    <ui:SymbolIcon Symbol="LockClosed24" Foreground="White" Margin="0,0,7,0" />
+                    <TextBlock Text="معالج جرد وتقفيل الدورة" FontWeight="Bold" Foreground="White" />
                 </StackPanel>
             </ui:Button>
         </Grid>

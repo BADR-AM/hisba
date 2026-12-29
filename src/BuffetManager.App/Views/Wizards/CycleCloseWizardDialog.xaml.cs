@@ -65,9 +65,33 @@ public partial class CycleCloseWizardDialog : FluentWindow
 
     private void Step1Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(1); }
     private void Step2Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(2); }
-    private void Step3Header_Click(object sender, MouseButtonEventArgs e) { FlushBindings(); GoToStep(3); }
+    private void Step3Header_Click(object sender, MouseButtonEventArgs e)
+    {
+        FlushBindings();
+        if (!ValidateStep2ForAdvance()) return;
+        GoToStep(3);
+    }
     private void Prev_Click(object sender, RoutedEventArgs e) { FlushBindings(); GoToStep(_step - 1); }
-    private void Next_Click(object sender, RoutedEventArgs e) { FlushBindings(); GoToStep(_step + 1); }
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        FlushBindings();
+        if (_step == 2 && !ValidateStep2ForAdvance()) return;
+        GoToStep(_step + 1);
+    }
+
+    private bool ValidateStep2ForAdvance()
+    {
+        if (_vm.ActualClosingFloorInput < 0m)
+        {
+            ErrorText.Text = "قيمة الجرد الفعلي لا يمكن أن تكون سالبة.";
+            ActualFloorBox.Focus();
+            return false;
+        }
+        ErrorText.Text = _vm.PreviewVariance < -500m
+            ? $"تنبيه: يوجد عجز جرد كبير ({_vm.PreviewVariance:N2} ج.م) — تأكد من الرقم قبل الاعتماد النهائي."
+            : string.Empty;
+        return true;
+    }
 
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
@@ -145,6 +169,16 @@ public partial class CycleCloseWizardDialog : FluentWindow
         if (e.Key == Key.Escape)
         {
             Cancel_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && ActualFloorBox.IsKeyboardFocusWithin && _step == 2)
+        {
+            Next_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && NewCycleNameBox.IsKeyboardFocusWithin && _step == 3)
+        {
+            Confirm_Click(sender, e);
             e.Handled = true;
         }
     }

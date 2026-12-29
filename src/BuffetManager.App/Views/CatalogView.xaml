@@ -105,7 +105,8 @@
                         <DataGrid x:Name="CatalogDataGrid" Grid.Row="1" Style="{StaticResource ModernDataGridStyle}" ItemsSource="{Binding Items}" IsReadOnly="True"
                                   VirtualizingPanel.IsVirtualizing="True"
                                   VirtualizingPanel.VirtualizationMode="Recycling"
-                                  SelectionMode="Single" SelectionChanged="CatalogDataGrid_SelectionChanged">
+                                  SelectionMode="Single" SelectionChanged="CatalogDataGrid_SelectionChanged"
+                                  MouseDoubleClick="CatalogDataGrid_MouseDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم الصنف" Binding="{Binding Name}" Width="1.8*" MinWidth="130" ElementStyle="{StaticResource RtlCellStyle}" />
                                 <DataGridTextColumn x:Name="ColBarcode" Header="الباركود" Binding="{Binding Barcode, TargetNullValue='—'}" Width="115" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />

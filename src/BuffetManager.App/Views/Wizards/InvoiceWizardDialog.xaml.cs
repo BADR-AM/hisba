@@ -42,8 +42,27 @@ public partial class InvoiceWizardDialog : FluentWindow
             SyncSourceCards();
             SyncPricingCards();
             WizItemSuggestBox.ItemsSource = _vm.FilterCatalogItems(string.Empty);
+            _vm.ValidationFailedFocusRequested += OnValidationFailedFocusRequested;
             GoToStep(initialStep);
         };
+        Unloaded += (_, _) => _vm.ValidationFailedFocusRequested -= OnValidationFailedFocusRequested;
+    }
+
+    private void OnValidationFailedFocusRequested(int lineIndex, string key)
+    {
+        WizardErrorText.Text = _vm.StatusMessage;
+        if (lineIndex < 0 && !string.IsNullOrWhiteSpace(key))
+            WizardErrorText.Text = key;
+
+        if (string.Equals(key, "QuickItemName", StringComparison.Ordinal))
+            WizItemSuggestBox.Focus();
+        else if (string.Equals(key, "QuickQty", StringComparison.Ordinal))
+            WizQtyBox.Focus();
+        else if (lineIndex >= 0 || string.Equals(key, "Lines", StringComparison.Ordinal))
+        {
+            GoToStep(2);
+            WizItemSuggestBox.Focus();
+        }
     }
 
     private void GoToStep(int step)
@@ -234,6 +253,7 @@ public partial class InvoiceWizardDialog : FluentWindow
 
             var lastDate = _vm.InvoiceDate;
             var lastType = _vm.SourceType;
+            var lastSupplier = _vm.SelectedSupplier;
             var saved = await _vm.SaveInvoiceCoreAsync();
             if (saved == null)
             {
@@ -244,9 +264,11 @@ public partial class InvoiceWizardDialog : FluentWindow
             _vm.ClearForm();
             _vm.InvoiceDate = lastDate;
             _vm.SourceType = lastType;
+            if (lastSupplier != null)
+                _vm.SelectedSupplier = _vm.Suppliers.FirstOrDefault(s => s.Id == lastSupplier.Id) ?? _vm.SelectedSupplier;
             SyncSourceCards();
             SyncPricingCards();
-            GoToStep(1);
+            GoToStep(_vm.SelectedSupplier != null ? 2 : 1);
             WizardErrorText.Text = string.Empty;
             _appState.ShowToast("تم حفظ الفاتورة — جاهز لإدخال الفاتورة التالية.");
         }
@@ -348,16 +370,26 @@ public partial class InvoiceWizardDialog : FluentWindow
         {
             if (_step == 3 && _vm.EditingInvoiceId == 0)
                 SaveAndAddAnother_Click(sender, e);
+            else if (_vm.Lines.Count > 0 && _vm.EditingInvoiceId == 0)
+            {
+                GoToStep(3);
+                SaveAndAddAnother_Click(sender, e);
+            }
             else
-                Next_Click(sender, e);
+                WizardErrorText.Text = "أضف بنداً واحداً على الأقل في الخطوة 2 قبل الحفظ.";
             e.Handled = true;
         }
         else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
             if (_step == 3)
                 Save_Click(sender, e);
+            else if (_vm.Lines.Count > 0)
+            {
+                GoToStep(3);
+                Save_Click(sender, e);
+            }
             else
-                Next_Click(sender, e);
+                WizardErrorText.Text = "أضف بنداً واحداً على الأقل في الخطوة 2 قبل الحفظ.";
             e.Handled = true;
         }
     }

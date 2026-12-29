@@ -142,9 +142,9 @@
                                 </Grid.ColumnDefinitions>
                                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="من:" VerticalAlignment="Center" Margin="0,0,6,4" />
-                                    <DatePicker SelectedDate="{Binding ProfitFromDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="36" />
+                                    <DatePicker SelectedDate="{Binding ProfitFromDate}" Margin="0,0,10,4" Height="36" />
                                     <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,6,4" />
-                                    <DatePicker SelectedDate="{Binding ProfitToDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="36" />
+                                    <DatePicker SelectedDate="{Binding ProfitToDate}" Margin="0,0,10,4" Height="36" />
                                     <ui:Button Content="احسب" Appearance="Primary" Height="36" Margin="0,0,6,4" Command="{Binding GenerateAllReportsCommand}" />
                                     <ui:Button Content="الشهر المحدد" Appearance="Secondary" Height="36" Margin="0,0,6,4" Command="{Binding SetProfitPeriodThisMonthCommand}" />
                                     <ui:Button Content="الدورة كاملة" Appearance="Secondary" Height="36" Margin="0,0,6,4" Command="{Binding SetProfitPeriodWholeCycleCommand}" />
@@ -343,9 +343,9 @@
                             <StackPanel>
                                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
                                     <TextBlock Text="من:" VerticalAlignment="Center" Margin="0,0,6,4" />
-                                    <DatePicker SelectedDate="{Binding GameyaFromDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="34" />
+                                    <DatePicker SelectedDate="{Binding GameyaFromDate}" Margin="0,0,10,4" Height="34" />
                                     <TextBlock Text="إلى:" VerticalAlignment="Center" Margin="0,0,6,4" />
-                                    <DatePicker SelectedDate="{Binding GameyaToDate}" FlowDirection="LeftToRight" Margin="0,0,10,4" Height="34" />
+                                    <DatePicker SelectedDate="{Binding GameyaToDate}" Margin="0,0,10,4" Height="34" />
                                     <ui:Button Content="تصفية الكشف" Appearance="Primary" Height="34" Margin="0,0,6,4" Command="{Binding GenerateAllReportsCommand}" />
                                     <ui:Button Content="عرض الكل" Appearance="Secondary" Height="34" Margin="0,0,0,4" Command="{Binding ClearGameyaDateFilterCommand}" />
                                 </WrapPanel>
@@ -582,11 +582,10 @@
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource ModernCardStyle}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.1">
-                                <controls:FinancialPillars3DControl Height="260"
-                                                                    FloorValue="{Binding PillarsFloorValue}"
-                                                                    NetCashValue="{Binding PillarsNetCashValue}"
-                                                                    NetProfitValue="{Binding PillarsNetProfitValue}"
-                                                                    GameyaDebtValue="{Binding PillarsGameyaDebtValue}" />
+                                <StackPanel>
+                                    <TextBlock Text="أركان الوضع المالي للدورة (2D)" FontSize="14" FontWeight="Bold" Margin="0,0,0,8" />
+                                    <scott:WpfPlot x:Name="FinancialPillarsPlot" Height="235" FlowDirection="LeftToRight" />
+                                </StackPanel>
                             </Border>
                         </Grid>
 

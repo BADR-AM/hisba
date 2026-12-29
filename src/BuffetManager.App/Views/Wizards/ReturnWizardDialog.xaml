@@ -234,7 +234,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />
                     <ui:Button x:Name="NextBtn" Content="التالي: القيم والتأثير" Appearance="Primary" Height="38" Padding="20,0" FontWeight="Bold" Click="Next_Click" />
-                    <ui:Button x:Name="SaveBtn" Content="حفظ المرتجع" Appearance="Danger" Height="38" Padding="22,0" FontWeight="Bold" Click="Save_Click" Visibility="Collapsed" />
+                    <ui:Button x:Name="SaveBtn" Content="حفظ المرتجع" Appearance="Primary" Height="38" Padding="22,0" FontWeight="Bold" Click="Save_Click" Visibility="Collapsed" />
                 </StackPanel>
             </Grid>
         </Border>

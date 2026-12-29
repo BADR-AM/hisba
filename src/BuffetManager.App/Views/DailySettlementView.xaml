@@ -34,12 +34,12 @@
                         <TextBlock Text="خطوات تسوية اليوم" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,0,12" />
 
                         <TextBlock Text="1. تاريخ التقفيل" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                        <DatePicker SelectedDate="{Binding SelectedDate}" Height="38" FlowDirection="LeftToRight" Margin="0,0,0,12" />
+                        <DatePicker SelectedDate="{Binding SelectedDate}" Height="38" Margin="0,0,0,12" />
 
                         <TextBlock Text="2. إجمالي مبيعات اليوم (حسب الجرد / الدرج)" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,2" />
                         <TextBlock Text="المبيعات المخصومة من رصيد الأرضية المتربحة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6" />
                         <ui:TextBox x:Name="FloorSalesBox"
-                                    Text="{Binding FloorSalesDeducted, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}"
+                                    Text="{Binding FloorSalesDeducted, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}"
                                     helpers:EnterKeyTraversalBehavior.IsEnabled="True"
                                     helpers:EnterKeyTraversalBehavior.NextTarget="{Binding ElementName=SettlementNotesBox}"
                                     FlowDirection="LeftToRight" TextAlignment="Center"
@@ -225,13 +225,13 @@
                             <DataGridTextColumn Header="صافي الكاش المستلم" Binding="{Binding NetCashCollected, StringFormat=N2}" Width="1.05*" MinWidth="98" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn Header="الأرضية بعد" Binding="{Binding FloorAfter, StringFormat=N2}" Width="*" MinWidth="92" ElementStyle="{StaticResource LtrCellStyle}" />
                             <DataGridTextColumn x:Name="ColGameyaDebt" Header="دين الجمعية بعد" Binding="{Binding GameyaDebtAfter, StringFormat=N2}" Width="*" MinWidth="92" ElementStyle="{StaticResource LtrCellStyle}" Visibility="Collapsed" />
-                            <DataGridTemplateColumn Header="إجراءات" Width="125">
+                            <DataGridTemplateColumn Header="إجراءات" Width="136">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                            <ui:Button Content="تعديل" Appearance="Secondary" MinHeight="30" Padding="10,4" Margin="0,0,4,0"
                                                        Click="EditSettlementRow_Click" />
-                                            <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
+                                            <ui:Button Content="حذف" Appearance="Danger" MinHeight="30" Padding="10,4"
                                                        Click="DeleteSettlementRow_Click" />
                                         </StackPanel>
                                     </DataTemplate>

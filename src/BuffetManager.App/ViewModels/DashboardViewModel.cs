@@ -97,7 +97,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private ObservableCollection<DashboardAlertItem> _activeAlerts = new();
     [ObservableProperty] private bool _hasActiveAlerts;
     [ObservableProperty] private int _activeAlertsCount;
-    [ObservableProperty] private bool _isAlertsExpanded = true;
+    [ObservableProperty] private bool _isAlertsExpanded;
     [ObservableProperty] private bool _isAlertsLoading;
 
     // Cycle Intelligence Engine (#26 — موجز حِسبة الذكي لليوم)

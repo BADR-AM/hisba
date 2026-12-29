@@ -34,6 +34,7 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
         RenderCycleComparisonPlot();
         RenderLifecyclePlot();
         RenderWhatIfPlot();
+        RenderFinancialPillarsPlot();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -50,6 +51,11 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             Dispatcher.InvokeAsync(RenderLifecyclePlot);
         else if (e.PropertyName == nameof(ReportsViewModel.WhatIfResult))
             Dispatcher.InvokeAsync(RenderWhatIfPlot);
+        else if (e.PropertyName is nameof(ReportsViewModel.PillarsFloorValue)
+                 or nameof(ReportsViewModel.PillarsNetCashValue)
+                 or nameof(ReportsViewModel.PillarsNetProfitValue)
+                 or nameof(ReportsViewModel.PillarsGameyaDebtValue))
+            Dispatcher.InvokeAsync(RenderFinancialPillarsPlot);
     }
 
     private void OnAppStateChanged()
@@ -59,7 +65,46 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             RenderCycleComparisonPlot();
             RenderLifecyclePlot();
             RenderWhatIfPlot();
+            RenderFinancialPillarsPlot();
         });
+    }
+
+    private void RenderFinancialPillarsPlot()
+    {
+        if (FinancialPillarsPlot == null) return;
+        var plt = FinancialPillarsPlot.Plot;
+        plt.Clear();
+        ScottPlotThemeHelper.ApplyTheme(FinancialPillarsPlot, _appState.IsDarkTheme);
+
+        var values = new[]
+        {
+            (double)_vm.PillarsFloorValue,
+            (double)_vm.PillarsNetCashValue,
+            (double)_vm.PillarsNetProfitValue,
+            (double)_vm.PillarsGameyaDebtValue
+        };
+        var labels = new[] { "الأرضية", "الكاش", "الربح", "الجمعية" };
+        var posColors = new[] { "#38BDF8", "#06B6D4", "#10B981", "#F59E0B" };
+
+        var bars = new List<ScottPlot.Bar>(4);
+        var ticks = new List<ScottPlot.Tick>(4);
+        for (int i = 0; i < 4; i++)
+        {
+            var hex = values[i] < 0 ? "#EF4444" : posColors[i];
+            bars.Add(new ScottPlot.Bar
+            {
+                Position = i,
+                Value = values[i],
+                FillColor = ScottPlot.Color.FromHex(hex)
+            });
+            ticks.Add(new ScottPlot.Tick(i, labels[i]));
+        }
+
+        plt.Add.Bars(bars);
+        plt.Add.HorizontalLine(0, width: 1.2f, color: ScottPlot.Color.FromHex("#64748B"));
+        plt.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericManual(ticks.ToArray());
+        plt.Axes.AutoScale();
+        FinancialPillarsPlot.Refresh();
     }
 
     private void RenderLifecyclePlot()
@@ -85,14 +130,14 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             sBase.Color = ScottPlot.Color.FromHex("#94A3B8");
             sBase.LineWidth = 2.0f;
             sBase.LinePattern = ScottPlot.LinePattern.Dashed;
-            sBase.LegendText = "Historical Baseline";
+            sBase.LegendText = "المتوسط التاريخي";
         }
 
         var sActual = plt.Add.Scatter(days, actual);
         sActual.Color = ScottPlot.Color.FromHex("#10B981");
         sActual.LineWidth = 2.6f;
         sActual.MarkerSize = 5;
-        sActual.LegendText = "Active Cycle Sales";
+        sActual.LegendText = "مبيعات الدورة";
 
         if (snap.CashAnomalies.Count > 0)
         {
@@ -105,7 +150,7 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             var anomMarkers = plt.Add.Markers(anomX, anomY);
             anomMarkers.Color = ScottPlot.Color.FromHex("#EF4444");
             anomMarkers.MarkerSize = 9;
-            anomMarkers.LegendText = "Cash Anomaly";
+            anomMarkers.LegendText = "انحراف نقدي";
         }
 
         plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
@@ -131,12 +176,12 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
         sBase.Color = ScottPlot.Color.FromHex("#64748B");
         sBase.LineWidth = 1.8f;
         sBase.LinePattern = ScottPlot.LinePattern.Dashed;
-        sBase.LegendText = "Baseline";
+        sBase.LegendText = "الأساس";
 
         var sSim = plt.Add.Scatter(days, sim.SimulatedCumulativeProfit.ToArray());
         sSim.Color = ScottPlot.Color.FromHex("#38BDF8");
         sSim.LineWidth = 2.4f;
-        sSim.LegendText = "Simulated";
+        sSim.LegendText = "المحاكاة";
 
         plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
         plt.Axes.AutoScale();
@@ -168,7 +213,7 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
             bars.Add(new ScottPlot.Bar { Position = x + 0, Value = (double)rows[i].TotalSales, FillColor = salesColor });
             bars.Add(new ScottPlot.Bar { Position = x + 1, Value = (double)rows[i].NetProfit, FillColor = profitColor });
             bars.Add(new ScottPlot.Bar { Position = x + 2, Value = (double)rows[i].WasteAmount, FillColor = wasteColor });
-            ticks.Add(new ScottPlot.Tick(x + 1, $"C{i + 1} ({rows[i].ActiveDaysCount}d)"));
+            ticks.Add(new ScottPlot.Tick(x + 1, $"د{i + 1} ({rows[i].ActiveDaysCount}ي)"));
         }
 
         plt.Add.Bars(bars);
@@ -176,9 +221,9 @@ public partial class ReportsView : UserControl, IAsyncLoadable, IKeyboardShortcu
 
         plt.Legend.IsVisible = true;
         plt.Legend.ManualItems.Clear();
-        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "Sales", FillColor = salesColor });
-        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "Net Profit", FillColor = profitColor });
-        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "Waste", FillColor = wasteColor });
+        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "المبيعات", FillColor = salesColor });
+        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "صافي الربح", FillColor = profitColor });
+        plt.Legend.ManualItems.Add(new ScottPlot.LegendItem { LabelText = "الهالك", FillColor = wasteColor });
         plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
 
         plt.Axes.Margins(bottom: 0);

@@ -44,12 +44,12 @@
                            HorizontalAlignment="Center"
                            TextAlignment="Center" />
                 <TextBlock Text="حِسبتك صح، وأرباحك أوضح"
-                           FontSize="12.5" FontWeight="SemiBold"
-                           Foreground="#10B981"
+                           FontSize="12.5" FontWeight="Medium"
+                           Foreground="{DynamicResource AccentEmeraldBrush}"
                            HorizontalAlignment="Center"
                            Margin="0,2,0,4" />
                 <TextBlock x:Name="SubtitleText"
-                           Text="أدخل كلمة مرور الضابط للمتابعة"
+                           Text="أدخل كلمة مرور المدير / المسؤول للمتابعة"
                            FontSize="13.5"
                            Foreground="{DynamicResource SecondaryTextBrush}"
                            HorizontalAlignment="Center"

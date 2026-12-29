@@ -5,8 +5,8 @@
                  xmlns:controls="clr-namespace:BuffetManager.App.Controls"
                  Title="حِسبة — إدارة الحسابات والتربيح"
                  Icon="pack://application:,,,/Resources/Hisba.ico"
-                 Width="1180"
-                 Height="670"
+                 Width="1280"
+                 Height="740"
                  MinWidth="980"
                  MinHeight="600"
                  WindowStartupLocation="CenterScreen"
@@ -24,14 +24,14 @@
     <Window.Resources>
         <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
             <Setter Property="GroupName" Value="NavGroup" />
-            <Setter Property="Height" Value="46" />
-            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Margin" Value="0,2" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="10,0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -75,20 +75,37 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="حِسبة — إدارة الحسابات والتربيح" FlowDirection="RightToLeft" />
+        <ui:TitleBar x:Name="AppTitleBar" Grid.Row="0" Title="حِسبة — إدارة الحسابات والتربيح" FlowDirection="RightToLeft">
+            <ui:TitleBar.TrailingContent>
+                <ui:Button x:Name="HeaderCommandPaletteButton"
+                           Appearance="Secondary"
+                           Height="26"
+                           Padding="10,0"
+                           Margin="8,0"
+                           FontSize="11.5"
+                           AutomationProperties.Name="لوحة الأوامر والبحث السريع"
+                           ToolTip="لوحة الأوامر والبحث السريع (Ctrl+K)"
+                           Click="CommandPaletteButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Search24" FontSize="13" Margin="0,0,6,0" />
+                        <TextBlock Text="بحث سريع (Ctrl+K)" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ui:Button>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
 
         <Grid Grid.Row="1" FlowDirection="RightToLeft">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn" Width="260" />
+                <ColumnDefinition x:Name="SidebarColumn" Width="228" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- القائمة الجانبية اليمنى (260px) -->
+            <!-- القائمة الجانبية اليمنى (228px) -->
             <Border x:Name="SidebarPanel" Grid.Column="0"
                     Background="{DynamicResource SidebarBgBrush}"
                     BorderBrush="{DynamicResource CardBorderBrush}"
                     BorderThickness="0,0,1,0"
-                    Padding="14,16">
+                    Padding="12,12">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -116,9 +133,11 @@
                         <ui:Button x:Name="CollapseSidebarButton"
                                    Grid.Row="0"
                                    Grid.Column="2"
+                                   AutomationProperties.Name="طي أو توسيع القائمة الجانبية"
                                    ToolTip="طي / توسيع القائمة الجانبية"
                                    Appearance="Transparent"
-                                   Padding="5"
+                                   MinWidth="32" MinHeight="32"
+                                   Padding="6"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Click="ToggleSidebarButton_Click">
@@ -127,27 +146,17 @@
                     </Grid>
 
                     <!-- ContextBadge -->
-                    <Border x:Name="SidebarContextCard" Grid.Row="1" Margin="0,0,0,14" Padding="12" CornerRadius="12"
+                    <Border x:Name="SidebarContextCard" Grid.Row="1" Margin="0,0,0,10" Padding="10" CornerRadius="10"
                             Background="{DynamicResource CardBgBrush}"
                             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock x:Name="SidebarBuffetTitle" Text="بوفيه مركز تدريب المجندين"
-                                       FontWeight="Bold" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"
+                                       FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource PrimaryTextBrush}"
                                        TextTrimming="CharacterEllipsis" />
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
-                                <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Ellipse.Triggers>
-                                        <EventTrigger RoutedEvent="Loaded">
-                                            <BeginStoryboard>
-                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:1.1" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Ellipse.Triggers>
-                                </Ellipse>
-                                <TextBlock x:Name="SidebarCycleName" Text="دورة 12-2026 • متصل" FontSize="11.5"
-                                           Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,6">
+                                <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{DynamicResource AccentEmeraldBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarCycleName" Text="دورة 12-2026" FontSize="11.5"
+                                           Foreground="{DynamicResource AccentEmeraldBrush}" FontWeight="Medium" />
                             </StackPanel>
 
                             <Border Background="{DynamicResource CardAltBgBrush}" CornerRadius="8" Padding="9,7"
@@ -196,7 +205,7 @@
                                 </Grid>
                             </RadioButton>
 
-                            <RadioButton x:Name="NavInvoices" Style="{StaticResource SidebarNavButtonStyle}" Tag="invoices" ToolTip="الفواتير والتربيح (F2)" Click="NavButton_Click">
+                            <RadioButton x:Name="NavInvoices" Style="{StaticResource SidebarNavButtonStyle}" Tag="invoices" AutomationProperties.Name="الفواتير والتربيح (F2)" ToolTip="الفواتير والتربيح (F2)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -206,7 +215,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ui:SymbolIcon x:Name="NavIconInvoices" Grid.Column="0" Symbol="Receipt24" FontSize="18" Margin="0,0,10,0" />
                                     <TextBlock x:Name="NavLabelInvoices" Grid.Column="1" Text="الفواتير والتربيح" VerticalAlignment="Center" />
-                                    <Border x:Name="InvoicesBadgeBorder" Grid.Column="2" Background="#EF4444" CornerRadius="10" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <Border x:Name="InvoicesBadgeBorder" Grid.Column="2" Background="{DynamicResource ErrorTextBrush}" CornerRadius="9" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
                                         <TextBlock x:Name="InvoicesBadgeText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="White" />
                                     </Border>
                                     <Border x:Name="NavShortcutInvoices" Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
@@ -279,7 +288,7 @@
 
                             <TextBlock x:Name="NavSection3" Text="النظام والحوكمة" Style="{StaticResource SectionLabelStyle}" />
 
-                            <RadioButton x:Name="NavCycles" Style="{StaticResource SidebarNavButtonStyle}" Tag="cycles" ToolTip="الدورات والجرد (F7)" Click="NavButton_Click">
+                            <RadioButton x:Name="NavCycles" Style="{StaticResource SidebarNavButtonStyle}" Tag="cycles" AutomationProperties.Name="الدورات والجرد (F7)" ToolTip="الدورات والجرد (F7)" Click="NavButton_Click">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -289,8 +298,8 @@
                                     </Grid.ColumnDefinitions>
                                     <ui:SymbolIcon x:Name="NavIconCycles" Grid.Column="0" Symbol="CalendarClock24" FontSize="18" Margin="0,0,10,0" />
                                     <TextBlock x:Name="NavLabelCycles" Grid.Column="1" Text="الدورات والجرد" VerticalAlignment="Center" />
-                                    <Border x:Name="SettingsBadgeBorder" Grid.Column="2" Background="#06B6D4" CornerRadius="10" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                        <TextBlock x:Name="SettingsBadgeText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                    <Border x:Name="CyclesBadgeBorder" Grid.Column="2" Background="{DynamicResource AccentCyanBrush}" CornerRadius="9" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                        <TextBlock x:Name="CyclesBadgeText" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="White" />
                                     </Border>
                                     <Border x:Name="NavShortcutCycles" Grid.Column="3" Style="{StaticResource ShortcutBadgeStyle}">
                                         <TextBlock Text="F7" FontSize="10.5" Foreground="{DynamicResource ShortcutBadgeTextBrush}" FlowDirection="LeftToRight" />
@@ -316,8 +325,8 @@
                     </ScrollViewer>
 
                     <!-- SidebarFooter -->
-                    <StackPanel Grid.Row="3">
-                        <Grid x:Name="AiButtonsGrid" Margin="0,0,0,8">
+                    <StackPanel Grid.Row="3" Margin="0,6,0,0">
+                        <Grid x:Name="AiButtonsGrid" Margin="0,0,0,6">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition x:Name="AiButtonsRowGap" Height="0" />
@@ -333,11 +342,12 @@
                                        HorizontalContentAlignment="Center"
                                        Appearance="Primary"
                                        Click="AskHisbaButton_Click"
+                                       AutomationProperties.Name="اسأل حِسبة (Ctrl+I)"
                                        ToolTip="اسأل حِسبة — المساعد المالي المحلي (Ctrl+I)"
                                        Height="34">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <ui:SymbolIcon x:Name="AskHisbaIcon" Symbol="ChatSparkle24" Margin="0,0,6,0" />
-                                    <TextBlock x:Name="AskHisbaLabel" Text="اسأل حِسبة" FontSize="11.5" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="AskHisbaLabel" Text="اسأل حِسبة" FontSize="11.5" FontWeight="Medium" />
                                 </StackPanel>
                             </ui:Button>
                             <ui:Button x:Name="VoiceDraftButton" Grid.Row="0" Grid.Column="2"
@@ -345,6 +355,7 @@
                                        HorizontalContentAlignment="Center"
                                        Appearance="Secondary"
                                        Click="VoiceDraftButton_Click"
+                                       AutomationProperties.Name="إملاء صوتي (Ctrl+M)"
                                        ToolTip="الإملاء الصوتي العربي للمراجعة (Ctrl+M)"
                                        Height="34">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -354,46 +365,45 @@
                             </ui:Button>
                         </Grid>
 
-                        <ui:Button x:Name="CommandPaletteButton"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Center"
-                                   Appearance="Secondary"
-                                   Click="CommandPaletteButton_Click"
-                                   ToolTip="لوحة الأوامر والبحث السريع (Ctrl+K)"
-                                   Height="34"
-                                   Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <ui:SymbolIcon x:Name="CommandPaletteIcon" Symbol="Search24" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,8,0" />
-                                <TextBlock x:Name="CommandPaletteLabel" Text="أوامر سريعة (Ctrl+K)" FontSize="12" />
-                            </StackPanel>
-                        </ui:Button>
+                        <Grid x:Name="UtilityButtonsGrid">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition x:Name="UtilityButtonsRowGap" Height="0" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="UtilityButtonsColGap" Width="6" />
+                                <ColumnDefinition x:Name="UtilityButtonsSecondCol" Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:Button x:Name="QuickBackupButton" Grid.Row="0" Grid.Column="0"
+                                       HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
+                                       Appearance="Secondary"
+                                       Click="QuickBackupButton_Click"
+                                       AutomationProperties.Name="نسخ احتياطي سريع"
+                                       ToolTip="نسخ احتياطي سريع"
+                                       Height="34">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <ui:SymbolIcon x:Name="QuickBackupIcon" Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="QuickBackupText" Text="نسخ احتياطي" FontSize="11.5" />
+                                </StackPanel>
+                            </ui:Button>
 
-                        <ui:Button x:Name="QuickBackupButton"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Center"
-                                   Appearance="Secondary"
-                                   Click="QuickBackupButton_Click"
-                                   ToolTip="نسخ احتياطي سريع"
-                                   Height="36"
-                                   Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <ui:SymbolIcon x:Name="QuickBackupIcon" Symbol="Database24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
-                                <TextBlock x:Name="QuickBackupText" Text="نسخ احتياطي سريع" />
-                            </StackPanel>
-                        </ui:Button>
-
-                        <ui:Button x:Name="ThemeToggleButton"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Center"
-                                   Appearance="Secondary"
-                                   Click="ThemeToggleButton_Click"
-                                   ToolTip="تبديل المظهر (ليلي / نهاري)"
-                                   Height="36">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <ui:SymbolIcon x:Name="ThemeToggleIcon" Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
-                                <TextBlock x:Name="ThemeButtonText" Text="تبديل للوضع النهاري" />
-                            </StackPanel>
-                        </ui:Button>
+                            <ui:Button x:Name="ThemeToggleButton" Grid.Row="0" Grid.Column="2"
+                                       HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
+                                       Appearance="Secondary"
+                                       Click="ThemeToggleButton_Click"
+                                       AutomationProperties.Name="تبديل المظهر الليلي أو النهاري"
+                                       ToolTip="تبديل المظهر (ليلي / نهاري)"
+                                       Height="34">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <ui:SymbolIcon x:Name="ThemeToggleIcon" Symbol="WeatherMoon24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="ThemeButtonText" Text="الوضع النهاري" FontSize="11.5" />
+                                </StackPanel>
+                            </ui:Button>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -417,8 +427,8 @@
                         Margin="8,0,8,8"
                         Padding="16,10"
                         CornerRadius="10"
-                        Background="#065F46"
-                        BorderBrush="#10B981"
+                        Background="{DynamicResource ToastSuccessBgBrush}"
+                        BorderBrush="{DynamicResource ToastSuccessBorderBrush}"
                         BorderThickness="1.5"
                         Effect="{StaticResource SoftCardShadow}"
                         Visibility="Collapsed"
@@ -448,15 +458,18 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,18,0">
-                    <Ellipse Width="7" Height="7" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentEmeraldBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
                     <TextBlock x:Name="FooterDbText" Text="قاعدة البيانات: SQLite نشطة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </StackPanel>
 
-                <TextBlock Grid.Column="1" x:Name="FooterServerText" Text="الخادم المحلي: Active • 127.0.0.1:8080" FontSize="11.5" Foreground="#10B981" Margin="0,0,18,0" />
+                <ui:Button Grid.Column="1" Appearance="Transparent" Padding="6,2" Margin="0,0,14,0"
+                           Click="FooterServerButton_Click" ToolTip="فتح كود QR وربط تطبيق الموبايل" Cursor="Hand">
+                    <TextBlock x:Name="FooterServerText" Text="الخادم المحلي: نشط • 127.0.0.1:8080" FontSize="11.5" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                </ui:Button>
 
-                <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <TextBlock Grid.Column="2" x:Name="FooterDevicesText" Text="الأجهزة المتصلة: 0" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
 
-                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.3.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" />
+                <TextBlock Grid.Column="4" x:Name="FooterVersionText" Text="نظام حِسبة v4.4.0 • Windows x64" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft" VerticalAlignment="Center" />
             </Grid>
         </Border>
     </Grid>

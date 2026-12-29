@@ -134,16 +134,24 @@ public partial class DailySettlementView : UserControl, IAsyncLoadable, IKeyboar
             return;
         }
 
-        var confirmed = _dialogs.Confirm(
-            $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
-            $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
-            $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
-            $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
-            "تأكيد التقفيل الليلي",
-            MessageBoxImage.Question,
-            MessageBoxResult.Yes);
+        bool needsConfirm = _vm.PreviewNetCashCollected < 0m
+            || _vm.SelectedDate.Date != DateTime.Today
+            || _vm.SettlementHistory.Any(s => s.Date.Date == _vm.SelectedDate.Date);
 
-        if (confirmed)
-            await _vm.SaveSettlementCommand.ExecuteAsync(null);
+        if (needsConfirm)
+        {
+            var confirmed = _dialogs.Confirm(
+                $"هل أنت متأكد من اعتماد وترحيل التقفيل الليلي ليوم {_vm.SelectedDate:yyyy-MM-dd}؟\n" +
+                $"المبيعات المخصومة: {_vm.FloorSalesDeducted:N2} ج.م\n" +
+                $"صافي الكاش المستلم: {_vm.PreviewNetCashCollected:N2} ج.م\n" +
+                $"الأرضية الجديدة: {_vm.PreviewFloorAfter:N2} ج.م",
+                "تأكيد التقفيل الليلي",
+                MessageBoxImage.Question,
+                MessageBoxResult.Yes);
+            if (!confirmed)
+                return;
+        }
+
+        await _vm.SaveSettlementCommand.ExecuteAsync(null);
     }
 }

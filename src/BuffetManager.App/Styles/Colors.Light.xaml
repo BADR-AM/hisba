@@ -2,10 +2,10 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- لوحة الألوان المعتمدة (Brand Identity v1.2 — Light Slate عالي التباين WCAG >= 4.5:1) -->
-    <Color x:Key="AccentEmeraldColor">#059669</Color>
-    <Color x:Key="AccentEmeraldHoverColor">#047857</Color>
+    <Color x:Key="AccentEmeraldColor">#047857</Color>
+    <Color x:Key="AccentEmeraldHoverColor">#065F46</Color>
     <Color x:Key="AccentEmeraldButtonColor">#047857</Color>
-    <Color x:Key="AccentBlueColor">#0284C7</Color>
+    <Color x:Key="AccentBlueColor">#0369A1</Color>
     <Color x:Key="AccentGreenColor">#047857</Color>
     <Color x:Key="AccentAmberColor">#B45309</Color>
     <Color x:Key="AccentRedColor">#B91C1C</Color>
@@ -31,8 +31,16 @@
     <SolidColorBrush x:Key="PrimaryTextBrush" Color="#0F172A" />
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="#475569" />
     <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SidebarFloorBrush" Color="#059669" />
+    <SolidColorBrush x:Key="SidebarFloorBrush" Color="#047857" />
     <SolidColorBrush x:Key="ErrorTextBrush" Color="#B91C1C" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#B45309" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#047857" />
+    <SolidColorBrush x:Key="StatusBannerBgBrush" Color="#DCFCE7" />
+    <SolidColorBrush x:Key="StatusBannerErrorBgBrush" Color="#FEE2E2" />
+    <SolidColorBrush x:Key="ToastSuccessBgBrush" Color="#065F46" />
+    <SolidColorBrush x:Key="ToastSuccessBorderBrush" Color="#047857" />
+    <SolidColorBrush x:Key="ToastErrorBgBrush" Color="#991B1B" />
+    <SolidColorBrush x:Key="ToastErrorBorderBrush" Color="#B91C1C" />
     <SolidColorBrush x:Key="ShortcutBadgeBgBrush" Color="#E2E8F0" />
     <SolidColorBrush x:Key="ShortcutBadgeTextBrush" Color="#334155" />
 

@@ -77,10 +77,20 @@ public partial class GameyaPaymentDialog : FluentWindow
             Cancel_Click(sender, e);
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter && (AmountBox.IsKeyboardFocusWithin || ReceiptRefBox.IsKeyboardFocusWithin))
+        else if (e.Key == Key.Enter && NotesBox.IsKeyboardFocusWithin)
         {
             FlushInputBindings();
             Save_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && AmountBox.IsKeyboardFocusWithin)
+        {
+            ReceiptRefBox.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && ReceiptRefBox.IsKeyboardFocusWithin)
+        {
+            NotesBox.Focus();
             e.Handled = true;
         }
     }

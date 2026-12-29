@@ -157,17 +157,17 @@
 
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="آخر تكلفة شراء (ج.م)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding DefaultCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding DefaultCostPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Margin="12,0,0,0" MinWidth="175" Visibility="{Binding IsUnitBased, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="عدد الوحدات بالعبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" Margin="12,0,0,0" MinWidth="195" Visibility="{Binding IsConsumable, Converter={StaticResource InvBoolToVis}}">
                                 <TextBlock Text="سعر بيع الوحدة / العبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                <ui:TextBox Text="{Binding DefaultUnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
+                                <ui:TextBox Text="{Binding DefaultUnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}" FlowDirection="LeftToRight" TextAlignment="Center" Height="40" FontSize="15" FontWeight="Bold" />
                             </StackPanel>
                         </Grid>
                     </Border>

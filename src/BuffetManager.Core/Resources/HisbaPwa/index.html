@@ -2,27 +2,27 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#0F172A" />
 <link rel="manifest" href="/hisba-sync/manifest.json" />
 <link rel="icon" href="/hisba-sync/icon.svg" type="image/svg+xml" />
 <title>حِسبة | الموبايل الميداني (PWA)</title>
 <style>
   :root {
-    --bg: #0F172A; --card: #111827; --sidebar: #0E1524; --border: #1E293B;
+    --bg: #0F172A; --card: #111827; --sidebar: #0E1524; --border: #24324B;
     --em: #10B981; --amb: #F59E0B; --cyan: #06B6D4; --red: #EF4444;
     --txt: #FFFFFF; --sub: #94A3B8;
   }
   * { box-sizing: border-box; font-family: 'Inter', 'Readex Pro', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--txt); padding: 14px 14px 76px; }
-  .wrap { max-width: 520px; margin: 0 auto; }
-  .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  .brand { font-size: 20px; font-weight: 800; color: var(--em); }
-  .badge { font-size: 11.5px; padding: 5px 10px; border-radius: 99px; background: rgba(16,185,129,.15); color: var(--em); border: 1px solid rgba(16,185,129,.4); }
+  body { margin: 0; background: var(--bg); color: var(--txt); padding: 14px 14px 92px; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+  .brand { font-size: 19px; font-weight: 800; color: var(--em); }
+  .badge { font-size: 11.5px; padding: 5px 10px; border-radius: 99px; background: rgba(16,185,129,.15); color: var(--em); border: 1px solid rgba(16,185,129,.4); white-space: nowrap; }
   .badge.err { background: rgba(239,68,68,.15); color: #F87171; border-color: rgba(239,68,68,.4); }
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
-  .tab { background: var(--card); color: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
-  .tab.active { background: var(--em); color: #fff; border-color: var(--em); }
+  .tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--sidebar); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,0.35); }
+  .tab { background: var(--card); color: var(--sub); border: 1px solid var(--border); border-radius: 10px; padding: 10px 4px; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .tab.active { background: #047857; color: #fff; border-color: #10B981; }
   .pane { display: none; }
   .pane.active { display: block; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
@@ -31,18 +31,25 @@
   .val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .em { color: var(--em); } .amb { color: var(--amb); } .cyan { color: var(--cyan); }
   label { display: block; font-size: 12.5px; color: var(--sub); margin: 10px 0 5px; }
-  select, input[type=text], input[type=number] { width: 100%; background: #0B1120; color: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px; }
+  select, input[type=text], input[type=number] { width: 100%; background: #0B1120; color: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px; min-height: 42px; }
   .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--txt); margin-top: 10px; }
-  .btn { width: 100%; background: var(--em); color: #fff; border: 0; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; margin-top: 12px; cursor: pointer; }
+  .btn { width: 100%; background: #047857; color: #fff; border: 0; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; margin-top: 12px; cursor: pointer; min-height: 46px; }
   .btn.sec { background: #1E293B; }
   .btn:disabled { opacity: .55; }
   .msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--em); text-align: center; }
   .msg.err { color: #F87171; }
-  .item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 8px; }
-  .qty-input { width: 78px !important; text-align: center; padding: 6px !important; font-variant-numeric: tabular-nums; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 8px; }
+  .qty-ctrl { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .step-btn { width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--border); background: #1E293B; color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .qty-input { width: 62px !important; text-align: center; padding: 6px !important; font-variant-numeric: tabular-nums; min-height: 42px !important; }
   .barcode-bar { display: flex; gap: 6px; margin-bottom: 10px; align-items: stretch; flex-wrap: wrap; }
-  .btn-sec { background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 13px; }
+  .btn-sec { background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-weight: 700; cursor: pointer; font-family: inherit; font-size: 13px; min-height: 42px; }
   .bind-card { margin-top: 8px; padding: 10px; border-radius: 10px; background: #0f172a; border: 1px solid #f59e0b; display: none; }
+  .sticky-search { position: sticky; top: 0; z-index: 10; background: var(--card); padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
+  .audit-summary-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); margin: 10px 0 4px; font-size: 12.5px; font-weight: 700; color: #34D399; }
+  .camera-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; border: 2px dashed #38bdf8; background: rgba(56,189,248,0.10); color: #38bdf8; border-radius: 12px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+  .preview-box { margin-top: 10px; display: none; text-align: center; }
+  .preview-box img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; border: 1px solid var(--border); background: #0B1120; }
 </style>
 <script src="/hisba-sync/html5-qrcode.min.js" defer></script>
 </head>
@@ -76,28 +83,17 @@
     <div id="reconnectText" style="font-size:13px;font-weight:700;color:#fbbf24;margin-bottom:8px">
       تعذر الوصول لبرنامج حِسبة — تأكد من اتصال الواي فاي وتشغيل البرنامج، أو أعد مسح رمز QR إذا تغيّر عنوان الراوتر.
     </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <input id="manualTokenInput" type="text" placeholder="أو الصق رمز الجلسة الجديد هنا..." style="flex:1;direction:ltr" />
+      <button type="button" class="btn-sec" onclick="applyManualToken()">تفعيل</button>
+    </div>
     <button type="button" class="btn-sec" style="width:100%" onclick="retryConnectionNow()">إعادة المحاولة الآن</button>
-  </div>
-
-  <div class="tabs">
-    <button class="tab active" onclick="switchTab('photoPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-      <span>تصوير فاتورة</span>
-    </button>
-    <button class="tab" onclick="switchTab('auditPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
-      <span>جرد سريع</span>
-    </button>
-    <button class="tab" onclick="switchTab('summaryPane', this)" style="display:flex;align-items:center;justify-content:center;gap:6px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-      <span>ملخص اليوم</span>
-    </button>
   </div>
 
   <!-- الشاشة 1: تصوير فاتورة -->
   <div id="photoPane" class="pane active">
     <div class="card">
-      <div style="font-weight:700;margin-bottom:6px">إرسال فاتورة / صورة لجهاز الضابط</div>
+      <div style="font-weight:700;margin-bottom:8px">إرسال فاتورة / صورة لجهاز المكتب</div>
       <label>نوع الفاتورة</label>
       <select id="srcType">
         <option value="1">فاتورة جمعية (آجل)</option>
@@ -105,7 +101,15 @@
         <option value="3">مصروف تشغيلي (بدون بضاعة)</option>
       </select>
       <label>صورة الفاتورة (حد أقصى 5 MB)</label>
-      <input id="photo" type="file" accept="image/*" capture="environment" style="color:var(--sub)" />
+      <input id="photo" type="file" accept="image/*" capture="environment" style="display:none" onchange="onInvoicePhotoPicked(event)" />
+      <button type="button" class="camera-cta" onclick="document.getElementById('photo').click()">
+        <span>📷</span>
+        <span id="photoPickerLabel">التقط أو اختر صورة الفاتورة</span>
+      </button>
+      <div id="photoPreviewWrap" class="preview-box">
+        <img id="photoPreviewImg" alt="معاينة صورة الفاتورة" />
+        <button type="button" class="btn-sec" style="margin-top:6px;width:100%;color:#F87171;border-color:#7F1D1D" onclick="clearPickedPhoto()">مسح الصورة واختيار غيرها</button>
+      </div>
       <label>ملاحظة أو بيان مختصر</label>
       <input id="note" type="text" placeholder="مثلاً: فاتورة الجمعية رقم 3..." />
       <label class="chk">
@@ -114,6 +118,11 @@
       </label>
       <button id="sendBtn" class="btn" onclick="sendInvoicePhoto()">إرسال الفاتورة الآن</button>
       <div id="statusMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">حالة آخر الفواتير المرسلة</div>
+      <div id="recentPhotoList"><div style="color:var(--sub);font-size:12.5px">لا توجد مرسلات حديثة</div></div>
     </div>
   </div>
 
@@ -126,6 +135,7 @@
         <button type="button" class="btn-sec" style="flex:1" onclick="document.getElementById('barcodePhotoInput').click()">📷 مسح باركود (تصوير)</button>
         <button id="liveBarcodeBtn" type="button" class="btn-sec" style="display:none" onclick="toggleLiveBarcodeScanner()">🎥 كاميرا مباشرة</button>
       </div>
+      <div id="liveCameraHint" style="font-size:11.5px;color:var(--sub);margin-bottom:6px"></div>
       <div id="liveQrRegion" style="display:none;margin-bottom:8px;border-radius:10px;overflow:hidden"></div>
       <div style="display:flex;gap:6px;margin-bottom:8px">
         <input id="manualBarcodeInput" type="text" placeholder="أدخل الباركود يدوياً أو بماسح..." style="margin:0;flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupManualBarcode();}" />
@@ -134,20 +144,33 @@
       <div id="barcodeStatusMsg" class="msg" style="margin-bottom:8px"></div>
       <div id="bindBarcodeCard" class="bind-card">
         <div style="font-size:13px;font-weight:700;color:#fbbf24;margin-bottom:6px">باركود غير مسجل: <span id="pendingBindCode" style="direction:ltr;display:inline-block"></span></div>
+        <input id="bindCatalogFilter" type="text" placeholder="صفّ القائمة بكتابة اسم الصنف..." oninput="filterBindCatalogSelect()" style="margin-bottom:6px" />
         <select id="bindCatalogSelect" style="margin-bottom:8px"></select>
         <div style="display:flex;gap:6px">
           <button type="button" class="btn" style="margin:0;flex:1" onclick="confirmBindBarcode()">ربط وإضافة +1 للجرد</button>
           <button type="button" class="btn-sec" onclick="closeBindBarcodeCard()">إلغاء</button>
         </div>
       </div>
-      <label>بحث في الكتالوج</label>
-      <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف أو الباركود..." oninput="scheduleCatalogSearch()" />
-      <div id="catalogList" style="max-height:240px;overflow-y:auto;margin-top:8px"></div>
+
+      <div class="sticky-search">
+        <input id="catalogSearch" type="text" placeholder="ابحث باسم الصنف أو الباركود..." oninput="scheduleCatalogSearch()" />
+        <div id="catalogLimitHint" style="display:none;font-size:11.5px;color:#fbbf24;margin-top:4px"></div>
+        <div class="audit-summary-bar">
+          <span id="auditSummaryText">تم جرد 0 صنف • التقدير: 0.00 ج.م</span>
+          <button type="button" class="btn-sec" style="padding:4px 8px;min-height:30px;font-size:11.5px;color:#F87171;border-color:#7F1D1D" onclick="clearAuditDraft()">مسح المسودة</button>
+        </div>
+      </div>
+
+      <div id="catalogList" style="margin-top:4px"></div>
+
       <label>إجمالي الجرد الفعلي المقدر (ج.م)</label>
-      <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700" />
+      <div style="display:flex;gap:6px;align-items:center">
+        <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700;flex:1" oninput="isManualFloor=true" />
+        <button type="button" class="btn-sec" onclick="isManualFloor=false;recomputeAuditEstimate()">حساب تلقائي</button>
+      </div>
       <label>اسم القائم بالجرد / ملاحظات</label>
       <input id="auditNotes" type="text" placeholder="مثلاً: جرد نهاية اليوم..." />
-      <button id="auditBtn" class="btn" onclick="submitAuditDraft()">إرسال مسودة الجرد لجهاز الضابط</button>
+      <button id="auditBtn" class="btn" onclick="submitAuditDraft()">إرسال مسودة الجرد للمراجعة</button>
       <div id="auditMsg" class="msg"></div>
     </div>
   </div>
@@ -163,10 +186,26 @@
 
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px">آخر المرسلات والعمليات</div>
-      <div id="recentList" style="color:var(--sub);font-size:13px">لا توجد مرسلات بعد</div>
+      <div id="recentList"><div style="color:var(--sub);font-size:12.5px">لا توجد مرسلات حديثة</div></div>
     </div>
   </div>
 </div>
+
+<!-- شريط التنقل السفلي الثابت (منطقة الإبهام) -->
+<nav class="tabs" aria-label="التنقل الرئيسي">
+  <button class="tab active" onclick="switchTab('photoPane', this)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <span>تصوير فاتورة</span>
+  </button>
+  <button class="tab" onclick="switchTab('auditPane', this)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+    <span>جرد سريع</span>
+  </button>
+  <button class="tab" onclick="switchTab('summaryPane', this)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+    <span>ملخص اليوم</span>
+  </button>
+</nav>
 
 <script>
 const URL_TOKEN = __HISBA_SESSION_TOKEN__;
@@ -178,16 +217,37 @@ const getToken = () => {
 };
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const fmt = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
+
+const DRAFT_STORAGE_KEY = 'hisba_audit_draft_v1';
 const auditCounts = {};
 const auditPriceMap = {};
+let isManualFloor = false;
+let bindCatalogAllItems = [];
 let catalogAbort = null;
 let catalogDebounce = null;
+let tokenExpired = false;
+let statusTimer = null;
+let wsBackoffMs = 5000;
+let wsReconnectTimer = null;
+let pickedPhotoPreviewUrl = null;
+
+try {
+  const saved = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || '{}');
+  if (saved && typeof saved === 'object') {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v !== '' && !isNaN(Number(v))) auditCounts[k] = String(v);
+    }
+  }
+} catch {}
+
+function saveAuditDraftLocally() {
+  try { localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(auditCounts)); } catch {}
+}
+
 function scheduleCatalogSearch() {
   clearTimeout(catalogDebounce);
   catalogDebounce = setTimeout(loadCatalog, 220);
 }
-let tokenExpired = false;
-let statusTimer = null;
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/hisba-sync/sw.js').catch(() => {});
@@ -216,20 +276,34 @@ function hideReconnectBanner() {
 function setTokenExpiredUi(targetMsgEl) {
   tokenExpired = true;
   if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   try { localStorage.removeItem('hisba_session_token'); } catch {}
   const b = document.getElementById('wsBadge');
   b.textContent = '● الجلسة منتهية — امسح QR';
   b.classList.add('err');
-  showReconnectBanner('انتهت صلاحية الجلسة أو أُعيد تشغيل البرنامج — يُرجى مسح رمز QR الجديد من شاشة حِسبة.');
+  showReconnectBanner('انتهت صلاحية الجلسة أو أُعيد تشغيل البرنامج — امسح رمز QR الجديد أو الصق الرمز يدوياً أدناه.');
   if (targetMsgEl) {
     targetMsgEl.textContent = 'انتهت صلاحية رمز الجلسة — يُرجى إعادة مسح كود QR من شاشة حِسبة.';
     targetMsgEl.classList.add('err');
   }
 }
 
+function applyManualToken() {
+  const inp = document.getElementById('manualTokenInput');
+  const t = inp ? inp.value.trim() : '';
+  if (!t) return;
+  try { localStorage.setItem('hisba_session_token', t); } catch {}
+  tokenExpired = false;
+  wsBackoffMs = 5000;
+  if (!statusTimer) statusTimer = setInterval(fetchStatus, 10000);
+  fetchStatus();
+  connectWs();
+}
+
 function retryConnectionNow() {
+  wsBackoffMs = 5000;
   if (tokenExpired) {
-    showReconnectBanner('رمز الجلسة منتهٍ — افتح كاميرا الجوال وامسح رمز QR من شاشة حِسبة.');
+    fetchStatus(true);
     return;
   }
   fetchStatus();
@@ -242,18 +316,22 @@ function applyData(d) {
   document.getElementById('debt').textContent = fmt(d.currentGameyaDebt);
   document.getElementById('cash').textContent = fmt(d.todayNetCash);
   document.getElementById('profit').textContent = fmt(d.monthNetProfit);
-  const list = document.getElementById('recentList');
-  if (d.recentInbox && d.recentInbox.length) {
-    list.innerHTML = d.recentInbox.map(x => `<div class="item"><span>${esc(x.note)}</span><span>${esc(x.time)} • ${x.processed ? 'تم الاعتماد' : 'قيد المراجعة'}</span></div>`).join('');
-  }
+  const html = (d.recentInbox && d.recentInbox.length)
+    ? d.recentInbox.map(x => `<div class="item"><span>${esc(x.note)}</span><span style="color:${x.processed ? '#34D399' : '#fbbf24'};white-space:nowrap">${esc(x.time)} • ${x.processed ? 'تم الاعتماد' : 'قيد المراجعة'}</span></div>`).join('')
+    : '<div style="color:var(--sub);font-size:12.5px">لا توجد مرسلات حديثة</div>';
+  const list1 = document.getElementById('recentPhotoList');
+  const list2 = document.getElementById('recentList');
+  if (list1) list1.innerHTML = html;
+  if (list2) list2.innerHTML = html;
 }
 
-async function fetchStatus() {
-  if (tokenExpired) return;
+async function fetchStatus(forceCheck = false) {
+  if (tokenExpired && !forceCheck) return;
   try {
     const r = await fetch('/api/status', { headers: { 'X-Hisba-Token': getToken() } });
     if (r.status === 401) { setTokenExpiredUi(); return; }
     if (r.ok) {
+      tokenExpired = false;
       hideReconnectBanner();
       applyData(await r.json());
     }
@@ -264,10 +342,14 @@ async function fetchStatus() {
 
 function connectWs() {
   if (tokenExpired) return;
+  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   const badge = document.getElementById('wsBadge');
+  let opened = false;
   try {
     const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?token=' + encodeURIComponent(getToken()));
     ws.onopen = () => {
+      opened = true;
+      wsBackoffMs = 5000;
       if (!tokenExpired) {
         badge.textContent = '● متصل';
         badge.classList.remove('err');
@@ -276,13 +358,42 @@ function connectWs() {
     };
     ws.onmessage = e => { try { applyData(JSON.parse(e.data)); } catch {} };
     ws.onclose = () => {
-      if (!tokenExpired) {
-        badge.textContent = '● جاري إعادة الاتصال...';
-        badge.classList.add('err');
-        setTimeout(connectWs, 5000);
+      if (tokenExpired) return;
+      if (!opened) {
+        // Probe /api/status once to detect 401 token expiry instead of spamming WS retries into 429 rate-limit
+        fetchStatus(true);
       }
+      badge.textContent = '● جاري إعادة الاتصال...';
+      badge.classList.add('err');
+      wsReconnectTimer = setTimeout(connectWs, wsBackoffMs);
+      wsBackoffMs = Math.min(30000, Math.round(wsBackoffMs * 1.6));
     };
   } catch {}
+}
+
+function onInvoicePhotoPicked(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  const wrap = document.getElementById('photoPreviewWrap');
+  const img = document.getElementById('photoPreviewImg');
+  const lbl = document.getElementById('photoPickerLabel');
+  if (!file) return;
+  if (pickedPhotoPreviewUrl) { try { URL.revokeObjectURL(pickedPhotoPreviewUrl); } catch {} }
+  pickedPhotoPreviewUrl = URL.createObjectURL(file);
+  if (img) img.src = pickedPhotoPreviewUrl;
+  if (wrap) wrap.style.display = 'block';
+  if (lbl) lbl.textContent = 'تغيير الصورة المختارة';
+}
+
+function clearPickedPhoto() {
+  const input = document.getElementById('photo');
+  const wrap = document.getElementById('photoPreviewWrap');
+  const img = document.getElementById('photoPreviewImg');
+  const lbl = document.getElementById('photoPickerLabel');
+  if (input) input.value = '';
+  if (img) img.src = '';
+  if (wrap) wrap.style.display = 'none';
+  if (lbl) lbl.textContent = 'التقط أو اختر صورة الفاتورة';
+  if (pickedPhotoPreviewUrl) { try { URL.revokeObjectURL(pickedPhotoPreviewUrl); } catch {} pickedPhotoPreviewUrl = null; }
 }
 
 function compressImage(file) {
@@ -338,7 +449,7 @@ async function sendInvoicePhoto() {
       return;
     }
     msg.textContent = data.message || 'تم الإرسال بنجاح!';
-    document.getElementById('photo').value = '';
+    clearPickedPhoto();
     document.getElementById('note').value = '';
     fetchStatus();
   } catch {
@@ -349,9 +460,30 @@ async function sendInvoicePhoto() {
   }
 }
 
+function stepAuditItem(id, delta) {
+  const cur = Number(auditCounts[id] || 0);
+  const next = Math.max(0, Math.round((cur + delta) * 10) / 10);
+  auditCounts[id] = next > 0 ? String(next) : '';
+  const inp = document.querySelector(`.qty-input[data-id="${id}"]`);
+  if (inp) inp.value = auditCounts[id];
+  saveAuditDraftLocally();
+  recomputeAuditEstimate();
+}
+
+function clearAuditDraft() {
+  for (const k of Object.keys(auditCounts)) delete auditCounts[k];
+  document.querySelectorAll('.qty-input').forEach(el => el.value = '');
+  isManualFloor = false;
+  const floorInput = document.getElementById('auditActualFloor');
+  if (floorInput) floorInput.value = '';
+  saveAuditDraftLocally();
+  recomputeAuditEstimate();
+}
+
 async function loadCatalog() {
   const q = document.getElementById('catalogSearch').value.trim();
   const list = document.getElementById('catalogList');
+  const limitHint = document.getElementById('catalogLimitHint');
   const msg = document.getElementById('auditMsg');
   if (catalogAbort) { try { catalogAbort.abort(); } catch {} }
   catalogAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -366,19 +498,34 @@ async function loadCatalog() {
       return;
     }
     const items = await r.json();
+    if (limitHint) {
+      if (items.length >= 500 && !q) {
+        limitHint.textContent = 'تظهر أول 500 نتيجة — استخدم مربع البحث للوصول السريع لأي صنف.';
+        limitHint.style.display = 'block';
+      } else {
+        limitHint.style.display = 'none';
+      }
+    }
     if (!items.length) {
       list.innerHTML = '<div style="text-align:center;padding:12px;color:var(--sub);font-size:12.5px">لا توجد أصناف مطابقة</div>';
+      recomputeAuditEstimate();
       return;
     }
     list.innerHTML = items.map(it => {
-      auditPriceMap[it.id] = Number(it.defaultSellPrice || 0);
-      const val = auditCounts[it.id] ?? '';
+      const id = Number(it.id);
+      auditPriceMap[id] = Number(it.defaultSellPrice || 0);
+      const val = auditCounts[id] ?? '';
       const bcTag = it.barcode ? ` • <span style="direction:ltr;display:inline-block">${esc(it.barcode)}</span>` : '';
       return `<div class="item">
         <div><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--sub)">${esc(it.categoryName)} • بيع: ${Number(it.defaultSellPrice).toFixed(2)}${bcTag}</div></div>
-        <input type="number" step="0.5" min="0" class="qty-input" value="${esc(val)}" placeholder="الكمية" oninput="auditCounts[${Number(it.id)}]=this.value;recomputeAuditEstimate()" data-id="${Number(it.id)}" />
+        <div class="qty-ctrl">
+          <button type="button" class="step-btn" aria-label="إنقاص الكمية" onclick="stepAuditItem(${id}, -1)">−</button>
+          <input type="number" step="0.5" min="0" class="qty-input" value="${esc(val)}" placeholder="0" oninput="auditCounts[${id}]=this.value;saveAuditDraftLocally();recomputeAuditEstimate()" data-id="${id}" />
+          <button type="button" class="step-btn" aria-label="زيادة الكمية" onclick="stepAuditItem(${id}, 1)">+</button>
+        </div>
       </div>`;
     }).join('');
+    recomputeAuditEstimate();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     if (msg) { msg.textContent = 'تعذر الاتصال بالخادم لتحديث الكتالوج'; msg.classList.add('err'); }
@@ -387,13 +534,21 @@ async function loadCatalog() {
 
 function recomputeAuditEstimate() {
   let total = 0;
+  let countedCount = 0;
   for (const [id, qty] of Object.entries(auditCounts)) {
     const n = Number(qty || 0);
     const sell = Number(auditPriceMap[id] || 0);
-    if (n > 0 && sell > 0) total += n * sell;
+    if (n > 0) {
+      countedCount++;
+      if (sell > 0) total += n * sell;
+    }
+  }
+  const summaryEl = document.getElementById('auditSummaryText');
+  if (summaryEl) {
+    summaryEl.textContent = `تم جرد ${countedCount} صنف • التقدير: ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`;
   }
   const floorInput = document.getElementById('auditActualFloor');
-  if (floorInput) {
+  if (floorInput && !isManualFloor) {
     floorInput.value = total > 0 ? total.toFixed(2) : '';
   }
 }
@@ -425,9 +580,7 @@ async function submitAuditDraft() {
     }
     msg.textContent = data.message || 'تم إرسال مسودة الجرد بنجاح!';
     document.getElementById('auditNotes').value = '';
-    document.getElementById('auditActualFloor').value = '';
-    for (const k of Object.keys(auditCounts)) delete auditCounts[k];
-    document.querySelectorAll('.qty-input').forEach(el => el.value = '');
+    clearAuditDraft();
     fetchStatus();
   } catch {
     msg.textContent = 'تعذر إرسال الجرد — تأكد من الاتصال بالشبكة';
@@ -440,10 +593,15 @@ async function submitAuditDraft() {
 let liveQrScanner = null;
 let pendingUnboundBarcode = '';
 
-if (window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+(function initCameraCapability() {
   const lb = document.getElementById('liveBarcodeBtn');
-  if (lb) lb.style.display = 'inline-block';
-}
+  const hint = document.getElementById('liveCameraHint');
+  if (window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (lb) lb.style.display = 'inline-block';
+  } else if (hint) {
+    hint.textContent = 'المتصفح على الشبكة المحلية (HTTP) يفتح الكاميرا عبر زر التصوير «📷 مسح باركود» أعلاه.';
+  }
+})();
 
 function normalizeBarcodeJs(raw) {
   if (!raw) return '';
@@ -463,11 +621,14 @@ async function onBarcodePhotoPicked(ev) {
 
   let decoded = '';
   if (typeof Html5Qrcode !== 'undefined') {
+    const region = document.getElementById('liveQrRegion');
+    const wasHidden = region && region.style.display === 'none';
     try {
       const qr = new Html5Qrcode('liveQrRegion');
       decoded = await qr.scanFile(file, false);
       try { qr.clear(); } catch {}
     } catch { decoded = ''; }
+    if (wasHidden && region) region.style.display = 'none';
   }
 
   decoded = normalizeBarcodeJs(decoded);
@@ -476,7 +637,6 @@ async function onBarcodePhotoPicked(ev) {
     return;
   }
 
-  // مسار بديل على الخادم عبر ZXing.Net إذا التقط الهاتف صورة بزاوية أو إضاءة صعبة
   try {
     const dataUrl = await compressImage(file);
     if (dataUrl && dataUrl.length * 0.75 > 5 * 1024 * 1024) {
@@ -585,8 +745,9 @@ function applyScannedItemMatch(item, code) {
   const st = document.getElementById('barcodeStatusMsg');
   st.classList.remove('err');
   const nextQty = Number(auditCounts[item.id] || 0) + 1;
-  auditCounts[item.id] = nextQty;
+  auditCounts[item.id] = String(nextQty);
   auditPriceMap[item.id] = Number(item.defaultSellPrice || 0);
+  saveAuditDraftLocally();
   recomputeAuditEstimate();
   const man = document.getElementById('manualBarcodeInput');
   if (man) man.value = '';
@@ -595,19 +756,34 @@ function applyScannedItemMatch(item, code) {
   st.textContent = `✔ تم التعرف على «${item.name}» (${code}) — الكمية بالجرد: ${nextQty}`;
 }
 
+function renderBindCatalogOptions(list) {
+  const sel = document.getElementById('bindCatalogSelect');
+  if (!sel) return;
+  sel.innerHTML = list.map(it => `<option value="${Number(it.id)}">${esc(it.name)}</option>`).join('');
+}
+
+function filterBindCatalogSelect() {
+  const q = (document.getElementById('bindCatalogFilter')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? bindCatalogAllItems.filter(it => (it.name || '').toLowerCase().includes(q))
+    : bindCatalogAllItems;
+  renderBindCatalogOptions(filtered);
+}
+
 async function openBindBarcodeCard(code) {
   pendingUnboundBarcode = code;
   document.getElementById('pendingBindCode').textContent = code;
   const st = document.getElementById('barcodeStatusMsg');
   st.textContent = 'باركود جديد: اختر الصنف لربطه به مرة واحدة.';
   st.classList.remove('err');
+  const filterInp = document.getElementById('bindCatalogFilter');
+  if (filterInp) filterInp.value = '';
 
-  const sel = document.getElementById('bindCatalogSelect');
   try {
     const r = await fetch('/api/catalog', { headers: { 'X-Hisba-Token': getToken() } });
     if (r.ok) {
-      const items = await r.json();
-      sel.innerHTML = items.map(it => `<option value="${Number(it.id)}">${esc(it.name)}</option>`).join('');
+      bindCatalogAllItems = await r.json();
+      renderBindCatalogOptions(bindCatalogAllItems);
     }
   } catch {}
   document.getElementById('bindBarcodeCard').style.display = 'block';

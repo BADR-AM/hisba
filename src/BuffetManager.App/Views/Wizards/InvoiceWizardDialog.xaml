@@ -131,7 +131,7 @@
 
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="تاريخ الفاتورة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
-                                    <DatePicker SelectedDate="{Binding InvoiceDate}" Height="38" FlowDirection="LeftToRight" />
+                                    <DatePicker SelectedDate="{Binding InvoiceDate}" Height="38" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="4">
@@ -168,8 +168,7 @@
             </ScrollViewer>
 
             <!-- STEP 2: Simple Line Editor + Clean List -->
-            <ScrollViewer x:Name="Step2Panel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-            <Grid>
+            <Grid x:Name="Step2Panel" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="12" />
@@ -223,7 +222,7 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="الكمية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                 <ui:TextBox x:Name="WizQtyBox"
-                                            Text="{Binding QuickQty, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}"
+                                            Text="{Binding QuickQty, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}"
                                             helpers:EnterKeyTraversalBehavior.IsEnabled="True"
                                             helpers:EnterKeyTraversalBehavior.NextTarget="{Binding ElementName=WizCostBox}"
                                             FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
@@ -232,7 +231,7 @@
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="التكلفة للوحدة/العبوة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4" />
                                 <ui:TextBox x:Name="WizCostBox"
-                                            Text="{Binding QuickUnitCost, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}"
+                                            Text="{Binding QuickUnitCost, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}"
                                             KeyDown="WizCostBox_KeyDown"
                                             FlowDirection="LeftToRight" TextAlignment="Center" Height="38" />
                             </StackPanel>
@@ -287,7 +286,7 @@
                             <StackPanel Grid.Column="0" Margin="0,0,10,0" Visibility="{Binding QuickIsUnitBased, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="عدد الوحدات بالعبوة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
                                 <ui:TextBox x:Name="WizUnitsBox" Width="115"
-                                            Text="{Binding QuickUnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}"
+                                            Text="{Binding QuickUnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}"
                                             helpers:EnterKeyTraversalBehavior.IsEnabled="True"
                                             helpers:EnterKeyTraversalBehavior.NextTarget="{Binding ElementName=WizSellBox}"
                                             FlowDirection="LeftToRight" TextAlignment="Center" Height="36" />
@@ -296,7 +295,7 @@
                             <StackPanel Grid.Column="1" Margin="0,0,10,0" Visibility="{Binding QuickIsConsumable, Converter={StaticResource InvBoolToVis}}">
                                 <TextBlock Text="سعر بيع الوحدة / العبوة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,3" />
                                 <ui:TextBox x:Name="WizSellBox" Width="140"
-                                            Text="{Binding QuickUnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}"
+                                            Text="{Binding QuickUnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged, Delay=100}"
                                             KeyDown="WizSellBox_KeyDown"
                                             FlowDirection="LeftToRight" TextAlignment="Center" Height="36" />
                             </StackPanel>
@@ -387,7 +386,6 @@
                     </Grid>
                 </Border>
             </Grid>
-            </ScrollViewer>
 
             <!-- STEP 3: Final Impact Review -->
             <Grid x:Name="Step3Panel" Visibility="Collapsed">
@@ -478,7 +476,7 @@
                 <ui:Button Grid.Column="0" Content="إلغاء" Appearance="Secondary" Height="38" Padding="18,0" Click="Cancel_Click" />
 
                 <TextBlock x:Name="WizardErrorText" Grid.Column="1" Text="" Foreground="{DynamicResource ErrorTextBrush}"
-                           FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" TextTrimming="CharacterEllipsis" />
+                           FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" TextWrapping="Wrap" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <ui:Button x:Name="PrevBtn" Content="السابق" Appearance="Secondary" Height="38" Padding="18,0" Margin="0,0,8,0" Click="Prev_Click" Visibility="Collapsed" />

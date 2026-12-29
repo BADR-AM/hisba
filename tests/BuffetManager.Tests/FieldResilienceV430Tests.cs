@@ -382,4 +382,49 @@ public class FieldResilienceV430Tests
             SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
         }
     }
+
+    [Fact]
+    public async Task LocalSyncServer_ApiCatalog_ReturnsMoreThan100Items_UpTo500()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaCatalogLimit_{Guid.NewGuid():N}.db");
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+                var cat = new ItemCategory { Name = "تصنيف عام" };
+                db.ItemCategories.Add(cat);
+                await db.SaveChangesAsync();
+
+                for (int i = 1; i <= 140; i++)
+                {
+                    db.CatalogItems.Add(new CatalogItem
+                    {
+                        Name = $"صنف اختبار {i:000}",
+                        NormalizedName = GeminiInvoiceScannerService.NormalizeArabic($"صنف اختبار {i:000}"),
+                        CategoryId = cat.Id,
+                        IsActive = true
+                    });
+                }
+                await db.SaveChangesAsync();
+            }
+
+            using var server = new LocalSyncServerService(factory);
+            server.Start(0);
+            using var http = new HttpClient();
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{server.BoundPort}/api/catalog");
+            req.Headers.Add("X-Hisba-Token", server.SessionToken);
+            var resp = await http.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+            var json = await resp.Content.ReadAsStringAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            Assert.True(doc.RootElement.GetArrayLength() >= 140);
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+        }
+    }
 }

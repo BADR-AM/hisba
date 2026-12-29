@@ -140,7 +140,27 @@ public partial class InvoiceScanReviewDialog : FluentWindow
         }
     }
 
-    private void ApproveAndTransfer_Click(object sender, RoutedEventArgs e)
+    public bool DirectSaveRequested { get; private set; }
+    private bool _isImagePaneCollapsed;
+
+    private void ToggleImagePane_Click(object sender, RoutedEventArgs e)
+    {
+        _isImagePaneCollapsed = !_isImagePaneCollapsed;
+        ImagePaneBorder.Visibility = _isImagePaneCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        ImageColumn.Width = _isImagePaneCollapsed ? new GridLength(0) : new GridLength(0.88, GridUnitType.Star);
+        ImageSplitterColumn.Width = _isImagePaneCollapsed ? new GridLength(0) : new GridLength(12);
+        ToggleImagePaneBtn.Content = _isImagePaneCollapsed ? "عرض الصورة" : "إخفاء الصورة";
+    }
+
+    private void DirectSaveNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ValidateReadyToProceed()) return;
+        DirectSaveRequested = true;
+        DialogResult = true;
+        Close();
+    }
+
+    private bool ValidateReadyToProceed()
     {
         if (_vm.IsCatalogImportMode)
         {
@@ -153,12 +173,9 @@ public partial class InvoiceScanReviewDialog : FluentWindow
                     System.Windows.MessageBoxImage.Information,
                     System.Windows.MessageBoxResult.OK,
                     System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
-                return;
+                return false;
             }
-
-            DialogResult = true;
-            Close();
-            return;
+            return true;
         }
 
         if (_vm.HasTotalMismatchAlert && !_vm.MismatchAcknowledged)
@@ -170,9 +187,16 @@ public partial class InvoiceScanReviewDialog : FluentWindow
                 System.Windows.MessageBoxImage.Warning,
                 System.Windows.MessageBoxResult.OK,
                 System.Windows.MessageBoxOptions.RtlReading | System.Windows.MessageBoxOptions.RightAlign);
-            return;
+            return false;
         }
 
+        return true;
+    }
+
+    private void ApproveAndTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ValidateReadyToProceed()) return;
+        DirectSaveRequested = false;
         DialogResult = true;
         Close();
     }

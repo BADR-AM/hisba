@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace BuffetManager.App.Views;
 
-public partial class SettingsView : UserControl, IAsyncLoadable
+public partial class SettingsView : UserControl, IAsyncLoadable, IKeyboardShortcutHandler
 {
     private readonly SettingsViewModel _vm;
     private readonly AppStateService _appState;
@@ -31,6 +31,22 @@ public partial class SettingsView : UserControl, IAsyncLoadable
     }
 
     public Task LoadAsync() => _vm.LoadAsync();
+
+    public void FocusPrimaryInput(string? navigationParameter = null)
+    {
+        if (string.Equals(navigationParameter, "Backup", StringComparison.OrdinalIgnoreCase))
+        {
+            SectionGeneral.Visibility = Visibility.Visible;
+            SectionAlerts.Visibility = Visibility.Collapsed;
+            SectionMobileAi.Visibility = Visibility.Collapsed;
+            SectionSecurityAudit.Visibility = Visibility.Collapsed;
+            SectionUpdatesDiagnostics.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    public Task ExecuteSaveShortcutAsync() => _vm.SaveSettingsCommand.ExecuteAsync(null);
+
+    public void ExecuteCancelOrEscape() { }
 
     private void RailSection_Click(object sender, RoutedEventArgs e)
     {
@@ -95,7 +111,7 @@ public partial class SettingsView : UserControl, IAsyncLoadable
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No,
-                MessageBoxOptions.RtlReading);
+                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
 
             if (confirm != MessageBoxResult.Yes) return;
 
@@ -142,7 +158,7 @@ public partial class SettingsView : UserControl, IAsyncLoadable
                     MessageBoxButton.OK,
                     MessageBoxImage.Information,
                     MessageBoxResult.OK,
-                    MessageBoxOptions.RtlReading);
+                    MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
             }
         }
         catch (Exception ex)
@@ -180,7 +196,7 @@ public partial class SettingsView : UserControl, IAsyncLoadable
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 MessageBoxResult.No,
-                MessageBoxOptions.RtlReading);
+                MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
             if (confirm != MessageBoxResult.Yes) return;
 
             var dlg = new SaveFileDialog

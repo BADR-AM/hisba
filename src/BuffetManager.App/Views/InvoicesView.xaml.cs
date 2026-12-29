@@ -368,15 +368,39 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
         if (reviewVm == null) return;
 
         bool openWizardAfter = false;
-        var reviewRes = _dialogs.ShowModal(() => new InvoiceScanReviewDialog(reviewVm), Window.GetWindow(this));
+        bool directSave = false;
+        var dlg = new InvoiceScanReviewDialog(reviewVm);
+        var reviewRes = _dialogs.ShowModal(() => dlg, Window.GetWindow(this));
         if (reviewRes == true)
         {
-            bool replace = ConfirmReplaceOrAppendIfLinesExist();
-            await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
-            openWizardAfter = true;
+            if (dlg.DirectSaveRequested)
+            {
+                bool replace = _vm.Lines.Count == 0 || ConfirmReplaceOrAppendIfLinesExist();
+                await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
+                directSave = true;
+            }
+            else
+            {
+                bool replace = ConfirmReplaceOrAppendIfLinesExist();
+                await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
+                openWizardAfter = true;
+            }
         }
 
-        if (openWizardAfter)
+        if (directSave)
+        {
+            var saved = await _vm.SaveInvoiceCoreAsync();
+            if (saved != null)
+            {
+                _appState.ShowToast("تم اعتماد الفاتورة وحفظها نهائياً!");
+            }
+            else
+            {
+                _appState.ShowToast(_vm.StatusMessage, isError: true);
+                OpenWizardDialog(initialStep: 3);
+            }
+        }
+        else if (openWizardAfter)
         {
             OpenWizardDialog(initialStep: 3);
         }

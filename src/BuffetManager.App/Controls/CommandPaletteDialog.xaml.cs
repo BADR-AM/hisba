@@ -74,12 +74,12 @@ public partial class CommandPaletteDialog : FluentWindow
                             $"التكلفة {it.DefaultCostPrice:N2} ← البيع {it.DefaultSellPrice:N2} ج.م{bc}",
                             "F5",
                             "nav",
-                            "catalog"));
+                            $"catalog:{it.Name}"));
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Palette stays functional without catalog entries if DB is busy
+                    BuffetManager.Core.Services.AppLogger.LogWarning("CommandPaletteDialog.LoadEntries", ex.Message);
                 }
             }
 

@@ -27,12 +27,20 @@
     <SolidColorBrush x:Key="CardBgBrush" Color="#111827" />
     <SolidColorBrush x:Key="CardAltBgBrush" Color="#172033" />
     <SolidColorBrush x:Key="CardHoverBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="CardBorderBrush" Color="#1E293B" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#2A364B" />
     <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
     <SolidColorBrush x:Key="InputBgBrush" Color="#0B1120" />
     <SolidColorBrush x:Key="SidebarFloorBrush" Color="#34D399" />
     <SolidColorBrush x:Key="ErrorTextBrush" Color="#F87171" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#FBBF24" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="StatusBannerBgBrush" Color="#1E10B981" />
+    <SolidColorBrush x:Key="StatusBannerErrorBgBrush" Color="#24EF4444" />
+    <SolidColorBrush x:Key="ToastSuccessBgBrush" Color="#065F46" />
+    <SolidColorBrush x:Key="ToastSuccessBorderBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="ToastErrorBgBrush" Color="#7F1D1D" />
+    <SolidColorBrush x:Key="ToastErrorBorderBrush" Color="#EF4444" />
     <SolidColorBrush x:Key="ShortcutBadgeBgBrush" Color="#1E293B" />
     <SolidColorBrush x:Key="ShortcutBadgeTextBrush" Color="#CBD5E1" />
 
