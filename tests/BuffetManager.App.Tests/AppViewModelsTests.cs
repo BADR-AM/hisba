@@ -74,4 +74,132 @@ public class AppViewModelsTests : IDisposable
         Assert.NotNull(reportsVm.SelectedCycle);
         Assert.NotNull(reportsVm.IntelligenceSnapshot);
     }
+
+    [Fact]
+    public async Task DailySettlementViewModel_UpdatesPreviewLive_WhenFloorSalesDeductedChanges()
+    {
+        var appState = new AppStateService(_factory);
+        await appState.RefreshStateAsync();
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var cycle = await new AccountingService(db).GetOrCreateActiveCycleAsync();
+            cycle.OpeningFloor = 2000m;
+            await db.SaveChangesAsync();
+        }
+
+        using var vm = new DailySettlementViewModel(_factory, appState);
+        await vm.LoadAsync();
+
+        Assert.Equal(2000m, vm.CurrentFloorBeforeTodaySales);
+        Assert.Equal(0m, vm.PreviewNetCashCollected);
+
+        vm.FloorSalesDeducted = 750m;
+        Assert.Equal(750m, vm.PreviewNetCashCollected);
+        Assert.Equal(1250m, vm.PreviewFloorAfter);
+    }
+
+    [Fact]
+    public async Task AppStateService_DoesNotDoubleCountLinkedMobileInboxAndScanJob()
+    {
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var cycle = await new AccountingService(db).GetOrCreateActiveCycleAsync();
+            var inbox = new MobileInboxItem
+            {
+                CycleId = cycle.Id,
+                Note = "فاتورة موبايل",
+                IsProcessed = false
+            };
+            db.MobileInboxItems.Add(inbox);
+            await db.SaveChangesAsync();
+
+            db.PendingScanJobs.Add(new PendingScanJob
+            {
+                ImageFilePath = "dummy.jpg",
+                Status = PendingScanStatus.Queued,
+                MobileInboxItemId = inbox.Id
+            });
+            // Unlinked inbox item should still count as 1
+            db.MobileInboxItems.Add(new MobileInboxItem
+            {
+                CycleId = cycle.Id,
+                Note = "صورة دون ذكاء اصطناعي",
+                IsProcessed = false
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var appState = new AppStateService(_factory);
+        await appState.RefreshStateAsync();
+        Assert.Equal(2, appState.PendingInvoicesBadgeCount);
+    }
+
+    [Fact]
+    public async Task InvoicesAndReturnsAndReportsAndCyclesViewModels_EnforceV441StateSync()
+    {
+        var appState = new AppStateService(_factory);
+        await appState.RefreshStateAsync();
+
+        // 1) InvoicesViewModel ResetQuickInputs resets QuickPricingMode & QuickCategory
+        var scanner = new GeminiInvoiceScannerService();
+        using var queue = new OfflineScanQueueService(_factory, scanner);
+        using var invVm = new InvoicesViewModel(_factory, appState, scanner, queue);
+        await invVm.LoadAsync();
+        invVm.QuickItemName = "شاي اختبار";
+        invVm.QuickQty = 2m;
+        invVm.QuickUnitCost = 50m;
+        invVm.QuickPricingMode = PricingMode.DirectPrice;
+        invVm.QuickCategory = invVm.Categories.FirstOrDefault();
+        invVm.AddQuickLineCommand.Execute(null);
+        Assert.Single(invVm.Lines);
+        Assert.Equal(PricingMode.UnitBased, invVm.QuickPricingMode);
+        Assert.Null(invVm.QuickCategory);
+
+        // 2) ReturnsAndPaymentsViewModel preserves multi-line ReturnLines totals when catalog selection changes
+        var retVm = new ReturnsAndPaymentsViewModel(_factory, appState);
+        await retVm.LoadAsync();
+        var firstItem = retVm.CatalogItems.First();
+        retVm.SelectedReturnCatalogItem = firstItem;
+        retVm.ReturnQuantity = 2m;
+        retVm.AddReturnLineCommand.Execute(null);
+        decimal expectedCost = retVm.ReturnCost;
+        string expectedDesc = retVm.ReturnDescription;
+        retVm.SelectedReturnCatalogItem = retVm.CatalogItems.Last();
+        retVm.ReturnQuantity = 5m;
+        Assert.Equal(expectedCost, retVm.ReturnCost);
+        Assert.Equal(expectedDesc, retVm.ReturnDescription);
+
+        // 3) ReportsViewModel aligns period filters when SelectedCycle changes to historical closed cycle
+        TrainingCycle historicalCycle;
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            historicalCycle = new TrainingCycle
+            {
+                Name = "دورة تاريخية",
+                StartDate = new DateTime(2025, 4, 1),
+                EndDate = new DateTime(2025, 4, 28),
+                IsClosed = true
+            };
+            db.TrainingCycles.Add(historicalCycle);
+            await db.SaveChangesAsync();
+        }
+        var reportsVm = new ReportsViewModel(_factory, appState);
+        await reportsVm.LoadAsync();
+        reportsVm.SelectedCycle = reportsVm.Cycles.First(c => c.Id == historicalCycle.Id);
+        Assert.Equal(2025, reportsVm.SelectedYear);
+        Assert.Equal(4, reportsVm.SelectedMonth);
+        Assert.Equal(new DateTime(2025, 4, 1), reportsVm.ProfitFromDate);
+        Assert.Equal(new DateTime(2025, 4, 28), reportsVm.ProfitToDate);
+
+        // 4) CyclesViewModel live ClosingAuditLineVm recalculates VarianceAmount & ActualClosingFloorInput
+        var cyclesVm = new CyclesViewModel(_factory, appState);
+        await cyclesVm.LoadAsync();
+        await cyclesVm.PopulateDesktopAuditSheetCommand.ExecuteAsync(null);
+        Assert.NotEmpty(cyclesVm.PendingClosingAuditLines);
+        var auditLine = cyclesVm.PendingClosingAuditLines[0];
+        auditLine.ActualQty = 3m;
+        Assert.Equal(Math.Round(3m * auditLine.UnitSellValue, 2), auditLine.VarianceAmount);
+        Assert.Equal(auditLine.VarianceAmount, cyclesVm.ActualClosingFloorInput);
+    }
 }

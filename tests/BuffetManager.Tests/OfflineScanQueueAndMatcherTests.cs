@@ -354,4 +354,46 @@ public class OfflineScanQueueAndMatcherTests : IDisposable
         Assert.Equal(72m, updatedBiscuit!.DefaultSellPrice);
         Assert.Equal(52m, updatedBiscuit.DefaultCostPrice);
     }
+
+    [Fact]
+    public async Task OfflineScanQueue_ResetFailedRetries_RecoversPermanentAuthFailuresWithExistingFiles()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"HisbaResetRetry_{Guid.NewGuid():N}.db");
+        var imgTemp = Path.Combine(Path.GetTempPath(), $"HisbaRetryImg_{Guid.NewGuid():N}.jpg");
+        File.WriteAllBytes(imgTemp, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+
+            await using (var initDb = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(initDb);
+                initDb.PendingScanJobs.Add(new PendingScanJob
+                {
+                    ImageFilePath = imgTemp,
+                    Status = PendingScanStatus.Failed,
+                    RetryCount = 15,
+                    ErrorMessage = "401 Unauthorized"
+                });
+                await initDb.SaveChangesAsync();
+            }
+
+            using var queue = new OfflineScanQueueService(factory, new GeminiInvoiceScannerService());
+            int recovered = await queue.ResetFailedRetriesAsync(includePermanentFailures: true);
+            Assert.Equal(1, recovered);
+
+            await using var verifyDb = await factory.CreateDbContextAsync();
+            var job = await verifyDb.PendingScanJobs.FirstAsync();
+            Assert.Equal(PendingScanStatus.Queued, job.Status);
+            Assert.Equal(0, job.RetryCount);
+            Assert.Null(job.ErrorMessage);
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+            if (File.Exists(imgTemp)) File.Delete(imgTemp);
+        }
+    }
 }

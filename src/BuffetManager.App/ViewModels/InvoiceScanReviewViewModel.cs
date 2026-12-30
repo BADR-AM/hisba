@@ -413,7 +413,7 @@ public partial class InvoiceScanReviewViewModel : ObservableObject, IDisposable
             {
                 Name = line.ItemName.Trim(),
                 NormalizedName = normTarget,
-                CategoryId = line.CategoryId ?? defaultCat?.Id,
+                CategoryId = line.CategoryId ?? SelectedDefaultCategory?.Id ?? defaultCat?.Id,
                 PricingMode = line.PricingMode,
                 UnitsPerPack = Math.Max(1, line.UnitsPerPack),
                 DefaultCostPrice = line.UnitCostPrice,

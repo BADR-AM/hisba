@@ -55,6 +55,7 @@ public class LocalSyncServerService : IDisposable
     public event Action? StatusChanged;
     public event Action<MobileInboxItem>? InboxItemReceived;
     public event Action<InventoryAudit>? AuditDraftReceived;
+    public event Action? ScanJobQueued;
 
     private static string GenerateNewToken()
     {
@@ -1191,6 +1192,7 @@ public class LocalSyncServerService : IDisposable
             await using var db = await _dbFactory.CreateDbContextAsync();
             db.PendingScanJobs.Add(queuedJob);
             await db.SaveChangesAsync();
+            ScanJobQueued?.Invoke();
         }
 
         return (item, queuedJob);

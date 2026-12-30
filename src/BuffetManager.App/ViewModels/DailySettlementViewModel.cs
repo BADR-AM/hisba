@@ -42,6 +42,8 @@ public partial class DailySettlementViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isStatusError;
 
+    partial void OnFloorSalesDeductedChanged(decimal value) => UpdatePreview();
+
     partial void OnSelectedDateChanged(DateTime value)
     {
         var oldCts = _dayContextCts;

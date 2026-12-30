@@ -31,7 +31,7 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
         [xml]$projXml = Get-Content $csproj -Encoding UTF8
         $Version = ($projXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
     }
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "4.4.0" }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "4.4.1" }
 }
 $Version = $Version.Trim().TrimStart('v')
 

@@ -86,6 +86,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
             : 0m;
 
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _aliasSearchCts;
     private int _itemsLoadSeq;
 
     partial void OnSearchTextChanged(string value)
@@ -103,9 +104,32 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
         _searchCts = null;
         try { cts?.Cancel(); } catch { }
         try { cts?.Dispose(); } catch { }
+
+        var aliasCts = _aliasSearchCts;
+        _aliasSearchCts = null;
+        try { aliasCts?.Cancel(); } catch { }
+        try { aliasCts?.Dispose(); } catch { }
     }
 
-    partial void OnAliasSearchTextChanged(string value) => _ = LoadAllAliasesAsync();
+    partial void OnAliasSearchTextChanged(string value)
+    {
+        var oldCts = _aliasSearchCts;
+        try { oldCts?.Cancel(); } catch { }
+        try { oldCts?.Dispose(); } catch { }
+        var cts = _aliasSearchCts = new CancellationTokenSource();
+        _ = DebouncedAliasSearchAsync(cts.Token);
+    }
+
+    private async Task DebouncedAliasSearchAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(200, ct);
+            if (!ct.IsCancellationRequested)
+                await LoadAllAliasesAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
 
     public sealed record CatalogAliasRowVm(
         int Id,
@@ -467,6 +491,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
             }
             db.CatalogItemAliases.RemoveRange(stale);
             await db.SaveChangesAsync();
+            await CatalogSearchService.RebuildIndexAsync(db);
             await LoadAllAliasesAsync();
             _appState.ShowToast($"تم تطهير {stale.Count} مرادف مهجور.");
         }
@@ -484,6 +509,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
         {
             db.CatalogItemAliases.Remove(entity);
             await db.SaveChangesAsync();
+            await CatalogSearchService.RebuildIndexAsync(db);
         }
         _appState.ShowToast("تم حذف المرادف.");
     }
@@ -558,6 +584,7 @@ public partial class CatalogViewModel : ObservableObject, IDisposable
         ItemIsActive = true;
         EditingItemPriceHistory.Clear();
         EditingItemAliases.Clear();
+        CancelEditCategory();
         IsStatusError = false;
         StatusMessage = string.Empty;
         NotifyMarginChanged();

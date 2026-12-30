@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hisba-pwa-v4.4.0';
+const CACHE_NAME = 'hisba-pwa-v4.4.1';
 const SHELL_URLS = [
   '/hisba-sync/manifest.json',
   '/hisba-sync/icon.svg',

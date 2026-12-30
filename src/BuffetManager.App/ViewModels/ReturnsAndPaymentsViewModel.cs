@@ -76,14 +76,14 @@ public partial class ReturnsAndPaymentsViewModel : ObservableObject
 
     partial void OnSelectedReturnCatalogItemChanged(CatalogItem? value)
     {
-        if (value == null) return;
+        if (value == null || ReturnLines.Count > 0) return;
         ReturnDescription = $"{value.Name} ({ReturnQuantity:0.##})";
         RecalculateReturnFromCatalogItem();
     }
 
     partial void OnReturnQuantityChanged(decimal value)
     {
-        if (SelectedReturnCatalogItem == null) return;
+        if (SelectedReturnCatalogItem == null || ReturnLines.Count > 0) return;
         ReturnDescription = $"{SelectedReturnCatalogItem.Name} ({Math.Max(0.1m, value):0.##})";
         RecalculateReturnFromCatalogItem();
     }

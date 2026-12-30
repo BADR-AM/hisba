@@ -283,7 +283,7 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="وحدات" Binding="{Binding UnitsPerPack, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="52" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
                             <DataGridTextColumn Header="بيع وحدة" Binding="{Binding UnitSellPrice, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="66" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
-                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=PropertyChanged}" Width="78" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
+                            <DataGridTextColumn Header="المتربح" Binding="{Binding TotalSellValue, Converter={StaticResource PlainDecimalConverter}, UpdateSourceTrigger=LostFocus}" Width="78" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" EditingElementStyle="{StaticResource LtrEditingTextBoxStyle}" />
                             <DataGridTemplateColumn Header="إجراءات" Width="140">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

@@ -32,6 +32,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly AppUpdateService _updateService;
     private readonly ModelManagerService _modelManager;
     private readonly ILocalAiProvider _localAi;
+    private readonly OfflineScanQueueService? _scanQueue;
     private UpdateInfo? _pendingUpdateInfo;
     private string? _pendingInstallerUrl;
     private string? _pendingChecksumsUrl;
@@ -48,7 +49,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         LocalSyncServerService syncServer,
         AppUpdateService updateService,
         ModelManagerService modelManager,
-        ILocalAiProvider localAi)
+        ILocalAiProvider localAi,
+        OfflineScanQueueService? scanQueue = null)
     {
         _dbFactory = dbFactory;
         _appState = appState;
@@ -57,6 +59,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _updateService = updateService;
         _modelManager = modelManager;
         _localAi = localAi;
+        _scanQueue = scanQueue;
         _appVersionDisplay = $"v{_updateService.CurrentVersion}";
     }
 
@@ -112,7 +115,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v4.4.0";
+    [ObservableProperty] private string _appVersionDisplay = "v4.4.1";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;
@@ -582,6 +585,13 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             AppStateService.ApplyTheme(IsDarkTheme);
             _appState.SetReducedMotion(ReducedMotion, persist: true);
             await _appState.RefreshStateAsync();
+
+            if (!string.IsNullOrWhiteSpace(GeminiApiKey) && _scanQueue != null)
+            {
+                await _scanQueue.ResetFailedRetriesAsync(includePermanentFailures: true);
+                _ = _scanQueue.TriggerImmediateProcessAsync();
+            }
+
             SetStatus("تم حفظ الإعدادات بنجاح.");
             _appState.ShowToast(StatusMessage);
         }
@@ -676,6 +686,11 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             GeminiTestStatus = result.Message;
             if (result.Ok)
             {
+                if (!string.IsNullOrWhiteSpace(GeminiApiKey) && _scanQueue != null)
+                {
+                    await _scanQueue.ResetFailedRetriesAsync(includePermanentFailures: true);
+                    _ = _scanQueue.TriggerImmediateProcessAsync();
+                }
                 SetStatus(result.Message);
                 _appState.ShowToast(result.Message);
             }

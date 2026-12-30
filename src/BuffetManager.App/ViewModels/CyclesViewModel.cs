@@ -9,13 +9,48 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BuffetManager.App.ViewModels;
 
+public partial class ClosingAuditLineVm : ObservableObject
+{
+    public int? CatalogItemId { get; init; }
+    public string ItemName { get; init; } = string.Empty;
+    public decimal ExpectedQty { get; init; }
+    public decimal UnitCostValue { get; init; }
+    public decimal UnitSellValue { get; init; }
+    public Action? ChangedCallback { get; set; }
+
+    [ObservableProperty] private decimal _actualQty;
+    [ObservableProperty] private decimal _varianceAmount;
+
+    partial void OnActualQtyChanged(decimal value)
+    {
+        if (value < 0m)
+        {
+            ActualQty = 0m;
+            return;
+        }
+        VarianceAmount = Math.Round(value * UnitSellValue, 2);
+        ChangedCallback?.Invoke();
+    }
+
+    public InventoryAuditLine ToEntity() => new()
+    {
+        CatalogItemId = CatalogItemId,
+        ItemName = ItemName,
+        ExpectedQty = ExpectedQty,
+        ActualQty = ActualQty,
+        UnitCostValue = UnitCostValue,
+        UnitSellValue = UnitSellValue,
+        VarianceAmount = VarianceAmount
+    };
+}
+
 public partial class CyclesViewModel : ObservableObject
 {
     private readonly IDbContextFactory<BuffetDbContext> _dbFactory;
     private readonly AppStateService _appState;
     private List<InventoryAuditLine> _pendingClosingAuditLines = new();
 
-    public ObservableCollection<InventoryAuditLine> PendingClosingAuditLines { get; } = new();
+    public ObservableCollection<ClosingAuditLineVm> PendingClosingAuditLines { get; } = new();
     public bool HasPendingClosingAuditLines => PendingClosingAuditLines.Count > 0;
 
     public CyclesViewModel(
@@ -159,7 +194,11 @@ public partial class CyclesViewModel : ObservableObject
                     $"تجاهل مسودة جرد الموبايل ({draft.ActualFloor:N2} ج.م)");
             }
             if (SelectedDraftForPreview?.Id == draft.Id)
+            {
                 SelectedDraftForPreview = null;
+                _pendingClosingAuditLines.Clear();
+                SyncPendingAuditLinesCollection();
+            }
             await _appState.RefreshStateAsync();
             await LoadAsync();
             SetStatus("تم تجاهل مسودة الجرد الميداني.");
@@ -253,8 +292,29 @@ public partial class CyclesViewModel : ObservableObject
     {
         PendingClosingAuditLines.Clear();
         foreach (var l in _pendingClosingAuditLines)
-            PendingClosingAuditLines.Add(l);
+        {
+            PendingClosingAuditLines.Add(new ClosingAuditLineVm
+            {
+                CatalogItemId = l.CatalogItemId,
+                ItemName = l.ItemName,
+                ExpectedQty = l.ExpectedQty,
+                ActualQty = l.ActualQty,
+                UnitCostValue = l.UnitCostValue,
+                UnitSellValue = l.UnitSellValue,
+                VarianceAmount = l.VarianceAmount,
+                ChangedCallback = OnAuditLineEditedLive
+            });
+        }
         OnPropertyChanged(nameof(HasPendingClosingAuditLines));
+    }
+
+    private void OnAuditLineEditedLive()
+    {
+        decimal total = 0m;
+        foreach (var l in PendingClosingAuditLines)
+            total += l.VarianceAmount;
+        _pendingClosingAuditLines = PendingClosingAuditLines.Where(l => l.ActualQty > 0m).Select(l => l.ToEntity()).ToList();
+        ActualClosingFloorInput = total;
     }
 
     [RelayCommand]
@@ -301,7 +361,7 @@ public partial class CyclesViewModel : ObservableObject
             l.VarianceAmount = Math.Round(l.ActualQty * l.UnitSellValue, 2);
             total += l.VarianceAmount;
         }
-        _pendingClosingAuditLines = PendingClosingAuditLines.Where(l => l.ActualQty > 0m).ToList();
+        _pendingClosingAuditLines = PendingClosingAuditLines.Where(l => l.ActualQty > 0m).Select(l => l.ToEntity()).ToList();
         ActualClosingFloorInput = total;
         SetStatus($"تم احتساب إجمالي البضاعة الفعلية من الجرد التفصيلي ({total:N2} ج.م).");
     }

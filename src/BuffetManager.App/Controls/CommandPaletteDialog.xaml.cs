@@ -149,7 +149,7 @@ public partial class CommandPaletteDialog : FluentWindow
                         $"التكلفة {hit.Item.DefaultCostPrice:N2} ← البيع {hit.Item.DefaultSellPrice:N2} ج.م{bc}",
                         "F5",
                         "nav",
-                        "catalog"));
+                        $"catalog:{hit.Item.Name}"));
                 }
 
                 ResultsList.ItemsSource = null;

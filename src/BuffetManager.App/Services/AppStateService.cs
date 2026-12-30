@@ -28,7 +28,7 @@ public class AppStateService
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.4.0";
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.4.1";
         }
     }
 
@@ -111,11 +111,14 @@ public class AppStateService
         LiveFloorBalance = await acct.ComputeFloorBalanceAsync(cycle.Id);
         LiveGameyaDebt = await acct.ComputeGameyaDebtAtCycleEndAsync(cycle.Id);
 
-        var inboxCount = await db.MobileInboxItems.CountAsync(m => !m.IsProcessed);
-        var scanCount = await db.PendingScanJobs.CountAsync(j =>
+        var actionableJobsQuery = db.PendingScanJobs.Where(j =>
             j.Status == PendingScanStatus.Queued ||
+            j.Status == PendingScanStatus.Processing ||
             j.Status == PendingScanStatus.Failed ||
             j.Status == PendingScanStatus.NeedsReview);
+        var scanCount = await actionableJobsQuery.CountAsync();
+        var inboxCount = await db.MobileInboxItems.CountAsync(m =>
+            !m.IsProcessed && !actionableJobsQuery.Any(j => j.MobileInboxItemId == m.Id));
         PendingInvoicesBadgeCount = inboxCount + scanCount;
         PendingDraftAuditsBadgeCount = await db.InventoryAudits.CountAsync(a => a.IsDraft && a.CycleId == cycle.Id);
 

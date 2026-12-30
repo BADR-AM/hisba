@@ -157,7 +157,7 @@
         <div id="catalogLimitHint" style="display:none;font-size:11.5px;color:#fbbf24;margin-top:4px"></div>
         <div class="audit-summary-bar">
           <span id="auditSummaryText">تم جرد 0 صنف • التقدير: 0.00 ج.م</span>
-          <button type="button" class="btn-sec" style="padding:4px 8px;min-height:30px;font-size:11.5px;color:#F87171;border-color:#7F1D1D" onclick="clearAuditDraft()">مسح المسودة</button>
+          <button type="button" class="btn-sec" style="padding:4px 8px;min-height:30px;font-size:11.5px;color:#F87171;border-color:#7F1D1D" onclick="clearAuditDraft(false)">مسح المسودة</button>
         </div>
       </div>
 
@@ -165,7 +165,7 @@
 
       <label>إجمالي الجرد الفعلي المقدر (ج.م)</label>
       <div style="display:flex;gap:6px;align-items:center">
-        <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700;flex:1" oninput="isManualFloor=true" />
+        <input id="auditActualFloor" type="number" step="0.01" placeholder="مثلاً: 34500" style="text-align:center;font-weight:700;flex:1" oninput="isManualFloor=true;recomputeAuditEstimate()" />
         <button type="button" class="btn-sec" onclick="isManualFloor=false;recomputeAuditEstimate()">حساب تلقائي</button>
       </div>
       <label>اسم القائم بالجرد / ملاحظات</label>
@@ -470,7 +470,12 @@ function stepAuditItem(id, delta) {
   recomputeAuditEstimate();
 }
 
-function clearAuditDraft() {
+function clearAuditDraft(force = false) {
+  if (!force) {
+    const hasQty = Object.values(auditCounts).some(v => v !== '' && Number(v) > 0);
+    const hasFloor = Boolean(document.getElementById('auditActualFloor')?.value?.trim());
+    if ((hasQty || hasFloor) && !confirm('هل تريد مسح جميع كميات مسودة الجرد الحالية؟')) return;
+  }
   for (const k of Object.keys(auditCounts)) delete auditCounts[k];
   document.querySelectorAll('.qty-input').forEach(el => el.value = '');
   isManualFloor = false;
@@ -545,7 +550,8 @@ function recomputeAuditEstimate() {
   }
   const summaryEl = document.getElementById('auditSummaryText');
   if (summaryEl) {
-    summaryEl.textContent = `تم جرد ${countedCount} صنف • التقدير: ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`;
+    const manualTag = isManualFloor ? ' • (إجمالي يدوي)' : '';
+    summaryEl.textContent = `تم جرد ${countedCount} صنف • التقدير: ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م${manualTag}`;
   }
   const floorInput = document.getElementById('auditActualFloor');
   if (floorInput && !isManualFloor) {
@@ -580,7 +586,7 @@ async function submitAuditDraft() {
     }
     msg.textContent = data.message || 'تم إرسال مسودة الجرد بنجاح!';
     document.getElementById('auditNotes').value = '';
-    clearAuditDraft();
+    clearAuditDraft(true);
     fetchStatus();
   } catch {
     msg.textContent = 'تعذر إرسال الجرد — تأكد من الاتصال بالشبكة';
@@ -830,6 +836,15 @@ async function confirmBindBarcode() {
 fetchStatus();
 connectWs();
 statusTimer = setInterval(fetchStatus, 10000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !tokenExpired) {
+    fetchStatus();
+    connectWs();
+  }
+});
+window.addEventListener('online', () => {
+  if (!tokenExpired) retryConnectionNow();
+});
 </script>
 </body>
 </html>

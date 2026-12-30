@@ -210,8 +210,26 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
                     };
                     if (reviewDlg.ShowDialog() == true)
                     {
-                        bool replace = ConfirmReplaceOrAppendIfLinesExist();
+                        bool replace = _vm.Lines.Count == 0 || ConfirmReplaceOrAppendIfLinesExist();
                         await _vm.ApplyReviewedScanAsync(reviewVm, replaceExistingLines: replace);
+                        if (reviewDlg.DirectSaveRequested)
+                        {
+                            if (!await ConfirmDirectSaveIfDuplicateAsync())
+                                return true;
+
+                            var saved = await _vm.SaveInvoiceCoreAsync();
+                            if (saved != null)
+                            {
+                                _appState.ShowToast("تم اعتماد الفاتورة وحفظها نهائياً!");
+                                if (activeOwner is InvoiceWizardDialog wiz && wiz.IsLoaded)
+                                {
+                                    wiz.DialogResult = true;
+                                    wiz.Close();
+                                }
+                                return true;
+                            }
+                            return false;
+                        }
                         return true;
                     }
                 }
@@ -235,6 +253,21 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
             _vm.StatusMessage = $"حدث خطأ أثناء تحليل الصورة: {ex.Message}";
             return false;
         }
+    }
+
+    private async Task<bool> ConfirmDirectSaveIfDuplicateAsync()
+    {
+        var dup = await _vm.FindDuplicateForCurrentFormAsync();
+        if (dup == null) return true;
+
+        var msg = $"توجد فاتورة مشابهة مسجلة مسبقاً في هذه الدورة (#{dup.Id}):\n" +
+                  $"• التاريخ: {dup.InvoiceDate:yyyy-MM-dd}\n" +
+                  $"• الإجمالي: {dup.TotalCost:N2} ج.م\n" +
+                  (!string.IsNullOrWhiteSpace(dup.StatementNumber) ? $"• رقم البيان: {dup.StatementNumber}\n" : "") +
+                  (!string.IsNullOrWhiteSpace(dup.ReceiptNumber) ? $"• رقم الإيصال: {dup.ReceiptNumber}\n" : "") +
+                  "\nهل أنت متأكد من أن هذه فاتورة جديدة وتريد حفظها رغم التشابه؟";
+
+        return _dialogs.Confirm(msg, "تنبيه: احتمال تكرار فاتورة", System.Windows.MessageBoxImage.Warning);
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
@@ -389,6 +422,12 @@ public partial class InvoicesView : UserControl, IAsyncLoadable, IKeyboardShortc
 
         if (directSave)
         {
+            if (!await ConfirmDirectSaveIfDuplicateAsync())
+            {
+                OpenWizardDialog(initialStep: 3);
+                return;
+            }
+
             var saved = await _vm.SaveInvoiceCoreAsync();
             if (saved != null)
             {

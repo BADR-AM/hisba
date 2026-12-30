@@ -217,6 +217,8 @@ public partial class App : Application
                 SetLocalSyncServerEnabled(startSyncServer);
 
                 var scanQueue = Services.GetRequiredService<OfflineScanQueueService>();
+                var syncServer = Services.GetRequiredService<LocalSyncServerService>();
+                syncServer.ScanJobQueued += () => _ = scanQueue.TriggerImmediateProcessAsync();
                 scanQueue.StartBackgroundWorker();
 
                 var mainWindow = Services.GetRequiredService<MainWindow>();

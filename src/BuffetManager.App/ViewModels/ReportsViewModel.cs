@@ -86,10 +86,35 @@ public partial class ReportsViewModel : ObservableObject
     public List<int> AvailableYears { get; } = Enumerable.Range(DateTime.Today.Year - 2, 5).ToList();
     public List<int> AvailableMonths { get; } = Enumerable.Range(1, 12).ToList();
 
+    private void SyncPeriodFiltersToCycle(TrainingCycle cycle)
+    {
+        bool prevInit = _isInitializing;
+        _isInitializing = true;
+        try
+        {
+            var start = cycle.StartDate.Date;
+            var end = (cycle.EndDate ?? DateTime.Today).Date;
+            if (end < start) end = start;
+            var anchor = cycle.IsClosed || DateTime.Today < start || DateTime.Today > end ? end : DateTime.Today;
+
+            ProfitFromDate = start;
+            ProfitToDate = end;
+            SelectedYear = anchor.Year;
+            SelectedMonth = anchor.Month;
+        }
+        finally
+        {
+            _isInitializing = prevInit;
+        }
+    }
+
     partial void OnSelectedCycleChanged(TrainingCycle? value)
     {
         if (!_isInitializing && value != null)
+        {
+            SyncPeriodFiltersToCycle(value);
             _ = GenerateAllReportsAsync();
+        }
     }
 
     partial void OnSelectedYearChanged(int value)

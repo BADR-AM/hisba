@@ -421,6 +421,7 @@ public partial class InvoiceWizardDialog : FluentWindow
 
             WizardErrorText.Text = string.Empty;
             bool imported = await _scanCallbackAsync(dlg.FileName);
+            if (!IsLoaded || DialogResult == true) return;
             if (imported)
             {
                 SyncSourceCards();

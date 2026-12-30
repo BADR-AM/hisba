@@ -250,11 +250,14 @@ public static class ThermalPrintService
                 if (string.IsNullOrWhiteSpace(cfg.SerialPortName))
                     throw new InvalidOperationException("يرجى تحديد منفذ COM للطابعة التسلسلية.");
 
-                using (var serialPrinter = new SerialPrinter(cfg.SerialPortName.Trim(), cfg.SerialBaudRate))
+                var serialPortName = cfg.SerialPortName.Trim();
+                var serialBaud = cfg.SerialBaudRate;
+                await Task.Run(() =>
                 {
                     ct.ThrowIfCancellationRequested();
+                    using var serialPrinter = new SerialPrinter(serialPortName, serialBaud);
                     serialPrinter.Write(payload);
-                }
+                }, ct);
                 return new ThermalPrintResult(true, previewPath, pngBytes,
                     $"تمت الطباعة عبر المنفذ التسلسلي ({cfg.SerialPortName}).");
 
@@ -262,11 +265,13 @@ public static class ThermalPrintService
                 if (string.IsNullOrWhiteSpace(cfg.SharedOrDevicePath))
                     throw new InvalidOperationException("يرجى تحديد مسار مشاركة الطابعة على ويندوز (مثل \\\\localhost\\POS80).");
 
-                using (var sambaPrinter = new SambaPrinter(Path.GetTempPath(), cfg.SharedOrDevicePath.Trim()))
+                var sharedPath = cfg.SharedOrDevicePath.Trim();
+                await Task.Run(() =>
                 {
                     ct.ThrowIfCancellationRequested();
+                    using var sambaPrinter = new SambaPrinter(Path.GetTempPath(), sharedPath);
                     sambaPrinter.Write(payload);
-                }
+                }, ct);
                 return new ThermalPrintResult(true, previewPath, pngBytes,
                     $"تم إرسال الإيصال إلى الطابعة ({cfg.SharedOrDevicePath}).");
 

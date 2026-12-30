@@ -660,8 +660,10 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
         QuickItemName = string.Empty;
         QuickQty = 1m;
         QuickUnitCost = 0m;
+        QuickPricingMode = IsExpenseOnly ? PricingMode.ConsumableZero : PricingMode.UnitBased;
         QuickUnitsPerPack = 1;
         QuickUnitSellPrice = 0m;
+        QuickCategory = null;
         IsStatusError = false;
         StatusMessage = string.Empty;
         NotifyQuickPreviewChanged();
@@ -974,16 +976,16 @@ public partial class InvoicesViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task ProcessPendingQueueNowAsync() => await ProcessPendingQueueInternalAsync(raiseReviewEvent: true);
+    private async Task ProcessPendingQueueNowAsync() => await ProcessPendingQueueInternalAsync(raiseReviewEvent: true, resetFailedRetries: true);
 
-    private async Task ProcessPendingQueueInternalAsync(bool raiseReviewEvent)
+    private async Task ProcessPendingQueueInternalAsync(bool raiseReviewEvent, bool resetFailedRetries = false)
     {
         if (IsProcessingQueue) return;
         IsProcessingQueue = true;
         StatusMessage = "جاري معالجة الفواتير المعلقة في الطابور...";
         try
         {
-            int count = await _scanQueue.ProcessPendingJobsAsync();
+            int count = await _scanQueue.ProcessPendingJobsAsync(resetFailedRetries, CancellationToken.None);
             await LoadHistoryAsync();
             StatusMessage = count > 0
                 ? $"تم تحليل {count} فاتورة بنجاح وأصبحت جاهزة للمراجعة (Split-View)!"

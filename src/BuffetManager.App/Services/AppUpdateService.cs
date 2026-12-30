@@ -50,7 +50,7 @@ public class AppUpdateService
             }
 
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.4.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "4.4.1";
         }
     }
 
@@ -174,7 +174,7 @@ public class AppUpdateService
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
-        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.0");
+        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.1");
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var resp = await SharedHttp.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode)
@@ -263,7 +263,7 @@ public class AppUpdateService
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, installerDownloadUrl);
-                req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.0");
+                req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.1");
                 using var resp = await SharedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
                 resp.EnsureSuccessStatusCode();
 
@@ -329,7 +329,7 @@ public class AppUpdateService
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, checksumsUrl);
-        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.0");
+        req.Headers.UserAgent.ParseAdd("Hisba-Updater/4.4.1");
         using var resp = await SharedHttp.SendAsync(req, ct);
         resp.EnsureSuccessStatusCode();
         var body = await resp.Content.ReadAsStringAsync(ct);

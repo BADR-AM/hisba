@@ -36,6 +36,7 @@ public partial class SettingsView : UserControl, IAsyncLoadable, IKeyboardShortc
     {
         if (string.Equals(navigationParameter, "Backup", StringComparison.OrdinalIgnoreCase))
         {
+            RailGeneral.IsChecked = true;
             SectionGeneral.Visibility = Visibility.Visible;
             SectionAlerts.Visibility = Visibility.Collapsed;
             SectionMobileAi.Visibility = Visibility.Collapsed;
@@ -44,7 +45,15 @@ public partial class SettingsView : UserControl, IAsyncLoadable, IKeyboardShortc
         }
     }
 
-    public Task ExecuteSaveShortcutAsync() => _vm.SaveSettingsCommand.ExecuteAsync(null);
+    public Task ExecuteSaveShortcutAsync()
+    {
+        if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox tb)
+            tb.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        else if (System.Windows.Input.Keyboard.FocusedElement is DependencyObject dep)
+            System.Windows.Input.FocusManager.SetFocusedElement(this, null);
+
+        return _vm.SaveSettingsCommand.ExecuteAsync(null);
+    }
 
     public void ExecuteCancelOrEscape() { }
 
@@ -142,6 +151,7 @@ public partial class SettingsView : UserControl, IAsyncLoadable, IKeyboardShortc
             }
 
             await _appState.RefreshStateAsync();
+            AppStateService.ApplyTheme(_appState.IsDarkTheme);
             await _vm.RecordBackupRestoreAuditAsync(dlg.FileName);
             await _vm.LoadAsync();
 

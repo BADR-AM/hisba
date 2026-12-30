@@ -21,6 +21,7 @@ public sealed class OfflineScanQueueService : IDisposable
     private readonly ConcurrentDictionary<int, byte> _cancelledJobIds = new();
     private readonly object _workerSync = new();
     private CancellationTokenSource? _workerCts;
+    private int _rescanRequested;
 
     public OfflineScanQueueService(
         IDbContextFactory<BuffetDbContext> dbFactory,
@@ -163,53 +164,107 @@ public sealed class OfflineScanQueueService : IDisposable
         }
     }
 
-    public async Task<int> ProcessPendingJobsAsync(CancellationToken ct = default)
+    public Task TriggerImmediateProcessAsync()
     {
+        Interlocked.Exchange(ref _rescanRequested, 1);
+        CancellationToken ct;
+        lock (_workerSync)
+        {
+            ct = _workerCts?.Token ?? CancellationToken.None;
+        }
+        return Task.Run(() => ProcessPendingJobsAsync(ct));
+    }
+
+    public async Task<int> ResetFailedRetriesAsync(bool includePermanentFailures = true, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var failedJobs = await db.PendingScanJobs
+            .Where(j => j.Status == PendingScanStatus.Failed &&
+                        (includePermanentFailures ? j.RetryCount >= 1 : j.RetryCount < 15))
+            .ToListAsync(ct);
+
+        int resetCount = 0;
+        foreach (var job in failedJobs)
+        {
+            if (string.IsNullOrWhiteSpace(job.ImageFilePath) || !File.Exists(job.ImageFilePath))
+                continue;
+            job.RetryCount = 0;
+            job.Status = PendingScanStatus.Queued;
+            job.ErrorMessage = null;
+            resetCount++;
+        }
+
+        if (resetCount > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            QueueChanged?.Invoke();
+        }
+        return resetCount;
+    }
+
+    public Task<int> ProcessPendingJobsAsync(CancellationToken ct = default)
+        => ProcessPendingJobsAsync(resetFailedRetries: false, ct);
+
+    public async Task<int> ProcessPendingJobsAsync(bool resetFailedRetries, CancellationToken ct = default)
+    {
+        if (resetFailedRetries)
+        {
+            await ResetFailedRetriesAsync(includePermanentFailures: true, ct);
+        }
+
         if (!await _gate.WaitAsync(0, ct))
+        {
+            Interlocked.Exchange(ref _rescanRequested, 1);
             return 0;
+        }
 
         int processedCount = 0;
         bool anyStateChanged = false;
         try
         {
-            await using var db = await _dbFactory.CreateDbContextAsync(ct);
-
-            // Recover any jobs left in Processing state from an interrupted session
-            var staleProcessing = await db.PendingScanJobs
-                .Where(j => j.Status == PendingScanStatus.Processing)
-                .ToListAsync(ct);
-            if (staleProcessing.Count > 0)
+            do
             {
-                foreach (var orphan in staleProcessing)
-                    orphan.Status = PendingScanStatus.Queued;
-                await db.SaveChangesAsync(ct);
-                anyStateChanged = true;
-            }
+                Interlocked.Exchange(ref _rescanRequested, 0);
+                await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-            var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-            await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
-
-            var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
-            if (string.IsNullOrWhiteSpace(apiKey) && _offlineOcrFallback == null)
-                return 0;
-
-            var candidateIds = await db.PendingScanJobs
-                .Where(j => (j.Status == PendingScanStatus.Queued || j.Status == PendingScanStatus.Failed) && j.RetryCount < 15)
-                .OrderBy(j => j.Id)
-                .Select(j => j.Id)
-                .ToListAsync(ct);
-
-            foreach (var jobId in candidateIds)
-            {
-                if (ct.IsCancellationRequested) break;
-                var updated = await ProcessJobCoreAsync(jobId, ct);
-                if (updated != null)
+                // Recover any jobs left in Processing state from an interrupted session
+                var staleProcessing = await db.PendingScanJobs
+                    .Where(j => j.Status == PendingScanStatus.Processing)
+                    .ToListAsync(ct);
+                if (staleProcessing.Count > 0)
                 {
+                    foreach (var orphan in staleProcessing)
+                        orphan.Status = PendingScanStatus.Queued;
+                    await db.SaveChangesAsync(ct);
                     anyStateChanged = true;
-                    if (updated.Status == PendingScanStatus.NeedsReview)
-                        processedCount++;
+                }
+
+                var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+                await CleanupOldCompletedJobsAsync(settings?.CompletedScanImageRetentionDays ?? 30, ct);
+
+                var apiKey = SecretProtectionService.Unprotect(settings?.GeminiApiKey);
+                if (string.IsNullOrWhiteSpace(apiKey) && _offlineOcrFallback == null)
+                    return processedCount;
+
+                var candidateIds = await db.PendingScanJobs
+                    .Where(j => (j.Status == PendingScanStatus.Queued || j.Status == PendingScanStatus.Failed) && j.RetryCount < 15)
+                    .OrderBy(j => j.Id)
+                    .Select(j => j.Id)
+                    .ToListAsync(ct);
+
+                foreach (var jobId in candidateIds)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    var updated = await ProcessJobCoreAsync(jobId, ct);
+                    if (updated != null)
+                    {
+                        anyStateChanged = true;
+                        if (updated.Status == PendingScanStatus.NeedsReview)
+                            processedCount++;
+                    }
                 }
             }
+            while (!ct.IsCancellationRequested && Interlocked.CompareExchange(ref _rescanRequested, 0, 1) == 1);
         }
         finally
         {

@@ -256,6 +256,9 @@ public partial class MainWindow : FluentWindow
             SidebarFloorText.Text = $"\u2066{_appState.LiveFloorBalance:N2}\u2069 ج.م";
             SidebarDebtText.Text = $"\u2066{_appState.LiveGameyaDebt:N2}\u2069 ج.م";
             ThemeButtonText.Text = _appState.IsDarkTheme ? "الوضع النهاري" : "الوضع الليلي";
+            ThemeToggleIcon.Symbol = _appState.IsDarkTheme
+                ? Wpf.Ui.Controls.SymbolRegular.WeatherSunny24
+                : Wpf.Ui.Controls.SymbolRegular.WeatherMoon24;
 
             if (_appState.PendingInvoicesBadgeCount > 0)
             {
