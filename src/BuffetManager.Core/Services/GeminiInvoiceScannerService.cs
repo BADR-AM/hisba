@@ -608,6 +608,28 @@ public class GeminiInvoiceScannerService
         return rotated;
     }
 
+    public static string BuildPrioritizedCatalogHints(
+        IReadOnlyList<CatalogItem> catalogItems,
+        IReadOnlyList<CatalogItemAlias>? aliases = null,
+        int maxItems = 140)
+    {
+        if (catalogItems.Count == 0 || maxItems <= 0)
+            return string.Empty;
+
+        var aliasCounts = aliases != null
+            ? aliases.GroupBy(a => a.CatalogItemId).ToDictionary(g => g.Key, g => g.Sum(x => Math.Max(1, x.UsageCount)))
+            : new Dictionary<int, int>();
+
+        var prioritized = catalogItems
+            .Where(c => c.IsActive && !string.IsNullOrWhiteSpace(c.Name))
+            .OrderByDescending(c => aliasCounts.GetValueOrDefault(c.Id, 0))
+            .ThenBy(c => c.Name, StringComparer.Ordinal)
+            .Take(maxItems)
+            .Select(c => c.Name.Trim());
+
+        return string.Join(" | ", prioritized);
+    }
+
     public async Task<ScannedInvoiceResult> ScanInvoiceImageAsync(
         string imagePath,
         string apiKey,
@@ -670,9 +692,7 @@ public class GeminiInvoiceScannerService
         var rawBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken);
         var (base64, mime, _) = PrepareImageForAi(rawBytes, rawMime);
 
-        var catalogHints = catalogItems.Count > 0
-            ? string.Join(" | ", catalogItems.Where(c => c.IsActive).Take(60).Select(c => c.Name))
-            : "";
+        var catalogHints = BuildPrioritizedCatalogHints(catalogItems, aliases, maxItems: 140);
         var categoryHints = categories != null && categories.Count > 0
             ? string.Join("، ", categories.Select(c => c.Name))
             : "مشروبات، مأكولات، حلويات، خامات ومستلزمات";

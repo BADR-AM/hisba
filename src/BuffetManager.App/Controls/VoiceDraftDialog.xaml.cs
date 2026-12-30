@@ -40,8 +40,11 @@ public partial class VoiceDraftDialog : FluentWindow
             _aliases = await db.CatalogItemAliases.AsNoTracking().ToListAsync();
 
             var hasModel = _voiceService.GetInstalledWhisperModelPath() != null;
+            var hasVad = _voiceService.GetInstalledVadModelPath() != null;
             if (!hasModel)
                 StatusText.Text = "تنبيه: نموذج Whisper غير مثبت بعد (نزّله من الإعدادات للتسجيل الصوتي، أو اكتب الجملة للاختبار).";
+            else if (hasVad)
+                StatusText.Text = "جاهز — Whisper العربي + Silero VAD لقَصّ الصمت مفعّلان.";
         }
         catch (Exception ex)
         {

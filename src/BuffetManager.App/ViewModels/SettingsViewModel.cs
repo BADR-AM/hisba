@@ -115,7 +115,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _localServerToggleText = "تشغيل الخادم المحلي";
 
     // App Updates (Velopack / Installer)
-    [ObservableProperty] private string _appVersionDisplay = "v4.4.1";
+    [ObservableProperty] private string _appVersionDisplay = "v4.5.0";
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdate;
     [ObservableProperty] private bool _hasPendingUpdate;

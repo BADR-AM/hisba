@@ -10,25 +10,28 @@ public static class PatternAndAnomalyDetector
 {
 
     /// <summary>
-    /// 1. كشف الزحف الصامت للأسعار: ارتفاع تدريجي للتكلفة >= 5% يقلص الهامش عن الحد المستهدف (15%).
+    /// 1. كشف الزحف الصامت للأسعار: ارتفاع تدريجي للتكلفة يقلص الهامش عن الحد المستهدف أو يتجاوز عتبة التنبيه دون رفع مكافئ لسعر البيع.
     /// </summary>
     public static List<PriceCreepFinding> DetectPriceCreep(
         IReadOnlyList<CatalogItem> activeCatalog,
         IReadOnlyList<CatalogPriceHistory> priceHistories,
         decimal minClimbPercent = 5m,
-        decimal targetMarginFloorPercent = 15m)
+        decimal targetMarginFloorPercent = 15m,
+        int minSamples = 3,
+        int maxResults = 8)
     {
         targetMarginFloorPercent = Math.Clamp(targetMarginFloorPercent, 0m, 95m);
+        minSamples = Math.Max(2, minSamples);
         var findings = new List<PriceCreepFinding>();
         var grouped = priceHistories
             .GroupBy(h => h.CatalogItemId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(h => h.RecordedAt).ThenBy(h => h.Id).TakeLast(5).ToList());
+            .ToDictionary(g => g.Key, g => g.OrderBy(h => h.RecordedAt).ThenBy(h => h.Id).DistinctBy(h => h.InvoiceId ?? h.Id).TakeLast(5).ToList());
 
         foreach (var item in activeCatalog)
         {
             if (item.PricingMode == PricingMode.ConsumableZero)
                 continue;
-            if (!grouped.TryGetValue(item.Id, out var window) || window.Count < 3)
+            if (!grouped.TryGetValue(item.Id, out var window) || window.Count < minSamples)
                 continue;
 
             decimal firstCost = window[0].CostPrice;
@@ -39,6 +42,15 @@ public static class PatternAndAnomalyDetector
             decimal climbPct = Math.Round(((latestCost - firstCost) / firstCost) * 100m, 2);
             if (climbPct < minClimbPercent)
                 continue;
+
+            decimal firstSell = window[0].PackSellPrice;
+            decimal latestSell = window[^1].PackSellPrice;
+            if (firstSell > 0m)
+            {
+                decimal sellGrowthPct = ((latestSell - firstSell) / firstSell) * 100m;
+                if (sellGrowthPct >= climbPct * 0.80m)
+                    continue;
+            }
 
             decimal sell = item.DefaultSellPrice;
             decimal currentMarginPct = sell > 0m && latestCost > 0m
@@ -68,7 +80,7 @@ public static class PatternAndAnomalyDetector
 
         return findings
             .OrderByDescending(f => f.CostClimbPercent)
-            .Take(8)
+            .Take(Math.Max(1, maxResults))
             .ToList();
     }
 

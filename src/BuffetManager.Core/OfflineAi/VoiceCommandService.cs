@@ -37,17 +37,39 @@ public sealed class VoiceCommandService : IDisposable
     private readonly object _factoryLock = new();
     private WhisperFactory? _cachedFactory;
     private string? _cachedModelPath;
+    private WhisperVadFactory? _cachedVadFactory;
+    private string? _cachedVadPath;
 
     private static readonly Dictionary<string, decimal> ArabicSpokenNumbers = new(StringComparer.Ordinal)
     {
-        ["صفر"] = 0m, ["واحد"] = 1m, ["واحدة"] = 1m, ["اتنين"] = 2m, ["اثنين"] = 2m,
-        ["تلاتة"] = 3m, ["ثلاثة"] = 3m, ["اربعة"] = 4m, ["خمسة"] = 5m, ["ستة"] = 6m,
-        ["سبعة"] = 7m, ["تمانية"] = 8m, ["ثمانية"] = 8m, ["تسعة"] = 9m, ["عشرة"] = 10m,
-        ["حداشر"] = 11m, ["اتناشر"] = 12m, ["خمستاشر"] = 15m, ["عشرين"] = 20m,
-        ["تلاتين"] = 30m, ["اربعين"] = 40m, ["خمسين"] = 50m, ["ستين"] = 60m,
-        ["سبعين"] = 70m, ["تمانين"] = 80m, ["تسعين"] = 90m,
-        ["مية"] = 100m, ["مائة"] = 100m, ["ميتين"] = 200m,
-        ["خمسماية"] = 500m, ["خمسمية"] = 500m, ["الف"] = 1000m, ["الفين"] = 2000m
+        ["صفر"] = 0m, ["ربع"] = 0.25m, ["نص"] = 0.5m, ["نصف"] = 0.5m,
+        ["واحد"] = 1m, ["واحدة"] = 1m, ["اتنين"] = 2m, ["اثنين"] = 2m,
+        ["تلاتة"] = 3m, ["ثلاثة"] = 3m, ["تلاته"] = 3m, ["ثلاثه"] = 3m,
+        ["اربعة"] = 4m, ["اربع"] = 4m, ["اربعه"] = 4m,
+        ["خمسة"] = 5m, ["خمس"] = 5m, ["خمسه"] = 5m,
+        ["ستة"] = 6m, ["ست"] = 6m, ["سته"] = 6m,
+        ["سبعة"] = 7m, ["سبع"] = 7m, ["سبعه"] = 7m,
+        ["تمانية"] = 8m, ["ثمانية"] = 8m, ["تمن"] = 8m, ["تمانيه"] = 8m, ["ثمانيه"] = 8m,
+        ["تسعة"] = 9m, ["تسع"] = 9m, ["تسعه"] = 9m,
+        ["عشرة"] = 10m, ["عشره"] = 10m, ["عشر"] = 10m,
+        ["حداشر"] = 11m, ["احداشر"] = 11m, ["اتناشر"] = 12m, ["اثناشر"] = 12m,
+        ["تلتاشر"] = 13m, ["اربعتاشر"] = 14m, ["خمستاشر"] = 15m, ["ستاشر"] = 16m,
+        ["سبعتاشر"] = 17m, ["تمنتاشر"] = 18m, ["تسعتاشر"] = 19m,
+        ["عشرين"] = 20m, ["عشرون"] = 20m, ["تلاتين"] = 30m, ["ثلاثين"] = 30m,
+        ["اربعين"] = 40m, ["خمسين"] = 50m, ["ستين"] = 60m,
+        ["سبعين"] = 70m, ["تمانين"] = 80m, ["ثمانين"] = 80m, ["تسعين"] = 90m,
+        ["مية"] = 100m, ["ميه"] = 100m, ["مائة"] = 100m, ["مائه"] = 100m,
+        ["ميتين"] = 200m, ["مئتين"] = 200m,
+        ["تلتمية"] = 300m, ["تلتميه"] = 300m, ["تلتماية"] = 300m, ["ثلاثمائة"] = 300m,
+        ["ربعمية"] = 400m, ["ربعميه"] = 400m, ["ربعماية"] = 400m, ["اربعمائة"] = 400m,
+        ["خمسماية"] = 500m, ["خمسمية"] = 500m, ["خمسميه"] = 500m, ["خمسمائة"] = 500m,
+        ["ستمية"] = 600m, ["ستميه"] = 600m, ["ستماية"] = 600m, ["ستمائة"] = 600m,
+        ["سبعمية"] = 700m, ["سبعميه"] = 700m, ["سبعماية"] = 700m, ["سبعمائة"] = 700m,
+        ["تمنمية"] = 800m, ["تمنميه"] = 800m, ["تمنماية"] = 800m, ["ثمانمائة"] = 800m,
+        ["تسعمية"] = 900m, ["تسعميه"] = 900m, ["تسعماية"] = 900m, ["تسعمائة"] = 900m,
+        ["الف"] = 1000m, ["الفين"] = 2000m,
+        ["تلتلاف"] = 3000m, ["تلاتالاف"] = 3000m,
+        ["اربعتلاف"] = 4000m, ["خمستلاف"] = 5000m
     };
 
     public VoiceCommandService(ModelManagerService models)
@@ -66,6 +88,110 @@ public sealed class VoiceCommandService : IDisposable
             return candidate.FullPath;
 
         return null;
+    }
+
+    public string? GetInstalledVadModelPath()
+    {
+        var vadPath = _models.GetModelFilePath(ManagedModelKind.SileroVad);
+        return File.Exists(vadPath) && new FileInfo(vadPath).Length > 4096 ? vadPath : null;
+    }
+
+    private WhisperVadFactory GetOrLoadVadFactory(string vadPath)
+    {
+        lock (_factoryLock)
+        {
+            if (_cachedVadFactory != null && string.Equals(_cachedVadPath, vadPath, StringComparison.OrdinalIgnoreCase))
+                return _cachedVadFactory;
+
+            _cachedVadFactory?.Dispose();
+            _cachedVadFactory = WhisperVadFactory.FromPath(vadPath);
+            _cachedVadPath = vadPath;
+            return _cachedVadFactory;
+        }
+    }
+
+    private async Task<float[]> TrimSilenceWithVadOrRmsAsync(float[] samples, CancellationToken ct)
+    {
+        if (samples.Length < 4800) return samples;
+
+        var vadPath = GetInstalledVadModelPath();
+        if (vadPath != null)
+        {
+            try
+            {
+                var vadFactory = GetOrLoadVadFactory(vadPath);
+                await using var vad = vadFactory.CreateBuilder()
+                    .WithThreshold(0.5f)
+                    .WithSpeechPadding(TimeSpan.FromMilliseconds(200))
+                    .Build();
+
+                var speechRanges = new List<(int Start, int End)>();
+                foreach (var seg in await vad.DetectSpeechAsync(samples, ct))
+                {
+                    int start = Math.Clamp((int)(seg.Start.TotalSeconds * 16000), 0, samples.Length);
+                    int end = Math.Clamp((int)(seg.End.TotalSeconds * 16000), start, samples.Length);
+                    if (end > start)
+                        speechRanges.Add((start, end));
+                }
+
+                if (speechRanges.Count > 0)
+                {
+                    int totalLen = speechRanges.Sum(r => r.End - r.Start);
+                    var trimmed = new float[totalLen];
+                    int offset = 0;
+                    foreach (var (s, e) in speechRanges)
+                    {
+                        Array.Copy(samples, s, trimmed, offset, e - s);
+                        offset += (e - s);
+                    }
+                    return trimmed;
+                }
+            }
+            catch
+            {
+                // Fallback safely to original audio if Silero VAD cannot process a short clip
+            }
+        }
+
+        // Fallback lightweight RMS edge trimming for silence > 0.25s
+        const float rmsThreshold = 0.008f;
+        const int windowSize = 1600; // 100ms
+        int firstSpeech = 0;
+        for (int i = 0; i + windowSize <= samples.Length; i += windowSize / 2)
+        {
+            if (ComputeRms(samples, i, windowSize) >= rmsThreshold)
+            {
+                firstSpeech = Math.Max(0, i - 1600);
+                break;
+            }
+        }
+        int lastSpeech = samples.Length;
+        for (int i = samples.Length - windowSize; i >= firstSpeech; i -= windowSize / 2)
+        {
+            if (ComputeRms(samples, i, windowSize) >= rmsThreshold)
+            {
+                lastSpeech = Math.Min(samples.Length, i + windowSize + 1600);
+                break;
+            }
+        }
+        int trimmedLen = lastSpeech - firstSpeech;
+        if (trimmedLen >= 3200 && trimmedLen < samples.Length)
+        {
+            var outArr = new float[trimmedLen];
+            Array.Copy(samples, firstSpeech, outArr, 0, trimmedLen);
+            return outArr;
+        }
+        return samples;
+    }
+
+    private static float ComputeRms(float[] samples, int start, int length)
+    {
+        double sumSq = 0;
+        int end = Math.Min(samples.Length, start + length);
+        int count = Math.Max(1, end - start);
+        for (int i = start; i < end; i++)
+            sumSq += samples[i] * (double)samples[i];
+        return (float)Math.Sqrt(sumSq / count);
     }
 
     private WhisperFactory GetOrLoadFactory(string modelPath)
@@ -107,7 +233,8 @@ public sealed class VoiceCommandService : IDisposable
         var modelPath = GetInstalledWhisperModelPath()
             ?? throw new InvalidOperationException("نموذج Whisper العربي غير مثبت بعد. قم بتنزيله من الإعدادات ← الذكاء المحلي.");
 
-        var floats = ConvertPcm16ToFloat(pcmSamples);
+        var rawFloats = ConvertPcm16ToFloat(pcmSamples);
+        var floats = await TrimSilenceWithVadOrRmsAsync(rawFloats, ct);
 
         var factory = GetOrLoadFactory(modelPath);
         await using var processor = factory.CreateBuilder()
@@ -131,6 +258,9 @@ public sealed class VoiceCommandService : IDisposable
             _cachedFactory?.Dispose();
             _cachedFactory = null;
             _cachedModelPath = null;
+            _cachedVadFactory?.Dispose();
+            _cachedVadFactory = null;
+            _cachedVadPath = null;
         }
     }
 
@@ -154,7 +284,8 @@ public sealed class VoiceCommandService : IDisposable
         if (string.IsNullOrWhiteSpace(transcript))
             return new VoiceCommandDraft(string.Empty, VoiceDraftIntent.Unknown, null, null, Array.Empty<VoiceParsedLine>(), true, "لم يتم التقاط كلام واضح.");
 
-        var normalized = GeminiInvoiceScannerService.NormalizeArabic(ArabicTimeFormatter.EnforceEuropeanDigits(transcript));
+        var rawNorm = GeminiInvoiceScannerService.NormalizeArabic(ArabicTimeFormatter.EnforceEuropeanDigits(transcript));
+        var normalized = MergeCompoundArabicNumbers(rawNorm);
         var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         // 1. هل هو أمر تقفيل يومي؟ ("تقفيل اليوم 3500" / "مبيعات اليوم 4200")
@@ -202,7 +333,7 @@ public sealed class VoiceCommandService : IDisposable
             // مطابقة أفضل صنف بالكتالوج من الكلمات غير الرقمية
             var phraseWords = segTokens
                 .Where(t => !TryParseArabicOrNumericToken(t, out _) &&
-                            t is not ("فاتوره" or "فاتورة" or "جمعيه" or "جمعية" or "خارجي" or "خارجيه" or "خارجية" or "كرتونه" or "كرتونة" or "ب" or "بسعر" or "سجل" or "اضف"))
+                            t is not ("فاتوره" or "فاتورة" or "جمعيه" or "جمعية" or "خارجي" or "خارجيه" or "خارجية" or "كرتونه" or "كرتونة" or "كراتين" or "علبه" or "علبة" or "علب" or "باكو" or "كيس" or "اكياس" or "قطعه" or "قطعة" or "قطع" or "ب" or "بسعر" or "سجل" or "اضف"))
                 .ToList();
             var phrase = string.Join(" ", phraseWords);
             if (string.IsNullOrWhiteSpace(phrase)) continue;
@@ -266,6 +397,59 @@ public sealed class VoiceCommandService : IDisposable
             .OrderByDescending(x => x.Hits)
             .Select(x => x.Item)
             .FirstOrDefault();
+    }
+
+    private static string MergeCompoundArabicNumbers(string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(normalized)) return string.Empty;
+        var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var merged = new List<string>(tokens.Length);
+
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            if (TryParseArabicOrNumericToken(tokens[i], out decimal acc))
+            {
+                int j = i + 1;
+                while (j < tokens.Length)
+                {
+                    if (tokens[j] == "و" && j + 1 < tokens.Length && TryParseArabicOrNumericToken(tokens[j + 1], out decimal nextVal) && IsAdditiveArabicNumber(acc, nextVal))
+                    {
+                        acc += nextVal;
+                        j += 2;
+                    }
+                    else if (tokens[j].StartsWith('و') && tokens[j].Length > 1 && TryParseArabicOrNumericToken(tokens[j][1..], out decimal gluedVal) && IsAdditiveArabicNumber(acc, gluedVal))
+                    {
+                        acc += gluedVal;
+                        j += 1;
+                    }
+                    else if (tokens[j] is "الاف" or "تلاف" && acc >= 1m && acc <= 10m)
+                    {
+                        acc *= 1000m;
+                        j += 1;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                merged.Add(acc.ToString("0.##", CultureInfo.InvariantCulture));
+                i = j - 1;
+            }
+            else
+            {
+                merged.Add(tokens[i]);
+            }
+        }
+
+        return string.Join(' ', merged);
+    }
+
+    private static bool IsAdditiveArabicNumber(decimal current, decimal next)
+    {
+        if (next is > 0m and < 1m) return true; // ونص / وربع
+        if (current >= 100m && next > 0m && next < current) return true; // مية وخمسين، الف وميتين
+        if (current is >= 1m and <= 9m && next is >= 20m and <= 90m) return true; // خمسة وعشرين
+        return false;
     }
 
     private static List<decimal> ExtractNumbersFromTokens(string[] tokens)

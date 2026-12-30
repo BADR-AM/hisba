@@ -270,4 +270,38 @@ public class CycleIntelligenceTests
             SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
         }
     }
+
+    [Fact]
+    public void WhatIfSimulator_UsesActualCyclePurchases_WhenProvided()
+    {
+        var proj = new CyclePacingProjection(
+            ActiveCycleId: 1,
+            ActiveCycleName: "دورة اختبار",
+            Phase: CyclePhase.PeakWeeklyRhythm,
+            ElapsedDays: 14,
+            EstimatedTotalDays: 28,
+            RemainingDays: 14,
+            ProgressPercent: 50m,
+            SalesToDate: 10_000m,
+            NetProfitToDate: 2_000m,
+            ProjectedOptimisticProfit: 4_400m,
+            ProjectedRealisticProfit: 4_000m,
+            ProjectedConservativeProfit: 3_600m,
+            ProjectedClosingDate: DateTime.Today.AddDays(14),
+            EstimatedDebtPayoffDate: null,
+            SafeLandingCutoffActive: false,
+            SafeLandingSummary: string.Empty,
+            IsColdStartLearning: false,
+            CurvePoints: Array.Empty<CycleCurvePoint>());
+
+        var defaultRes = WhatIfSimulatorService.Simulate(
+            proj, totalWasteToDate: 0m, currentAvailableCash: 1000m,
+            new WhatIfScenarioInput(FinalWeekPurchaseAdjustmentPercent: -50m));
+        var actualRes = WhatIfSimulatorService.Simulate(
+            proj, totalWasteToDate: 0m, currentAvailableCash: 1000m,
+            new WhatIfScenarioInput(FinalWeekPurchaseAdjustmentPercent: -50m),
+            actualTotalCyclePurchasesToDate: 20_000m); // 10,000/week vs default 4,000/week
+
+        Assert.True(actualRes.CashDelta > defaultRes.CashDelta);
+    }
 }

@@ -21,6 +21,7 @@ public partial class AskHisbaDialog : FluentWindow
     private readonly LocalAiAssistantService _assistant;
     private readonly ILocalAiProvider _provider;
     private readonly ObservableCollection<AssistantMessageVm> _messages = new();
+    private readonly List<AssistantChatTurn> _history = new();
     private bool _isAsking;
 
     public AskHisbaDialog(LocalAiAssistantService assistant, ILocalAiProvider provider)
@@ -68,6 +69,14 @@ public partial class AskHisbaDialog : FluentWindow
 
     private void Send_Click(object sender, RoutedEventArgs e) => _ = SubmitQuestionAsync();
 
+    private void ClearChat_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isAsking) return;
+        _messages.Clear();
+        _history.Clear();
+        QuestionBox.Focus();
+    }
+
     private async Task SubmitQuestionAsync()
     {
         var q = QuestionBox.Text?.Trim() ?? string.Empty;
@@ -89,7 +98,12 @@ public partial class AskHisbaDialog : FluentWindow
 
         try
         {
-            var ans = await _assistant.AskAsync(q);
+            var ans = await _assistant.AskAsync(q, _history);
+            _history.Add(new AssistantChatTurn("user", q));
+            _history.Add(new AssistantChatTurn("assistant", ans.AnswerText));
+            while (_history.Count > 12)
+                _history.RemoveAt(0);
+
             _messages.Add(new AssistantMessageVm(
                 SenderLabel: "حِسبة",
                 MetaLabel: $"{ans.ModelUsed} • {ans.ReadOnlyDataTimestamp}",

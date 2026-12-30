@@ -147,6 +147,7 @@ public partial class App : Application
             services.AddSingleton<IDialogService, WpfDialogService>();
             services.AddSingleton<AppUpdateService>();
             services.AddSingleton<ModelManagerService>();
+            services.AddSingleton<IPlatformTextOcrProvider, WindowsMediaOcrProvider>();
             services.AddSingleton<ILocalAiProvider, OllamaLocalAiProvider>();
             services.AddSingleton<IOfflineInvoiceOcrService, LocalOcrInvoiceService>();
             services.AddSingleton<LocalAiAssistantService>();

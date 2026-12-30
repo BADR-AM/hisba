@@ -28,7 +28,7 @@ public class AppStateService
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.4.1";
+            return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v4.5.0";
         }
     }
 

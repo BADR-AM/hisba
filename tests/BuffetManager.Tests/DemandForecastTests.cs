@@ -155,4 +155,36 @@ public class DemandForecastTests : IDisposable
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task DemandForecast_ColdStartActiveCycleAfterSevenDays_ProvidesInitialEstimate()
+    {
+        var chips = await _db.CatalogItems.FirstAsync(c => c.Name.Contains("تايجر 5"));
+        var unused = await _db.CatalogItems.FirstAsync(c => c.Name.Contains("مناديل"));
+        var cycle = await _acct.GetOrCreateActiveCycleAsync();
+        cycle.StartDate = DateTime.Today.AddDays(-9); // 10 active days, 0 closed cycles
+        await _db.SaveChangesAsync();
+
+        var gameya = await _db.Suppliers.FirstAsync(s => s.IsGameya);
+        await _acct.SaveInvoiceAsync(new Invoice
+        {
+            CycleId = cycle.Id,
+            SupplierId = gameya.Id,
+            SourceType = InvoiceSourceType.Gameya,
+            InvoiceDate = cycle.StartDate,
+            Lines = new List<InvoiceLine>
+            {
+                new() { CatalogItemId = chips.Id, ItemName = chips.Name, Quantity = 50m, UnitCostPrice = 107m, PricingMode = PricingMode.UnitBased, UnitsPerPack = 24, UnitSellPrice = 5m }
+            }
+        }, false);
+
+        var list = await _forecast.GenerateReorderSuggestionsAsync(targetCycleDays: 10);
+        var chipsSug = list.First(s => s.CatalogItemId == chips.Id);
+        Assert.False(chipsSug.HasInsufficientData);
+        Assert.Contains("الدورة الأولى", chipsSug.StatusNote);
+        Assert.True(chipsSug.AverageDailyConsumption > 0m);
+
+        var unusedSug = list.First(s => s.CatalogItemId == unused.Id);
+        Assert.True(unusedSug.HasInsufficientData);
+    }
 }

@@ -110,14 +110,21 @@ public sealed class CycleIntelligenceService : ICycleIntelligenceService
         var snap = await AnalyzeActiveCycleAsync(today, ct);
         var wasteToDate = (await _db.Returns
             .Where(r => r.CycleId == snap.Projection.ActiveCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
-            .Select(r => r.TotalCostReturned)
-            .ToListAsync(ct)).Sum();
+            .Select(r => new { r.TotalSellReturned, r.TotalCostReturned })
+            .ToListAsync(ct))
+            .Sum(r => r.TotalSellReturned > 0m ? r.TotalSellReturned : r.TotalCostReturned);
+        var purchasesToDate = (await _db.Invoices
+            .Where(i => i.CycleId == snap.Projection.ActiveCycleId && i.SourceType != InvoiceSourceType.ExternalExpense)
+            .Select(i => i.TotalCost)
+            .ToListAsync(ct))
+            .Sum();
 
         return WhatIfSimulatorService.Simulate(
             snap.Projection,
             wasteToDate,
             snap.GameyaCash.AvailableCashNow,
-            input);
+            input,
+            purchasesToDate);
     }
 
     private static List<DecisionBriefCard> BuildDailyDecisionBriefs(

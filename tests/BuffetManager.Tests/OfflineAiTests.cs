@@ -238,4 +238,111 @@ public class OfflineAiTests
             SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
         }
     }
+
+    private sealed class FakePlatformTextOcrProvider(string text) : IPlatformTextOcrProvider
+    {
+        public bool IsSupported => true;
+        public Task<string?> ExtractTextFromImageAsync(string imagePath, CancellationToken ct = default)
+            => Task.FromResult<string?>(text);
+    }
+
+    [Fact]
+    public void VoiceCommandService_MergesCompoundArabicNumbers_WithoutBreakingOnWaw()
+    {
+        var catalog = new List<CatalogItem>
+        {
+            new()
+            {
+                Id = 1,
+                Name = "شيبسي عائلي ذكي",
+                NormalizedName = GeminiInvoiceScannerService.NormalizeArabic("شيبسي عائلي ذكي"),
+                DefaultCostPrice = 115m,
+                IsActive = true
+            }
+        };
+
+        var inv1 = VoiceCommandService.ParseArabicVoiceCommand("فاتورة جمعية مية وخمسين كرتونة شيبسي عائلي ذكي", catalog);
+        Assert.Equal(VoiceDraftIntent.InvoiceDraft, inv1.Intent);
+        Assert.Single(inv1.Lines);
+        Assert.Equal(150m, inv1.Lines[0].Quantity);
+
+        var inv2 = VoiceCommandService.ParseArabicVoiceCommand("خمسة وعشرين ونص علب شيبسي عائلي ذكي", catalog);
+        Assert.Single(inv2.Lines);
+        Assert.Equal(25.5m, inv2.Lines[0].Quantity);
+
+        var set = VoiceCommandService.ParseArabicVoiceCommand("تقفيل اليوم الف وخمسمية", catalog);
+        Assert.Equal(VoiceDraftIntent.DailySettlementDraft, set.Intent);
+        Assert.Equal(1500m, set.SettlementSalesAmount);
+    }
+
+    [Fact]
+    public async Task LocalOcrInvoiceService_FallsBackToPlatformWindowsOcr_WhenOllamaOffline()
+    {
+        var imgFile = Path.Combine(Path.GetTempPath(), $"hisba_winocr_{Guid.NewGuid():N}.jpg");
+        try
+        {
+            await File.WriteAllBytesAsync(imgFile, [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+            var mgr = new ModelManagerService(
+                Path.Combine(Path.GetTempPath(), $"m_{Guid.NewGuid():N}"),
+                Path.Combine(Path.GetTempPath(), $"c_{Guid.NewGuid():N}.json"));
+            var svc = new LocalOcrInvoiceService(
+                mgr,
+                new FakeLocalAiProvider { Available = false },
+                new FakePlatformTextOcrProvider("شيبسي 4 110 440\nالإجمالي 440"));
+
+            var catalog = new List<CatalogItem>
+            {
+                new() { Id = 10, Name = "شيبسي عائلي", NormalizedName = "شيبسي عائلي", DefaultCostPrice = 110m, IsActive = true }
+            };
+
+            var res = await svc.TryExtractInvoiceOfflineAsync(imgFile, catalog);
+            Assert.True(res.Success);
+            Assert.Contains("Windows OCR", res.EngineLabel);
+            Assert.NotNull(res.Parsed);
+            Assert.Single(res.Parsed!.Lines);
+            Assert.Equal(440m, res.Parsed.Lines[0].TotalCost);
+        }
+        finally
+        {
+            if (File.Exists(imgFile)) File.Delete(imgFile);
+        }
+    }
+
+    [Fact]
+    public async Task LocalAiAssistantService_AnswersItemQueries_AndSupportsMultiTurnHistory()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"hisba_histai_{Guid.NewGuid():N}.db");
+        try
+        {
+            var opts = SqliteTestCleanup.CreateFileOptions(dbFile);
+            var factory = new TestDbContextFactory(opts);
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await DatabaseInitializer.EnsureInitializedAsync(db);
+            }
+
+            // Offline item-level deterministic answer
+            var offlineAssistant = new LocalAiAssistantService(factory, new FakeLocalAiProvider { Available = false });
+            var itemRes = await offlineAssistant.AskAsync("شاي العروسة بكام؟");
+            Assert.False(itemRes.UsedLocalLlm);
+            Assert.Contains("شاي", itemRes.AnswerText);
+            Assert.Contains("تكلفة", itemRes.AnswerText);
+
+            // Multi-turn online provider receives prior turn context + catalog match JSON
+            var onlineProvider = new FakeLocalAiProvider { Available = true, Reply = "الكمية كافية." };
+            var onlineAssistant = new LocalAiAssistantService(factory, onlineProvider);
+            var history = new List<AssistantChatTurn>
+            {
+                new("user", "شاي العروسة بكام؟"),
+                new("assistant", "سعر الشاي 80 ج.م.")
+            };
+            var followUp = await onlineAssistant.AskAsync("والهامش كام؟", history);
+            Assert.True(followUp.UsedLocalLlm);
+            Assert.Contains("سعر الشاي 80 ج.م.", onlineProvider.CapturedUserPrompt);
+        }
+        finally
+        {
+            SqliteTestCleanup.DeleteSqliteDatabase(dbFile);
+        }
+    }
 }

@@ -31,11 +31,16 @@ public sealed partial class LocalOcrInvoiceService : IOfflineInvoiceOcrService
 {
     private readonly ModelManagerService _models;
     private readonly ILocalAiProvider _localAi;
+    private readonly IPlatformTextOcrProvider? _platformOcr;
 
-    public LocalOcrInvoiceService(ModelManagerService models, ILocalAiProvider localAi)
+    public LocalOcrInvoiceService(
+        ModelManagerService models,
+        ILocalAiProvider localAi,
+        IPlatformTextOcrProvider? platformOcr = null)
     {
         _models = models;
         _localAi = localAi;
+        _platformOcr = platformOcr;
     }
 
     public async Task<OfflineOcrExtractionResult> TryExtractInvoiceOfflineAsync(
@@ -49,72 +54,99 @@ public sealed partial class LocalOcrInvoiceService : IOfflineInvoiceOcrService
         if (!cfg.EnableOfflineOcrFallback || string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
             return new OfflineOcrExtractionResult(false, null, null, 0, "Disabled", null);
 
+        var ext = Path.GetExtension(imagePath).ToLowerInvariant();
+        if (ext == ".pdf")
+            return new OfflineOcrExtractionResult(false, null, null, 0, "OfflineOCR", "قراءة PDF غير مدعومة في مسار الرؤية المحلي.");
+
         var avail = await _localAi.CheckAvailabilityAsync(ct);
-        if (!avail.IsOllamaReachable)
-            return new OfflineOcrExtractionResult(false, null, null, 0, "OllamaOffline", "خادم Ollama غير نشط.");
+        var visionModel = avail.IsOllamaReachable
+            ? avail.InstalledModels.FirstOrDefault(m =>
+                string.Equals(m, cfg.OllamaVisionModel, StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("vl", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("vision", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("llava", StringComparison.OrdinalIgnoreCase))
+            : null;
 
-        var visionModel = avail.InstalledModels.FirstOrDefault(m =>
-            string.Equals(m, cfg.OllamaVisionModel, StringComparison.OrdinalIgnoreCase) ||
-            m.Contains("vl", StringComparison.OrdinalIgnoreCase) ||
-            m.Contains("vision", StringComparison.OrdinalIgnoreCase) ||
-            m.Contains("llava", StringComparison.OrdinalIgnoreCase));
-
-        if (string.IsNullOrWhiteSpace(visionModel))
-            return new OfflineOcrExtractionResult(false, null, null, 0, "NoVisionModel", "لا يوجد نموذج Vision مثبت على Ollama.");
-
-        try
+        if (avail.IsOllamaReachable && !string.IsNullOrWhiteSpace(visionModel))
         {
-            var ext = Path.GetExtension(imagePath).ToLowerInvariant();
-            if (ext == ".pdf")
-                return new OfflineOcrExtractionResult(false, null, null, 0, $"OllamaVision ({visionModel})", "قراءة PDF غير مدعومة في مسار الرؤية المحلي.");
-
-            string rawMime = ext switch
+            try
             {
-                ".png" => "image/png",
-                ".webp" => "image/webp",
-                ".bmp" => "image/bmp",
-                _ => "image/jpeg"
-            };
-            var rawBytes = await File.ReadAllBytesAsync(imagePath, ct);
-            var (base64, _, _) = GeminiInvoiceScannerService.PrepareImageForAi(rawBytes, rawMime);
+                string rawMime = ext switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    ".bmp" => "image/bmp",
+                    _ => "image/jpeg"
+                };
+                var rawBytes = await File.ReadAllBytesAsync(imagePath, ct);
+                var (base64, _, _) = GeminiInvoiceScannerService.PrepareImageForAi(rawBytes, rawMime);
 
-            var catalogHints = string.Join(" | ", catalogItems.Where(c => c.IsActive).Take(45).Select(c => c.Name));
-            var systemPrompt =
-                "أنت قارئ فواتير أوفلاين دقيق. استخرج بيانات الفاتورة وأرجع JSON فقط مطابق لهذا الهيكل:\n" +
-                "{\"statementNumber\":null,\"receiptNumber\":null,\"invoiceDate\":\"yyyy-MM-dd\",\"suggestedSupplierName\":null,\"printedTotal\":0,\"handwrittenGrandTotal\":null," +
-                "\"lines\":[{\"itemName\":\"\",\"quantity\":1,\"unitCostPrice\":0,\"totalCost\":0,\"handwrittenTotalSellValue\":null,\"detectedUnitsPerPack\":1,\"isLikelyConsumable\":false,\"suggestedCategoryName\":null}]}\n" +
-                (string.IsNullOrEmpty(catalogHints) ? "" : $"أصناف معروفة: {catalogHints}");
+                var catalogHints = GeminiInvoiceScannerService.BuildPrioritizedCatalogHints(catalogItems, aliases, maxItems: 100);
+                var systemPrompt =
+                    "أنت قارئ فواتير أوفلاين دقيق. استخرج بيانات الفاتورة وأرجع JSON فقط مطابق لهذا الهيكل:\n" +
+                    "{\"statementNumber\":null,\"receiptNumber\":null,\"invoiceDate\":\"yyyy-MM-dd\",\"suggestedSupplierName\":null,\"printedTotal\":0,\"handwrittenGrandTotal\":null," +
+                    "\"lines\":[{\"itemName\":\"\",\"quantity\":1,\"unitCostPrice\":0,\"totalCost\":0,\"handwrittenTotalSellValue\":null,\"detectedUnitsPerPack\":1,\"isLikelyConsumable\":false,\"suggestedCategoryName\":null}]}\n" +
+                    (string.IsNullOrEmpty(catalogHints) ? "" : $"أصناف معروفة: {catalogHints}");
 
-            var reply = await _localAi.CompleteChatAsync(
-                systemPrompt,
-                "اقرأ الصورة واستخرج كل الأصناف والأسعار والإجمالي بصيغة JSON صالحة فقط.",
-                modelOverride: visionModel,
-                base64Images: [base64],
-                ct: ct);
+                var reply = await _localAi.CompleteChatAsync(
+                    systemPrompt,
+                    "اقرأ الصورة واستخرج كل الأصناف والأسعار والإجمالي بصيغة JSON صالحة فقط.",
+                    modelOverride: visionModel,
+                    base64Images: [base64],
+                    ct: ct);
 
-            var cleanJson = ExtractJsonObject(reply);
-            if (string.IsNullOrWhiteSpace(cleanJson))
-                return new OfflineOcrExtractionResult(false, null, null, 0, $"OllamaVision ({visionModel})", "لم يرجع النموذج المحلي JSON صالحاً.");
+                var cleanJson = ExtractJsonObject(reply);
+                if (!string.IsNullOrWhiteSpace(cleanJson))
+                {
+                    var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(cleanJson, catalogItems, aliases, categories);
+                    if (parsed.Lines.Count > 0)
+                    {
+                        int matchedCount = parsed.Lines.Count(l => l.MatchedCatalogItemId.HasValue);
+                        int confidence = Math.Clamp(55 + (matchedCount * 35 / Math.Max(1, parsed.Lines.Count)), 45, 92);
 
-            var parsed = GeminiInvoiceScannerService.ParseAndMatchResponse(cleanJson, catalogItems, aliases, categories);
-            if (parsed.Lines.Count == 0)
-                return new OfflineOcrExtractionResult(false, null, parsed, 15, $"OllamaVision ({visionModel})", "لم يتم استخراج بنود واضحة من الصورة.");
-
-            int matchedCount = parsed.Lines.Count(l => l.MatchedCatalogItemId.HasValue);
-            int confidence = Math.Clamp(55 + (matchedCount * 35 / Math.Max(1, parsed.Lines.Count)), 45, 92);
-
-            return new OfflineOcrExtractionResult(
-                Success: true,
-                RawJson: cleanJson,
-                Parsed: parsed,
-                ConfidencePercent: confidence,
-                EngineLabel: $"Ollama Vision ({visionModel})",
-                WarningMessage: $"قراءة أوفلاين محلية (مستوى الثقة {confidence}%) — راجع الأسماء والأرقام قبل الاعتماد.");
+                        return new OfflineOcrExtractionResult(
+                            Success: true,
+                            RawJson: cleanJson,
+                            Parsed: parsed,
+                            ConfidencePercent: confidence,
+                            EngineLabel: $"Ollama Vision ({visionModel})",
+                            WarningMessage: $"قراءة أوفلاين محلية (مستوى الثقة {confidence}%) — راجع الأسماء والأرقام قبل الاعتماد.");
+                    }
+                }
+            }
+            catch
+            {
+                // Fall through to Windows OCR when available
+            }
         }
-        catch (Exception ex)
+
+        if (_platformOcr is { IsSupported: true })
         {
-            return new OfflineOcrExtractionResult(false, null, null, 0, $"OllamaVision ({visionModel})", ex.Message);
+            try
+            {
+                var extractedText = await _platformOcr.ExtractTextFromImageAsync(imagePath, ct);
+                if (!string.IsNullOrWhiteSpace(extractedText))
+                {
+                    var parsedRes = ParsePrintedReceiptText(extractedText, catalogItems, aliases, categories);
+                    if (parsedRes.Success && parsedRes.Parsed != null)
+                    {
+                        return parsedRes with
+                        {
+                            EngineLabel = "Windows OCR الأوفلاين",
+                            WarningMessage = $"قراءة أوفلاين عبر Windows OCR (الثقة {parsedRes.ConfidencePercent}%) — راجع الأسماء والأرقام قبل الحفظ."
+                        };
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return new OfflineOcrExtractionResult(false, null, null, 0, "Windows OCR الأوفلاين", ex.Message);
+            }
         }
+
+        return !avail.IsOllamaReachable
+            ? new OfflineOcrExtractionResult(false, null, null, 0, "OfflineOCR", "خادم Ollama غير نشط ولم تُستخرج بنود واضحة عبر OCR المحلي.")
+            : new OfflineOcrExtractionResult(false, null, null, 0, "NoVisionModel", "لا يوجد نموذج Vision مثبت على Ollama ولم تُستخرج بنود عبر OCR المحلي.");
     }
 
     /// <summary>

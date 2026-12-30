@@ -1,4 +1,5 @@
 using BuffetManager.Core.Data;
+using BuffetManager.Core.Intelligence;
 using BuffetManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -185,11 +186,14 @@ public class ExecutiveAlertService
             }
         }
 
-        // Price spike / margin erosion alert scoped to recent 60 days or active cycle invoices
-        var recentCutoff = DateTime.Today.AddDays(-60);
+        // Price spike / margin erosion alert unified with PatternAndAnomalyDetector (scoped to 120 days or active cycle invoices)
+        var recentCutoff = DateTime.Today.AddDays(-120);
+        var activeCatalog = await _db.CatalogItems
+            .AsNoTracking()
+            .Where(c => c.IsActive)
+            .ToListAsync();
         var priceHistoryRows = await _db.CatalogPriceHistories
             .AsNoTracking()
-            .Include(p => p.CatalogItem)
             .Include(p => p.Invoice)
             .Where(p => p.RecordedAt >= recentCutoff || (p.Invoice != null && p.Invoice.CycleId == activeCycleId))
             .OrderByDescending(p => p.RecordedAt)
@@ -197,46 +201,24 @@ public class ExecutiveAlertService
             .Take(2000)
             .ToListAsync();
 
-        var spikedItems = priceHistoryRows
-            .Where(p => p.CatalogItem != null && p.CatalogItem.IsActive && p.CatalogItem.PricingMode != PricingMode.ConsumableZero)
-            .GroupBy(p => p.CatalogItemId)
-            .Select(g =>
-            {
-                var list = g.DistinctBy(x => x.InvoiceId ?? x.Id).ToList();
-                if (list.Count < 2) return null;
-                var latest = list[0];
-                var prior = list.Skip(1).ToList();
-                var priorAvgCost = prior.Average(x => x.CostPrice);
-                if (priorAvgCost <= 0m) return null;
-                var jumpRatio = (latest.CostPrice - priorAvgCost) / priorAvgCost;
-                if (jumpRatio < 0.10m) return null;
-
-                var priorAvgSell = prior.Average(x => x.PackSellPrice);
-                var sellGrowth = priorAvgSell > 0m ? (latest.PackSellPrice - priorAvgSell) / priorAvgSell : 0m;
-                if (sellGrowth >= jumpRatio * 0.80m) return null;
-
-                return new
-                {
-                    Name = latest.CatalogItem!.Name,
-                    JumpPercent = Math.Round(jumpRatio * 100m, 1),
-                    LatestCost = latest.CostPrice,
-                    PriorCost = Math.Round(priorAvgCost, 2)
-                };
-            })
-            .Where(x => x != null)
-            .Take(5)
-            .ToList();
+        var spikedItems = PatternAndAnomalyDetector.DetectPriceCreep(
+            activeCatalog,
+            priceHistoryRows,
+            minClimbPercent: 10m,
+            targetMarginFloorPercent: 15m,
+            minSamples: 2,
+            maxResults: 5);
 
         if (spikedItems.Count > 0)
         {
-            var top = spikedItems[0]!;
+            var top = spikedItems[0];
             alerts.Add(new DashboardAlert
             {
-                Severity = top.JumpPercent >= 20m ? AlertSeverity.Critical : AlertSeverity.Warning,
+                Severity = top.CostClimbPercent >= 20m ? AlertSeverity.Critical : AlertSeverity.Warning,
                 Title = spikedItems.Count == 1
-                    ? $"ارتفاع تكلفة «{top.Name}» (+{top.JumpPercent:N1}%)"
-                    : $"تآكل هامش الربح لـ {spikedItems.Count} أصناف (أبرزها: {top.Name} +{top.JumpPercent:N1}%)",
-                Description = $"ارتفع سعر شراء «{top.Name}» من {top.PriorCost:N2} إلى {top.LatestCost:N2} ج.م دون تعديل مكافئ لسعر البيع. راجع التسعير في الكتالوج.",
+                    ? $"ارتفاع تكلفة «{top.ItemName}» (+{top.CostClimbPercent:N1}%)"
+                    : $"تآكل هامش الربح لـ {spikedItems.Count} أصناف (أبرزها: {top.ItemName} +{top.CostClimbPercent:N1}%)",
+                Description = $"ارتفع سعر شراء «{top.ItemName}» من {top.FirstCostInWindow:N2} إلى {top.LatestCostInWindow:N2} ج.م دون تعديل مكافئ لسعر البيع (السعر المقترح: {top.SuggestedNewSellPrice:N2} ج.م).",
                 ActionLabel = "مراجعة الكتالوج",
                 TargetViewKey = "Catalog",
                 NavigationParameter = "PriceSpike"

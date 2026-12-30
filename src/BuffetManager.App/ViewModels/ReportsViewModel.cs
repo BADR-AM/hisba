@@ -60,6 +60,7 @@ public partial class ReportsViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     private bool _isInitializing;
     private decimal _activeWasteToDate;
+    private decimal _activePurchasesToDate;
     private int _reportsSeq;
     private int _compareSeq;
 
@@ -173,8 +174,14 @@ public partial class ReportsViewModel : ObservableObject
             var dash = await acct.GetDashboardSummaryAsync(snap.Projection.ActiveCycleId, DateTime.Today);
             _activeWasteToDate = (await db.Returns
                 .Where(r => r.CycleId == snap.Projection.ActiveCycleId && r.SourceType == ReturnSourceType.WasteOrDamage)
-                .Select(r => r.TotalCostReturned)
-                .ToListAsync()).Sum();
+                .Select(r => new { r.TotalSellReturned, r.TotalCostReturned })
+                .ToListAsync())
+                .Sum(r => r.TotalSellReturned > 0m ? r.TotalSellReturned : r.TotalCostReturned);
+            _activePurchasesToDate = (await db.Invoices
+                .Where(i => i.CycleId == snap.Projection.ActiveCycleId && i.SourceType != InvoiceSourceType.ExternalExpense)
+                .Select(i => i.TotalCost)
+                .ToListAsync())
+                .Sum();
 
             IntelligenceSnapshot = snap;
             PillarsFloorValue = dash.CurrentFloor;
@@ -212,7 +219,8 @@ public partial class ReportsViewModel : ObservableObject
             new WhatIfScenarioInput(
                 MarginAdjustmentPercent: (decimal)WhatIfMarginDelta,
                 WasteReductionPercent: (decimal)WhatIfWasteReduction,
-                FinalWeekPurchaseAdjustmentPercent: (decimal)WhatIfFinalWeekCut));
+                FinalWeekPurchaseAdjustmentPercent: (decimal)WhatIfFinalWeekCut),
+            _activePurchasesToDate);
     }
 
     [RelayCommand]

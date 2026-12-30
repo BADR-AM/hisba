@@ -9,7 +9,8 @@ public static class WhatIfSimulatorService
         CyclePacingProjection projection,
         decimal totalWasteToDate,
         decimal currentAvailableCash,
-        WhatIfScenarioInput input)
+        WhatIfScenarioInput input,
+        decimal? actualTotalCyclePurchasesToDate = null)
     {
         decimal marginShift = Math.Clamp(input.MarginAdjustmentPercent, -10m, 15m) / 100m;
         decimal wasteReduction = Math.Clamp(input.WasteReductionPercent, 0m, 90m) / 100m;
@@ -29,7 +30,9 @@ public static class WhatIfSimulatorService
         decimal wasteSaved = Math.Round(baseWasteProjected * wasteReduction, 2);
 
         // خفض شراء الأسبوع الأخير بنسبة سالبة يقلل تجميد الكاش والهالك النهائي؛ الزيادة ترفع المخزون المحتجز
-        decimal finalWeekPurchaseVolume = estCycleSales * 0.20m;
+        decimal finalWeekPurchaseVolume = actualTotalCyclePurchasesToDate is > 0m && projection.ElapsedDays > 0
+            ? Math.Round((actualTotalCyclePurchasesToDate.Value / projection.ElapsedDays) * 7m, 2)
+            : estCycleSales * 0.20m;
         decimal finalWeekCashImpact = Math.Round(-finalWeekPurchaseVolume * finalWeekCut, 2);
         decimal finalWeekWasteImpact = finalWeekCut < 0m
             ? Math.Round(Math.Abs(finalWeekCashImpact) * 0.12m, 2)
