@@ -35,6 +35,20 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
+                <!-- Connector lines between step circles -->
+                <Grid Grid.ColumnSpan="3" VerticalAlignment="Top" Margin="0,15,0,0" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="1" Grid.ColumnSpan="4" Height="2"
+                            Background="{DynamicResource CardBorderBrush}" />
+                </Grid>
+
                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Step1Header_Click">
                     <Border x:Name="Step1Circle" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource AccentEmeraldButtonBrush}" HorizontalAlignment="Center">
                         <TextBlock Text="1" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -76,22 +90,31 @@
 
                         <RadioButton x:Name="CardGameya" Grid.Column="0" GroupName="WizInvType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="Gameya" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="فاتورة جمعية (آجل)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
-                                <TextBlock Text="تُضاف بضاعتها للأرضية بالمتربح، وتُسجّل تكلفتها على حساب الجمعية." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Wallet24" FontSize="18" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,7,0" />
+                                    <TextBlock Text="فاتورة جمعية (آجل)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="تُضاف بضاعتها للأرضية بالمتربح، وتُسجّل تكلفتها على حساب الجمعية." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton x:Name="CardExtGoods" Grid.Column="2" GroupName="WizInvType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="ExternalGoods" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="مشتريات خارجية (بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
-                                <TextBlock Text="بضاعة تُتربح وتزيد الأرضية، وتُخصم تكلفتها فوراً من كاش اليوم." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Box24" FontSize="18" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,0,7,0" />
+                                    <TextBlock Text="مشتريات خارجية (بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="بضاعة تُتربح وتزيد الأرضية، وتُخصم تكلفتها فوراً من كاش اليوم." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                             </StackPanel>
                         </RadioButton>
 
                         <RadioButton x:Name="CardExtExp" Grid.Column="4" GroupName="WizInvType" Style="{StaticResource VisualChoiceCardRadioStyle}" Tag="ExternalExpense" Click="SourceCard_Click">
                             <StackPanel>
-                                <TextBlock Text="مصروف تشغيلي (بدون بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" />
-                                <TextBlock Text="مصاريف مثل النقل أو الإيجار أو الصيانة — تُخصم من الكاش والربح فقط." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="MoneyHand24" FontSize="18" Foreground="{DynamicResource AccentRedBrush}" Margin="0,0,7,0" />
+                                    <TextBlock Text="مصروف تشغيلي (بدون بضاعة)" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentRedBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="مصاريف مثل النقل أو الإيجار أو الصيانة — تُخصم من الكاش والربح فقط." FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                             </StackPanel>
                         </RadioButton>
                     </Grid>

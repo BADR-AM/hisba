@@ -49,24 +49,30 @@
         <GradientStop Color="#059669" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#382563EB" Offset="0" />
-        <GradientStop Color="#141E3A8A" Offset="1" />
+    <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#223B82F6" Offset="0" />
+        <GradientStop Color="#EE111827" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#38F59E0B" Offset="0" />
-        <GradientStop Color="#1478350F" Offset="1" />
+    <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#22F59E0B" Offset="0" />
+        <GradientStop Color="#EE111827" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#3806B6D4" Offset="0" />
-        <GradientStop Color="#14164E63" Offset="1" />
+    <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2206B6D4" Offset="0" />
+        <GradientStop Color="#EE111827" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#4210B981" Offset="0" />
-        <GradientStop Color="#18065F46" Offset="1" />
+    <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2410B981" Offset="0" />
+        <GradientStop Color="#EE111827" Offset="1" />
     </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="GreenKpiBorderBrush" Color="#5510B981" />
+    <SolidColorBrush x:Key="CyanKpiBorderBrush" Color="#5506B6D4" />
+    <SolidColorBrush x:Key="AmberKpiBorderBrush" Color="#55F59E0B" />
+    <SolidColorBrush x:Key="BlueKpiBorderBrush" Color="#5538BDF8" />
+    <SolidColorBrush x:Key="FluentTopGlowBrush" Color="#263548" />
 
 </ResourceDictionary>

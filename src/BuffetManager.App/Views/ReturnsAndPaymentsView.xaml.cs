@@ -64,6 +64,58 @@ public partial class ReturnsAndPaymentsView : UserControl, IAsyncLoadable, IKeyb
         }
     }
 
+    private void OpenPaymentActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not GameyaPayment payment)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل دفعة السداد", Tag = payment };
+        editItem.Click += EditPayment_Click;
+        menu.Items.Add(editItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem
+        {
+            Header = "حذف الدفعة",
+            Tag = payment,
+            Foreground = TryFindResource("ErrorTextBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.IndianRed
+        };
+        deleteItem.Click += DeletePaymentConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
+    private void OpenReturnActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not ReturnRecord record)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل سجل المرتجع / التالف", Tag = record };
+        editItem.Click += EditReturnWizard_Click;
+        menu.Items.Add(editItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem
+        {
+            Header = "حذف السجل",
+            Tag = record,
+            Foreground = TryFindResource("ErrorTextBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.IndianRed
+        };
+        deleteItem.Click += DeleteReturnConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
     private void NewReturnWizard_Click(object sender, RoutedEventArgs e)
     {
         MainTabControl.SelectedIndex = 1;

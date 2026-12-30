@@ -293,6 +293,84 @@ public partial class CatalogView : UserControl, IAsyncLoadable, IKeyboardShortcu
         }
     }
 
+    private void OpenItemActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not CatalogItem item)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل بيانات الصنف", Tag = item };
+        editItem.Click += EditItemWizard_Click;
+        menu.Items.Add(editItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem
+        {
+            Header = "حذف الصنف",
+            Tag = item,
+            Foreground = TryFindResource("ErrorTextBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.IndianRed
+        };
+        deleteItem.Click += DeleteItemConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
+    private void OpenCategoryActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not ItemCategory cat)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل المجموعة" };
+        editItem.Click += (_, _) => _vm.BeginEditCategoryCommand.Execute(cat);
+        menu.Items.Add(editItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem
+        {
+            Header = "حذف المجموعة",
+            Tag = cat,
+            Foreground = TryFindResource("ErrorTextBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.IndianRed
+        };
+        deleteItem.Click += DeleteCategoryConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
+    private void OpenSupplierActionsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || anchor.Tag is not Supplier sup)
+            return;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+
+        var editItem = new MenuItem { Header = "تعديل المورد" };
+        editItem.Click += (_, _) => _vm.BeginEditSupplierCommand.Execute(sup);
+        menu.Items.Add(editItem);
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem
+        {
+            Header = "حذف المورد",
+            Tag = sup,
+            Foreground = TryFindResource("ErrorTextBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.IndianRed
+        };
+        deleteItem.Click += DeleteSupplierConfirm_Click;
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
+    }
+
     private async void DeleteItemConfirm_Click(object sender, RoutedEventArgs e)
     {
         try

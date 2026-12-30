@@ -7,577 +7,567 @@
              FlowDirection="RightToLeft"
              FontFamily="{StaticResource AppFontFamily}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <!-- TopHeaderBar -->
-            <Grid Margin="0,0,0,12">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="270" />
+        </Grid.RowDefinitions>
+
+        <!-- 1. الترويسة وصف الأزرار السريعة في سطر واحد متوازن -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="لوحة التحكم والملخص المالي" FontSize="20.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                    <TextBlock Text="الدورة النشطة:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding Summary.CycleName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- زر QR الموبايل المدمج + Popover المزامنة -->
+                <Button x:Name="ServerStatusTriggerButton"
+                        Margin="0,0,6,0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        ToolTip="عرض كود QR وربط تطبيق الموبايل (/hisba-sync)"
+                        Command="{Binding ToggleSyncPopoverCommand}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border BorderThickness="1" CornerRadius="8" Padding="10,0" Height="34" VerticalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource StatusBannerErrorBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{DynamicResource ErrorTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
+                                                        <Setter Property="Fill" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <ui:SymbolIcon Symbol="QrCode24" FontSize="15" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,5,0" />
+                                    <TextBlock Text="ربط الموبايل" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Popup x:Name="SyncQrPopup"
+                       PlacementTarget="{Binding ElementName=ServerStatusTriggerButton}"
+                       Placement="Bottom"
+                       StaysOpen="True"
+                       AllowsTransparency="True"
+                       IsOpen="{Binding IsSyncPopoverOpen, Mode=TwoWay}">
+                    <Border Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="16"
+                            Width="360"
+                            Margin="8"
+                            FlowDirection="RightToLeft"
+                            Effect="{StaticResource SoftCardShadow}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="مزامنة الموبايل (PWA)" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                    <TextBlock Text="{Binding MobileStatusText}" FontSize="12" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <ui:Button Grid.Column="1" Appearance="Secondary" Padding="8,4" FontSize="11.5" Margin="0,0,6,0"
+                                           Content="{Binding ToggleServerButtonText}"
+                                           Command="{Binding ToggleLocalSyncServerCommand}" />
+                                <ui:Button Grid.Column="2" Appearance="Transparent" Padding="6,4" ToolTip="إغلاق النافذة"
+                                           Command="{Binding ToggleSyncPopoverCommand}">
+                                    <ui:SymbolIcon Symbol="Dismiss24" FontSize="14" />
+                                </ui:Button>
+                            </Grid>
+
+                            <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,10" BorderThickness="1"
+                                    Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#22F59E0B" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentAmberBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFirewallAllowed}" Value="True">
+                                                <Setter Property="Background" Value="#1810B981" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding FirewallStatusText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentAmberBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFirewallAllowed}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <ui:Button Content="فتح منفذ الجدار الناري الآن (Windows Firewall)"
+                                               Appearance="Primary"
+                                               Padding="10,5"
+                                               FontSize="11.5"
+                                               Margin="0,6,0,0"
+                                               HorizontalAlignment="Stretch"
+                                               Visibility="{Binding IsFirewallAllowed, Converter={StaticResource InvBoolToVis}}"
+                                               Command="{Binding OpenFirewallPortCommand}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Margin="0,0,0,8" Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="عنوان IP:" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableLanIps}" SelectedItem="{Binding SelectedLanIp}" FlowDirection="LeftToRight" Height="32" />
+                                <ui:Button Grid.Column="4" Appearance="Secondary" Padding="8,4" Height="32" ToolTip="إعادة فحص عناوين الشبكة" Command="{Binding RefreshNetworkIpsCommand}">
+                                    <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="14" />
+                                </ui:Button>
+                            </Grid>
+
+                            <Border Background="White" CornerRadius="12" Padding="10" Width="170" Height="170" HorizontalAlignment="Center" Margin="0,4,0,8"
+                                    Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
+                                <Image Source="{Binding QrCodeImage}" Stretch="Uniform" />
+                            </Border>
+
+                            <TextBlock Text="{Binding SyncPageUrl}"
+                                       Style="{StaticResource NumericDisplayStyle}"
+                                       HorizontalAlignment="Center"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource AccentCyanBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="320"
+                                       Margin="0,0,0,8"
+                                       Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}" />
+
+                            <UniformGrid Columns="3" Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
+                                <ui:Button Content="فتح بالمتصفح" Appearance="Primary" Margin="0,0,3,0" HorizontalAlignment="Stretch" FontSize="11.5" Click="OpenSyncBrowser_Click" />
+                                <ui:Button Content="نسخ الرابط" Appearance="Secondary" Margin="3,0,3,0" HorizontalAlignment="Stretch" FontSize="11.5" Command="{Binding CopySyncUrlCommand}" />
+                                <ui:Button Content="تجديد الرمز" Appearance="Secondary" Margin="3,0,0,0" HorizontalAlignment="Stretch" FontSize="11.5" Command="{Binding RegenerateSyncTokenCommand}" />
+                            </UniformGrid>
+
+                            <TextBlock Text="تأكد أن الموبايل متصل بنفس شبكة الواي فاي (وليس بيانات الهاتف)."
+                                       FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Margin="0,0,6,0" Height="34" Padding="11,0"
+                           Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" FontSize="15" Margin="0,0,5,0" />
+                        <TextBlock Text="فاتورة جديدة (F2)" FontSize="12" FontWeight="Bold" Foreground="White" />
+                    </StackPanel>
+                </ui:Button>
+
+                <ui:Button Appearance="Secondary" Margin="0,0,6,0" Height="34" Padding="10,0"
+                           Command="{Binding GoToPageCommand}" CommandParameter="settlement">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="MoneyHand24" FontSize="15" Margin="0,0,5,0" />
+                        <TextBlock Text="التقفيل الليلي (F3)" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                </ui:Button>
+
+                <ui:Button Appearance="Secondary" Height="34" Padding="10,0"
+                           Command="{Binding GoToPageCommand}" CommandParameter="returns">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Wallet24" FontSize="15" Margin="0,0,5,0" />
+                        <TextBlock Text="سداد الجمعية (F4)" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- 2. بطاقات المؤشرات الأربع (Fluent 2 + أيقونات 3D مُصيّرة) -->
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Card 1: صافي الربح المحاسبي للشهر -->
+            <Border Grid.Column="0" Style="{StaticResource InteractiveKpiCardStyle}" Padding="12,10" Background="{DynamicResource GreenKpiBgBrush}" BorderBrush="{DynamicResource GreenKpiBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="صافي الربح المحاسبي للشهر" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Image Grid.Column="1" Source="pack://application:,,,/Resources/Icons3D/kpi_profit_3d.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetRealProfit}"
+                               Style="{StaticResource NumericDisplayStyle}"
+                               HorizontalAlignment="Right"
+                               FontSize="20.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="ربح الدورة:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding Summary.TotalCycleNetRealProfit, Converter={StaticResource CurrencyConverter}}"
+                                   Style="{StaticResource NumericDisplayStyle}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Card 2: إيراد الشهر -->
+            <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Padding="12,10" Background="{DynamicResource CyanKpiBgBrush}" BorderBrush="{DynamicResource CyanKpiBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="إيراد الشهر (الكاش المسحوب)" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Image Grid.Column="1" Source="pack://application:,,,/Resources/Icons3D/kpi_cash_3d.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetCashCollected}"
+                               Style="{StaticResource NumericDisplayStyle}"
+                               HorizontalAlignment="Right"
+                               FontSize="20.5" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="كاش اليوم:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding Summary.TodayNetCashCollected, Converter={StaticResource CurrencyConverter}}"
+                                   Style="{StaticResource NumericDisplayStyle}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Card 3: دين الجمعية المتبقي -->
+            <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Padding="12,10" Background="{DynamicResource AmberKpiBgBrush}" BorderBrush="{DynamicResource AmberKpiBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="دين الجمعية المتبقي (آجل)" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Image Grid.Column="1" Source="pack://application:,,,/Resources/Icons3D/kpi_debt_3d.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentGameyaDebt}"
+                               Style="{StaticResource NumericDisplayStyle}"
+                               HorizontalAlignment="Right"
+                               FontSize="20.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="المسدد بالدورة:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding Summary.TotalCycleGameyaPaid, Converter={StaticResource CurrencyConverter}}"
+                                   Style="{StaticResource NumericDisplayStyle}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Card 4: الأرضية الحالية -->
+            <Border Grid.Column="6" Style="{StaticResource InteractiveKpiCardStyle}" Padding="12,10" Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource BlueKpiBorderBrush}" BorderThickness="1">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="الأرضية الحالية (بضاعة متربحة)" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Image Grid.Column="1" Source="pack://application:,,,/Resources/Icons3D/kpi_floor_3d.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                    <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentFloor}"
+                               Style="{StaticResource NumericDisplayStyle}"
+                               HorizontalAlignment="Right"
+                               FontSize="20.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="الافتتاحي:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding Summary.OpeningFloor, Converter={StaticResource CurrencyConverter}}"
+                                   Style="{StaticResource NumericDisplayStyle}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 3. الشريط الأفقي لمقاييس اليوم -->
+        <Border Grid.Row="2" Style="{StaticResource ModernCardStyle}" Padding="12,8" Margin="0,0,0,10">
+            <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Margin="0,0,14,4">
-                    <TextBlock Text="لوحة التحكم والملخص المالي" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                        <TextBlock Text="الدورة النشطة:" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,6,0" />
-                        <TextBlock Text="{Binding Summary.CycleName}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
-                    <!-- ServerStatusBadge التفاعلي مع Popover للـ QR والتحكم بالخادم (#17) -->
-                    <Button x:Name="ServerStatusTriggerButton"
-                            Margin="0,0,8,6"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            ToolTip="اضغط لعرض كود QR وربط تطبيق الموبايل (/hisba-sync)"
-                            Command="{Binding ToggleSyncPopoverCommand}">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border BorderThickness="1" CornerRadius="18" Padding="12,6" VerticalAlignment="Center">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{DynamicResource StatusBannerErrorBgBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource StatusBannerBgBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
-                                            <Ellipse.Style>
-                                                <Style TargetType="Ellipse">
-                                                    <Setter Property="Fill" Value="{DynamicResource ErrorTextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
-                                                            <Setter Property="Fill" Value="{DynamicResource AccentEmeraldBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Ellipse.Style>
-                                        </Ellipse>
-                                        <TextBlock Text="{Binding ServerBadgeText}" FontSize="11.5" FontWeight="SemiBold" FlowDirection="LeftToRight" Margin="0,0,6,0">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsServerRunning}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <ui:SymbolIcon Symbol="QrCode24" FontSize="14" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <Popup x:Name="SyncQrPopup"
-                           PlacementTarget="{Binding ElementName=ServerStatusTriggerButton}"
-                           Placement="Bottom"
-                           StaysOpen="True"
-                           AllowsTransparency="True"
-                           IsOpen="{Binding IsSyncPopoverOpen, Mode=TwoWay}">
-                        <Border Background="{DynamicResource CardBgBrush}"
-                                BorderBrush="{DynamicResource AccentEmeraldBrush}"
-                                BorderThickness="1.2"
-                                CornerRadius="14"
-                                Padding="16"
-                                Width="360"
-                                Margin="8"
-                                FlowDirection="RightToLeft"
-                                Effect="{StaticResource SoftCardShadow}">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="مزامنة الموبايل (PWA)" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                                        <TextBlock Text="{Binding MobileStatusText}" FontSize="12" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,2,0,0" />
-                                    </StackPanel>
-                                    <ui:Button Grid.Column="1" Appearance="Secondary" Padding="8,4" FontSize="11.5" Margin="0,0,6,0"
-                                               Content="{Binding ToggleServerButtonText}"
-                                               Command="{Binding ToggleLocalSyncServerCommand}" />
-                                    <ui:Button Grid.Column="2" Appearance="Transparent" Padding="6,4" ToolTip="إغلاق النافذة"
-                                               Command="{Binding ToggleSyncPopoverCommand}">
-                                        <ui:SymbolIcon Symbol="Dismiss24" FontSize="14" />
-                                    </ui:Button>
-                                </Grid>
-
-                                <!-- حالة الجدار الناري + زر الفتح التلقائي بضغطة واحدة -->
-                                <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,10" BorderThickness="1"
-                                        Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#22F59E0B" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentAmberBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsFirewallAllowed}" Value="True">
-                                                    <Setter Property="Background" Value="#1810B981" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding FirewallStatusText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                    <Setter Property="Foreground" Value="{DynamicResource AccentAmberBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsFirewallAllowed}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource AccentEmeraldBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <ui:Button Content="فتح منفذ الجدار الناري الآن (Windows Firewall)"
-                                                   Appearance="Primary"
-                                                   Padding="10,5"
-                                                   FontSize="11.5"
-                                                   Margin="0,6,0,0"
-                                                   HorizontalAlignment="Stretch"
-                                                   Visibility="{Binding IsFirewallAllowed, Converter={StaticResource InvBoolToVis}}"
-                                                   Command="{Binding OpenFirewallPortCommand}" />
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- اختيار عنوان الشبكة المحلية (عند وجود أكثر من محول شبكة) -->
-                                <Grid Margin="0,0,0,8" Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="6" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="عنوان IP:" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableLanIps}" SelectedItem="{Binding SelectedLanIp}" FlowDirection="LeftToRight" Height="32" />
-                                    <ui:Button Grid.Column="4" Appearance="Secondary" Padding="8,4" Height="32" ToolTip="إعادة فحص عناوين الشبكة" Command="{Binding RefreshNetworkIpsCommand}">
-                                        <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="14" />
-                                    </ui:Button>
-                                </Grid>
-
-                                <Border Background="White" CornerRadius="12" Padding="10" Width="170" Height="170" HorizontalAlignment="Center" Margin="0,4,0,8"
-                                        Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}">
-                                    <Image Source="{Binding QrCodeImage}" Stretch="Uniform" />
-                                </Border>
-
-                                <TextBlock Text="{Binding SyncPageUrl}"
-                                           Style="{StaticResource NumericDisplayStyle}"
-                                           HorizontalAlignment="Center"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource AccentCyanBrush}"
-                                           TextTrimming="CharacterEllipsis"
-                                           MaxWidth="320"
-                                           Margin="0,0,0,8"
-                                           Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}" />
-
-                                <UniformGrid Columns="3" Visibility="{Binding IsServerRunning, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
-                                    <ui:Button Content="فتح بالمتصفح" Appearance="Primary" Margin="0,0,3,0" HorizontalAlignment="Stretch" FontSize="11.5" Click="OpenSyncBrowser_Click" />
-                                    <ui:Button Content="نسخ الرابط" Appearance="Secondary" Margin="3,0,3,0" HorizontalAlignment="Stretch" FontSize="11.5" Command="{Binding CopySyncUrlCommand}" />
-                                    <ui:Button Content="تجديد الرمز" Appearance="Secondary" Margin="3,0,0,0" HorizontalAlignment="Stretch" FontSize="11.5" Command="{Binding RegenerateSyncTokenCommand}" />
-                                </UniformGrid>
-
-                                <TextBlock Text="تأكد أن الموبايل متصل بنفس شبكة الواي فاي (وليس بيانات الهاتف)."
-                                           FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </Popup>
-
-                    <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Margin="0,0,8,6" Height="36" Padding="12,0"
-                               Command="{Binding GoToPageCommand}" CommandParameter="invoices-new">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,6,0" />
-                            <TextBlock Text="فاتورة جديدة (F2)" FontWeight="Bold" Foreground="White" />
-                        </StackPanel>
-                    </ui:Button>
-
-                    <ui:Button Appearance="Secondary" Margin="0,0,8,6" Height="36" Padding="12,0"
-                               Command="{Binding GoToPageCommand}" CommandParameter="settlement">
-                        <TextBlock Text="التقفيل الليلي لليوم (F3)" FontWeight="SemiBold" />
-                    </ui:Button>
-
-                    <ui:Button Appearance="Secondary" Margin="0,0,0,6" Height="36" Padding="12,0"
-                               Command="{Binding GoToPageCommand}" CommandParameter="returns">
-                        <TextBlock Text="سداد الجمعية (F4)" FontWeight="SemiBold" />
-                    </ui:Button>
-                </WrapPanel>
-            </Grid>
-
-            <!-- KPIGrid (4-Column Layout, RTL) -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <!-- Card 1 (Success/Emerald): صافي الربح المحاسبي للشهر -->
-                <Border Grid.Column="0" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource GreenKpiBgBrush}" BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.5">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="صافي الربح المحاسبي للشهر" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <Border Grid.Column="1" Background="#2810B981" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="ChartMultiple24" Foreground="{DynamicResource AccentEmeraldBrush}" FontSize="18" />
-                            </Border>
-                        </Grid>
-                        <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetRealProfit}"
-                                   Style="{StaticResource NumericDisplayStyle}"
-                                   HorizontalAlignment="Right"
-                                   FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="ربح الدورة:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding Summary.TotalCycleNetRealProfit, Converter={StaticResource CurrencyConverter}}"
-                                       Style="{StaticResource NumericDisplayStyle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Card 2 (Cyan/Teal): إيراد الشهر (صافي الكاش المسحوب) -->
-                <Border Grid.Column="2" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource CyanKpiBgBrush}" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1.5">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="إيراد الشهر (صافي الكاش المسحوب)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <Border Grid.Column="1" Background="#280284C7" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="Money24" Foreground="{DynamicResource AccentCyanBrush}" FontSize="18" />
-                            </Border>
-                        </Grid>
-                        <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.MonthNetCashCollected}"
-                                   Style="{StaticResource NumericDisplayStyle}"
-                                   HorizontalAlignment="Right"
-                                   FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="كاش اليوم:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding Summary.TodayNetCashCollected, Converter={StaticResource CurrencyConverter}}"
-                                       Style="{StaticResource NumericDisplayStyle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Card 3 (Warning/Amber): دين الجمعية المتبقي -->
-                <Border Grid.Column="4" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource AmberKpiBgBrush}" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1.5">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="دين الجمعية المتبقي (آجل)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <Border Grid.Column="1" Background="#28F59E0B" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="Wallet24" Foreground="{DynamicResource AccentAmberBrush}" FontSize="18" />
-                            </Border>
-                        </Grid>
-                        <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentGameyaDebt}"
-                                   Style="{StaticResource NumericDisplayStyle}"
-                                   HorizontalAlignment="Right"
-                                   FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="المسدد بالدورة:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding Summary.TotalCycleGameyaPaid, Converter={StaticResource CurrencyConverter}}"
-                                       Style="{StaticResource NumericDisplayStyle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- Card 4 (Blue/Slate): الأرضية الحالية -->
-                <Border Grid.Column="6" Style="{StaticResource InteractiveKpiCardStyle}" Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1.5">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="الأرضية الحالية (بضاعة متربحة)" FontSize="12.5" Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <Border Grid.Column="1" Background="#282563EB" CornerRadius="9" Padding="7">
-                                <ui:SymbolIcon Symbol="BoxCheckmark24" Foreground="{DynamicResource AccentBlueBrush}" FontSize="18" />
-                            </Border>
-                        </Grid>
-                        <TextBlock helpers:MotionBehaviors.AnimatedCurrencyValue="{Binding Summary.CurrentFloor}"
-                                   Style="{StaticResource NumericDisplayStyle}"
-                                   HorizontalAlignment="Right"
-                                   FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="الافتتاحي:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding Summary.OpeningFloor, Converter={StaticResource CurrencyConverter}}"
-                                       Style="{StaticResource NumericDisplayStyle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- HorizontalStrip -->
-            <Border Style="{StaticResource ModernCardStyle}" Padding="14,10" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="مبيعات اليوم المخصومة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Summary.TodaySalesDeducted, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,3,0,0" HorizontalAlignment="Right" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="فواتير خارجية فورية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Summary.TodayExternalImmediateCost, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource ErrorTextBrush}" Margin="0,3,0,0" HorizontalAlignment="Right" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Text="متربح مضاف للأرضية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Summary.TodayFloorAdded, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,3,0,0" HorizontalAlignment="Right" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="6">
-                        <TextBlock Text="هامش ربح فواتير اليوم" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Summary.TodayInvoicesProfit, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,3,0,0" HorizontalAlignment="Right" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="8">
-                        <TextBlock Text="صافي الكاش المتبقي" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Summary.AvailableCashAfterGameyaPayments, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,3,0,0" HorizontalAlignment="Right" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- BottomSplitArea: 60% Right (Chart) / 40% Left (Activity + MobileSyncBox) -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.45*" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <!-- RightPanel (60%): Cycle Intelligence Brief (#26) + Executive Alerts + Multi-Line & Bar Chart -->
                 <StackPanel Grid.Column="0">
-                    <!-- موجز حِسبة الذكي لليوم (#26 CycleIntelligenceEngine) -->
-                    <Border Style="{StaticResource ModernCardStyle}"
-                            Padding="12"
-                            Margin="0,0,0,12"
-                            BorderBrush="{DynamicResource AccentEmeraldBrush}"
-                            BorderThickness="1.2"
-                            Visibility="{Binding HasDecisionBriefs, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="BrainCircuit24" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,8,0" />
-                                    <StackPanel>
-                                        <TextBlock Text="موجز حِسبة الذكي لليوم" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                                        <TextBlock Text="{Binding CycleProjectionRangeText}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    </StackPanel>
-                                </StackPanel>
-                                <Border Grid.Column="1" Background="#2510B981" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding CyclePhaseBadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                                </Border>
-                            </Grid>
-
-                            <ItemsControl ItemsSource="{Binding DecisionBriefs}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource CompactCardStyle}" Padding="10,7" Margin="0,0,0,6">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="10" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
-                                                    <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                                </StackPanel>
-                                                <ui:Button Grid.Column="2" Content="{Binding ActionLabel}" Appearance="Secondary" Padding="10,4" FontSize="11.5"
-                                                           VerticalAlignment="Center"
-                                                           Command="{Binding DataContext.NavigateFromBriefCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                           CommandParameter="{Binding}" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- لوحة التنبيهات التنفيذية القابلة للطي (#7) — تختفي تلقائياً عند الانتظام -->
-                    <Border Style="{StaticResource ModernCardStyle}"
-                            Padding="12"
-                            Margin="0,0,0,12"
-                            BorderBrush="{DynamicResource AccentAmberBrush}"
-                            BorderThickness="1.2"
-                            Visibility="{Binding HasActiveAlerts, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="AlertUrgent24" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,8,0" />
-                                    <TextBlock Text="تنبيهات التشغيل والمتابعة الفورية" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
-                                    <Border Background="#30F59E0B" CornerRadius="10" Padding="8,2" Margin="8,0,0,0">
-                                        <TextBlock Text="{Binding ActiveAlertsCount, StringFormat='{}{0} تنبيه'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
-                                    </Border>
-                                </StackPanel>
-                                <ui:Button Grid.Column="1"
-                                           Appearance="Secondary"
-                                           Padding="10,3"
-                                           FontSize="11.5"
-                                           Content="طي / عرض"
-                                           Command="{Binding ToggleAlertsPanelCommand}" />
-                            </Grid>
-
-                            <ItemsControl ItemsSource="{Binding ActiveAlerts}"
-                                          Visibility="{Binding IsAlertsExpanded, Converter={StaticResource BoolToVis}}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <ui:InfoBar Title="{Binding Title}"
-                                                    Message="{Binding Description}"
-                                                    Severity="{Binding UiSeverity}"
-                                                    IsOpen="True"
-                                                    IsClosable="False"
-                                                    Margin="0,4,0,0">
-                                            <ui:Button Content="{Binding ActionLabel}"
-                                                       Appearance="Primary"
-                                                       Padding="12,4"
-                                                       FontSize="12"
-                                                       Margin="0,6,0,0"
-                                                       Command="{Binding DataContext.NavigateFromAlertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                       CommandParameter="{Binding}" />
-                                        </ui:InfoBar>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Animated Revenue Chart -->
-                    <Border Style="{StaticResource ModernCardStyle}" Height="355">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="حركة الإيراد اليومي المسحوب مقابل التربيح والأرباح"
-                                       FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
-                            <controls:AnimatedRevenueChart Grid.Row="1"
-                                                           Points="{Binding ChartPoints}"
-                                                           HasData="{Binding HasChartData}" />
-                        </Grid>
-                    </Border>
+                    <TextBlock Text="مبيعات اليوم المخصومة" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary.TodaySalesDeducted, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2,0,0" HorizontalAlignment="Right" />
                 </StackPanel>
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource CardBorderBrush}" Margin="10,2" />
 
-                <!-- LeftPanel (40%): بطاقة الوارد المعلقة الاختيارية + آخر الحركات المسجلة (#17) -->
-                <Grid Grid.Column="2" VerticalAlignment="Stretch">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="230" />
-                    </Grid.RowDefinitions>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="فواتير خارجية فورية" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary.TodayExternalImmediateCost, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ErrorTextBrush}" Margin="0,2,0,0" HorizontalAlignment="Right" />
+                </StackPanel>
+                <Border Grid.Column="3" Width="1" Background="{DynamicResource CardBorderBrush}" Margin="10,2" />
 
-                    <!-- بطاقة صندوق الوارد من الموبايل (تظهر فقط عند وجود عناصر معلقة) -->
-                    <Border Grid.Row="0" Style="{StaticResource ModernCardStyle}" Padding="12,10" Margin="0,0,0,12"
-                            BorderBrush="{DynamicResource AccentEmeraldBrush}" BorderThickness="1.3"
-                            Visibility="{Binding HasPendingMobileInbox, Converter={StaticResource BoolToVis}}">
-                        <Grid>
+                <StackPanel Grid.Column="4">
+                    <TextBlock Text="متربح مضاف للأرضية" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary.TodayFloorAdded, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,2,0,0" HorizontalAlignment="Right" />
+                </StackPanel>
+                <Border Grid.Column="5" Width="1" Background="{DynamicResource CardBorderBrush}" Margin="10,2" />
+
+                <StackPanel Grid.Column="6">
+                    <TextBlock Text="هامش ربح فواتير اليوم" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary.TodayInvoicesProfit, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,2,0,0" HorizontalAlignment="Right" />
+                </StackPanel>
+                <Border Grid.Column="7" Width="1" Background="{DynamicResource CardBorderBrush}" Margin="10,2" />
+
+                <StackPanel Grid.Column="8">
+                    <TextBlock Text="صافي الكاش المتبقي" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary.AvailableCashAfterGameyaPayments, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,2,0,0" HorizontalAlignment="Right" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 4. المنطقة السفلية (ظاهرة بالكامل فوق الطيّة على 1280×740) -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.52*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- اليمين: الموجز الذكي + التنبيهات المدمجة + الرسم البياني الكامل -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="210" />
+                </Grid.RowDefinitions>
+
+                <!-- بطاقة الموجز الذكي + شارة التنبيهات المدمجة في شريط العنوان -->
+                <Border Grid.Row="0"
+                        Style="{StaticResource ModernCardStyle}"
+                        Padding="11,9"
+                        Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GreenKpiBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="صندوق وارد الموبايل" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
-                                <TextBlock Text="{Binding PendingMobileInboxCount, StringFormat='توجد {0} عناصر بانتظار المراجعة والاعتماد'}"
-                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" />
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:SymbolIcon Symbol="BrainCircuit24" FontSize="16" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,0,7,0" />
+                                <TextBlock Text="موجز حِسبة الذكي لليوم" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding CycleProjectionRangeText}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <ui:Button Grid.Column="1" Content="مراجعة الوارد" Appearance="Primary" Padding="12,6" FontSize="12"
-                                       Command="{Binding GoToPageCommand}" CommandParameter="mobile-inbox" />
-                        </Grid>
-                    </Border>
 
-                    <!-- آخر الحركات المسجلة -->
-                    <Border Grid.Row="1" Style="{StaticResource ModernCardStyle}" Padding="14">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="آخر الحركات المسجلة" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
-                            <DataGrid Grid.Row="1" ItemsSource="{Binding RecentActivities}" IsReadOnly="True" HeadersVisibility="Column">
-                                <DataGrid.Style>
-                                    <Style TargetType="DataGrid" BasedOn="{StaticResource ModernDataGridStyle}">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding RecentActivities.Count}" Value="0">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </DataGrid.Style>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="56" ElementStyle="{StaticResource LtrCellStyle}" />
-                                    <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="0.9*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="1.25*" ElementStyle="{StaticResource RtlCellStyle}" />
-                                    <DataGridTemplateColumn Header="القيمة (ج.م)" Width="Auto" MinWidth="92">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding NumericAmountText}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <controls:EmptyStateControl Grid.Row="1"
-                                                        IconSymbol="History24"
-                                                        Title="لا توجد حركات مسجلة في الدورة بعد"
-                                                        Subtitle="ابدأ بتسجيل أول فاتورة (F2) أو تقفيل يومي (F3)"
-                                                        ActionText="+ فاتورة جديدة (F2)"
-                                                        ActionCommand="{Binding GoToPageCommand}"
-                                                        ActionCommandParameter="invoices-new">
-                                <controls:EmptyStateControl.Style>
-                                    <Style TargetType="controls:EmptyStateControl">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding RecentActivities.Count}" Value="0">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </controls:EmptyStateControl.Style>
-                            </controls:EmptyStateControl>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:Button Appearance="Secondary"
+                                           Padding="8,2"
+                                           FontSize="11"
+                                           Margin="0,0,6,0"
+                                           Visibility="{Binding HasActiveAlerts, Converter={StaticResource BoolToVis}}"
+                                           Command="{Binding ToggleAlertsPanelCommand}"
+                                           ToolTip="اضغط لعرض أو طي التنبيهات التنفيذية الفورية">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="AlertUrgent24" FontSize="13" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,4,0" />
+                                        <TextBlock Text="{Binding ActiveAlertsCount, StringFormat='{}{0} تنبيه'}" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" />
+                                    </StackPanel>
+                                </ui:Button>
+                                <Border Background="#2510B981" CornerRadius="8" Padding="8,2" VerticalAlignment="Center"
+                                        Visibility="{Binding CyclePhaseBadgeText, Converter={StaticResource NotEmptyToVis}}">
+                                    <TextBlock Text="{Binding CyclePhaseBadgeText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                                </Border>
+                            </StackPanel>
                         </Grid>
-                    </Border>
-                </Grid>
+
+                        <!-- قائمة قرارات اليوم -->
+                        <ItemsControl ItemsSource="{Binding DecisionBriefs}"
+                                      Visibility="{Binding HasDecisionBriefs, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource CompactCardStyle}" Padding="9,6" Margin="0,0,0,4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                                <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                            <ui:Button Grid.Column="2" Content="{Binding ActionLabel}" Appearance="Secondary" Padding="9,3" FontSize="11"
+                                                       VerticalAlignment="Center"
+                                                       Command="{Binding DataContext.NavigateFromBriefCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- التنبيهات التنفيذية المنسدلة عند الطلب -->
+                        <ItemsControl ItemsSource="{Binding ActiveAlerts}"
+                                      Margin="0,4,0,0"
+                                      Visibility="{Binding IsAlertsExpanded, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ui:InfoBar Title="{Binding Title}"
+                                                Message="{Binding Description}"
+                                                Severity="{Binding UiSeverity}"
+                                                IsOpen="True"
+                                                IsClosable="False"
+                                                Margin="0,4,0,0">
+                                        <ui:Button Content="{Binding ActionLabel}"
+                                                   Appearance="Primary"
+                                                   Padding="10,3"
+                                                   FontSize="11.5"
+                                                   Margin="0,4,0,0"
+                                                   Command="{Binding DataContext.NavigateFromAlertCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                                    </ui:InfoBar>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- الرسم البياني ظاهر بالكامل فوق الطيّة -->
+                <Border Grid.Row="1" Style="{StaticResource ModernCardStyle}" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="حركة الإيراد اليومي المسحوب مقابل التربيح والأرباح"
+                                   FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" />
+                        <controls:AnimatedRevenueChart Grid.Row="1"
+                                                       Points="{Binding ChartPoints}"
+                                                       HasData="{Binding HasChartData}" />
+                    </Grid>
+                </Border>
             </Grid>
-        </StackPanel>
-    </ScrollViewer>
+
+            <!-- اليسار: وارد الموبايل + آخر الحركات المسجلة -->
+            <Grid Grid.Column="2" VerticalAlignment="Stretch">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="190" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource ModernCardStyle}" Padding="10,8" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GreenKpiBorderBrush}" BorderThickness="1"
+                        Visibility="{Binding HasPendingMobileInbox, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="صندوق وارد الموبايل" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" />
+                            <TextBlock Text="{Binding PendingMobileInboxCount, StringFormat='توجد {0} عناصر بانتظار المراجعة والاعتماد'}"
+                                       FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,1,0,0" />
+                        </StackPanel>
+                        <ui:Button Grid.Column="1" Content="مراجعة الوارد" Appearance="Primary" Padding="10,5" FontSize="11.5"
+                                   Command="{Binding GoToPageCommand}" CommandParameter="mobile-inbox" />
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource ModernCardStyle}" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="آخر الحركات المسجلة" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding RecentActivities}" IsReadOnly="True" HeadersVisibility="Column"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <DataGrid.Style>
+                                <Style TargetType="DataGrid" BasedOn="{StaticResource ModernDataGridStyle}">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RecentActivities.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.Style>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="التاريخ" Binding="{Binding Date, StringFormat='MM-dd'}" Width="68" ElementStyle="{StaticResource LtrCellStyle}" />
+                                <DataGridTextColumn Header="الحركة" Binding="{Binding Type}" Width="0.9*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="1.25*" ElementStyle="{StaticResource RtlCellStyle}" />
+                                <DataGridTemplateColumn Header="القيمة" Width="Auto" MinWidth="88">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding NumericAmountText}" Style="{StaticResource NumericDisplayStyle}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <controls:EmptyStateControl Grid.Row="1"
+                                                    IconSymbol="History24"
+                                                    Title="لا توجد حركات مسجلة في الدورة بعد"
+                                                    Subtitle="ابدأ بتسجيل أول فاتورة (F2) أو تقفيل يومي (F3)"
+                                                    ActionText="+ فاتورة جديدة (F2)"
+                                                    ActionCommand="{Binding GoToPageCommand}"
+                                                    ActionCommandParameter="invoices-new">
+                            <controls:EmptyStateControl.Style>
+                                <Style TargetType="controls:EmptyStateControl">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RecentActivities.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:EmptyStateControl.Style>
+                        </controls:EmptyStateControl>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
 </UserControl>

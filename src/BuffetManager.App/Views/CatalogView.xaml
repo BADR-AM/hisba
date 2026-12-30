@@ -15,42 +15,42 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                <TextBlock Text="كتالوج الأصناف ومجموعات الربح وطلب الشراء" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock Text="كتالوج الأصناف ومجموعات الربح وطلب الشراء" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                 <TextBlock Text="أضف أو عدّل الأصناف بمعالج مبسط من خطوتين، أو استورد الأصناف مباشرة من صور الفواتير بالذكاء الاصطناعي"
-                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                           FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="40" Padding="18,0" Margin="0,0,8,0"
+                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="36" Padding="14,0" Margin="0,0,8,0"
                            Click="NewItemWizard_Click">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" Margin="0,0,7,0" />
-                        <TextBlock Text="إضافة صنف جديد (معالج)" FontWeight="Bold" Foreground="White" />
+                        <ui:SymbolIcon Symbol="AddCircle24" Foreground="White" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="إضافة صنف جديد" FontWeight="Bold" FontSize="12.5" Foreground="White" />
                     </StackPanel>
                 </ui:Button>
 
-                <ui:Button Appearance="Secondary" Height="40" Padding="14,0" Margin="0,0,8,0"
+                <ui:Button Appearance="Secondary" Height="36" Padding="12,0" Margin="0,0,8,0"
                            Click="ExportBarcodeLabelsPdf_Click"
                            ToolTip="تصدير وطباعة ملصقات باركود للأصناف بصيغة PDF">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="QrCode24" Margin="0,0,6,0" />
-                        <TextBlock Text="ملصقات الباركود" FontWeight="SemiBold" />
+                        <ui:SymbolIcon Symbol="QrCode24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="ملصقات الباركود" FontWeight="SemiBold" FontSize="12.5" />
                     </StackPanel>
                 </ui:Button>
 
-                <ui:Button Appearance="Primary" Height="40" Padding="14,0"
+                <ui:Button Appearance="Primary" Height="36" Padding="12,0"
                            IsEnabled="{Binding IsScanningInvoice, Converter={StaticResource InvertBool}}"
                            Click="ImportFromInvoiceAi_Click">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="CameraSparkles24" Margin="0,0,6,0" />
-                        <TextBlock Text="استيراد أصناف من فاتورة (AI)" FontWeight="SemiBold" />
+                        <ui:SymbolIcon Symbol="CameraSparkles24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="استيراد بالذكاء الاصطناعي" FontWeight="SemiBold" FontSize="12.5" />
                     </StackPanel>
                 </ui:Button>
             </StackPanel>
@@ -118,14 +118,20 @@
                                 <DataGridTextColumn Header="البيع" Binding="{Binding DefaultSellPrice, StringFormat=N2}" Width="86" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn x:Name="ColMinStock" Header="حد الطلب" Binding="{Binding MinStockQuantity, StringFormat=0.#}" Width="68" Visibility="Collapsed" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="50" />
-                                <DataGridTemplateColumn Header="إجراءات" Width="140">
+                                <DataGridTemplateColumn Header="إجراءات" Width="86">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <ui:Button Content="تعديل" Appearance="Secondary" Padding="10,4" Margin="0,0,4,0"
-                                                           Tag="{Binding}" Click="EditItemWizard_Click" />
-                                                <ui:Button Content="حذف" Appearance="Danger" Padding="10,4"
-                                                           Tag="{Binding}" Click="DeleteItemConfirm_Click" />
+                                                <ui:Button Appearance="Secondary" Padding="7,4" Margin="0,0,4,0"
+                                                           ToolTip="تعديل الصنف"
+                                                           Tag="{Binding}" Click="EditItemWizard_Click">
+                                                    <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
+                                                </ui:Button>
+                                                <ui:Button Appearance="Secondary" Padding="7,4"
+                                                           ToolTip="المزيد من الإجراءات"
+                                                           Tag="{Binding}" Click="OpenItemActionsMenu_Click">
+                                                    <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
+                                                </ui:Button>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -201,15 +207,21 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="اسم المجموعة" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
                                     <DataGridCheckBoxColumn Header="مجموعة ربح مدمجة" Binding="{Binding IsProfitGroup}" Width="135" />
-                                    <DataGridTemplateColumn Header="إجراءات" Width="125">
+                                    <DataGridTemplateColumn Header="إجراءات" Width="82">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                    <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                                    <ui:Button Appearance="Secondary" Padding="6,3" Margin="0,0,4,0"
+                                                               ToolTip="تعديل المجموعة"
                                                                Command="{Binding DataContext.BeginEditCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                               CommandParameter="{Binding}" />
-                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
-                                                               Tag="{Binding}" Click="DeleteCategoryConfirm_Click" />
+                                                               CommandParameter="{Binding}">
+                                                        <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
+                                                    </ui:Button>
+                                                    <ui:Button Appearance="Secondary" Padding="6,3"
+                                                               ToolTip="المزيد من الإجراءات"
+                                                               Tag="{Binding}" Click="OpenCategoryActionsMenu_Click">
+                                                        <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
+                                                    </ui:Button>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -239,15 +251,21 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="اسم المورد" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource RtlCellStyle}" />
                                     <DataGridCheckBoxColumn Header="الجمعية (آجل)" Binding="{Binding IsGameya}" Width="110" />
-                                    <DataGridTemplateColumn Header="إجراءات" Width="125">
+                                    <DataGridTemplateColumn Header="إجراءات" Width="82">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                    <ui:Button Content="تعديل" Appearance="Secondary" Padding="8,3" Margin="0,0,4,0"
+                                                    <ui:Button Appearance="Secondary" Padding="6,3" Margin="0,0,4,0"
+                                                               ToolTip="تعديل المورد"
                                                                Command="{Binding DataContext.BeginEditSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                               CommandParameter="{Binding}" />
-                                                    <ui:Button Content="حذف" Appearance="Danger" Padding="8,3"
-                                                               Tag="{Binding}" Click="DeleteSupplierConfirm_Click" />
+                                                               CommandParameter="{Binding}">
+                                                        <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
+                                                    </ui:Button>
+                                                    <ui:Button Appearance="Secondary" Padding="6,3"
+                                                               ToolTip="المزيد من الإجراءات"
+                                                               Tag="{Binding}" Click="OpenSupplierActionsMenu_Click">
+                                                        <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
+                                                    </ui:Button>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>

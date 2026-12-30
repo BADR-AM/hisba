@@ -490,13 +490,13 @@ public partial class MainWindow : FluentWindow
     private void SetSidebarCompactState(bool isCompact)
     {
         _isSidebarCollapsed = isCompact;
-        SidebarColumn.Width = isCompact ? new GridLength(68) : new GridLength(228);
-        SidebarPanel.Padding = isCompact ? new Thickness(8, 10, 8, 10) : new Thickness(12, 12, 12, 12);
+        SidebarColumn.Width = isCompact ? new GridLength(68) : new GridLength(236);
+        SidebarPanel.Padding = isCompact ? new Thickness(8, 10, 8, 10) : new Thickness(10, 10, 10, 10);
 
         var textVis = isCompact ? Visibility.Collapsed : Visibility.Visible;
         SidebarBrandText.Visibility = textVis;
         SidebarLogo.Visibility = Visibility.Visible;
-        SidebarLogo.IconSize = isCompact ? 32 : 40;
+        SidebarLogo.IconSize = isCompact ? 32 : 38;
         SidebarLogo.Margin = isCompact ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 8, 0);
         Grid.SetRow(SidebarLogo, isCompact ? 1 : 0);
         Grid.SetColumn(SidebarLogo, 0);

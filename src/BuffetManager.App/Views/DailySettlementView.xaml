@@ -168,29 +168,37 @@
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="= صافي الكاش المستلم في يد الضابط:" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding PreviewNetCashCollected, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" />
+                                    <Image Grid.Column="0" Source="pack://application:,,,/Resources/Icons3D/kpi_cash_3d.png"
+                                           Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"
+                                           Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="= صافي الكاش المستلم في يد الضابط:" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding PreviewNetCashCollected, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" />
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#1E3B82F6" BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1.5" CornerRadius="12" Padding="14">
+                        <Border Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource BlueKpiBorderBrush}" BorderThickness="1.2" CornerRadius="12" Padding="14">
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
+                                <Image Grid.Column="0" Source="pack://application:,,,/Resources/Icons3D/kpi_floor_3d.png"
+                                       Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"
+                                       Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="الأرضية الجديدة بعد تقفيل اليوم" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                         <TextBlock Text="قبل تنزيل المبيعات:" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
                                         <TextBlock Text="{Binding CurrentFloorBeforeTodaySales, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
                                     </StackPanel>
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{Binding PreviewFloorAfter, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding PreviewFloorAfter, Converter={StaticResource CurrencyConverter}}" Style="{StaticResource NumericDisplayStyle}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Border>
                     </StackPanel>

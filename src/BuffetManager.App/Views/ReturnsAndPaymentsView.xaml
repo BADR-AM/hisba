@@ -13,30 +13,30 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                <TextBlock Text="المرتجعات وسداد دين الجمعية" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock Text="المرتجعات وسداد دين الجمعية" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" />
                 <TextBlock Text="تابع كشف حساب الجمعية التراكمي، وسجّل السداد والمرتجعات والهالك عبر معالجات مبسطة"
-                           FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                           FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="38" Padding="16,0" Margin="0,0,8,0"
+                <ui:Button Background="{DynamicResource AccentEmeraldButtonBrush}" BorderBrush="{DynamicResource AccentEmeraldButtonBrush}" Foreground="White" Height="36" Padding="14,0" Margin="0,0,8,0"
                            Click="NewPayment_Click">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="Money24" Foreground="White" Margin="0,0,6,0" />
-                        <TextBlock Text="تسجيل سداد للجمعية" FontWeight="Bold" Foreground="White" />
+                        <ui:SymbolIcon Symbol="Money24" Foreground="White" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="تسجيل سداد للجمعية" FontWeight="Bold" FontSize="12.5" Foreground="White" />
                     </StackPanel>
                 </ui:Button>
-                <ui:Button Appearance="Secondary" Height="38" Padding="14,0" Click="NewReturnWizard_Click">
+                <ui:Button Appearance="Secondary" Height="36" Padding="13,0" Click="NewReturnWizard_Click">
                     <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Symbol="ArrowUndo24" Margin="0,0,6,0" />
-                        <TextBlock Text="تسجيل مرتجع / هالك" FontWeight="SemiBold" />
+                        <ui:SymbolIcon Symbol="ArrowUndo24" FontSize="15" Margin="0,0,6,0" />
+                        <TextBlock Text="تسجيل مرتجع / هالك" FontWeight="SemiBold" FontSize="12.5" />
                     </StackPanel>
                 </ui:Button>
             </StackPanel>
@@ -53,59 +53,62 @@
         <TabControl x:Name="MainTabControl" Grid.Row="2">
             <!-- تبويب 1: كشف حساب الجمعية والدفعات -->
             <TabItem Header="كشف حساب الجمعية والدفعات">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,12,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,0,0">
                     <StackPanel>
                         <!-- ملخص الرصيد -->
-                        <Grid Margin="0,0,0,12">
+                        <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1.2">
+                            <Border Grid.Column="0" Style="{StaticResource CompactCardStyle}" Padding="11,9"
+                                    Background="{DynamicResource AmberKpiBgBrush}" BorderBrush="{DynamicResource AmberKpiBorderBrush}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="المستحق للجمعية حالياً" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="المستحق للجمعية حالياً" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding CurrentGameyaDebt, Converter={StaticResource CurrencyConverter}}" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}">
+                            <Border Grid.Column="2" Style="{StaticResource CompactCardStyle}" Padding="11,9" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="مديونية أول المدة" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding Statement.OpeningDebt, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Margin="0,3,0,0" />
+                                    <TextBlock Text="مديونية أول المدة" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding Statement.OpeningDebt, Converter={StaticResource CurrencyConverter}}" FontSize="16.5" FontWeight="Bold" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}">
+                            <Border Grid.Column="4" Style="{StaticResource CompactCardStyle}" Padding="11,9"
+                                    Background="{DynamicResource BlueKpiBgBrush}" BorderBrush="{DynamicResource BlueKpiBorderBrush}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="إجمالي فواتير الجمعية" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding Statement.TotalInvoicesDebit, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="إجمالي فواتير الجمعية" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding Statement.TotalInvoicesDebit, Converter={StaticResource CurrencyConverter}}" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}">
+                            <Border Grid.Column="6" Style="{StaticResource CompactCardStyle}" Padding="11,9"
+                                    Background="{DynamicResource GreenKpiBgBrush}" BorderBrush="{DynamicResource GreenKpiBorderBrush}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="إجمالي السداد والمرتجع" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                    <TextBlock Text="{Binding Statement.TotalPaymentsCredit, Converter={StaticResource CurrencyConverter}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,3,0,0" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock Text="مرتجع جمعية:" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
-                                        <TextBlock Text="{Binding Statement.TotalReturnsCredit, Converter={StaticResource CurrencyConverter}}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="إجمالي السداد والمرتجع" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{Binding Statement.TotalPaymentsCredit, Converter={StaticResource CurrencyConverter}}" FontSize="16.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,2,0,0" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                        <TextBlock Text="مرتجع جمعية:" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,4,0" />
+                                        <TextBlock Text="{Binding Statement.TotalReturnsCredit, Converter={StaticResource CurrencyConverter}}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
                         </Grid>
 
                         <!-- كشف حساب الجمعية -->
-                        <Border Style="{StaticResource ModernCardStyle}" Padding="12" Margin="0,0,0,12">
+                        <Border Style="{StaticResource ModernCardStyle}" Padding="11" Margin="0,0,0,10">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="كشف حساب الجمعية التراكمي (الرصيد قبل / بعد)" FontSize="14.5" FontWeight="Bold" Margin="0,0,0,8" />
-                                <DataGrid Grid.Row="1" ItemsSource="{Binding Statement.Rows}" IsReadOnly="True" MinHeight="200" MaxHeight="340">
+                                <TextBlock Grid.Row="0" Text="كشف حساب الجمعية التراكمي (الرصيد قبل / بعد)" FontSize="13.5" FontWeight="Bold" Margin="0,0,0,6" />
+                                <DataGrid Grid.Row="1" ItemsSource="{Binding Statement.Rows}" IsReadOnly="True" MinHeight="165" MaxHeight="235">
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource ModernDataGridStyle}">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -145,14 +148,14 @@
                         </Border>
 
                         <!-- سجل دفعات السداد -->
-                        <Border Style="{StaticResource ModernCardStyle}" Padding="12">
+                        <Border Style="{StaticResource ModernCardStyle}" Padding="11">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="دفعات السداد المسجلة" FontSize="14.5" FontWeight="Bold" Margin="0,0,0,8" />
-                                <DataGrid Grid.Row="1" ItemsSource="{Binding PaymentsHistory}" IsReadOnly="True" MinHeight="170" MaxHeight="300">
+                                <TextBlock Grid.Row="0" Text="دفعات السداد المسجلة" FontSize="13.5" FontWeight="Bold" Margin="0,0,0,6" />
+                                <DataGrid Grid.Row="1" ItemsSource="{Binding PaymentsHistory}" IsReadOnly="True" MinHeight="145" MaxHeight="225">
                                     <DataGrid.Style>
                                         <Style TargetType="DataGrid" BasedOn="{StaticResource ModernDataGridStyle}">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -168,14 +171,20 @@
                                         <DataGridTextColumn Header="المبلغ المسدد" Binding="{Binding Amount, StringFormat=N2}" Width="1.1*" MinWidth="95" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                         <DataGridTextColumn Header="الإيصال" Binding="{Binding ReceiptRef}" Width="1.2*" MinWidth="95" ElementStyle="{StaticResource RtlCellStyle}" />
                                         <DataGridTextColumn Header="ملاحظات" Binding="{Binding Notes}" Width="1.5*" MinWidth="110" ElementStyle="{StaticResource RtlCellStyle}" />
-                                        <DataGridTemplateColumn Header="إجراءات" Width="138">
+                                        <DataGridTemplateColumn Header="إجراءات" Width="86">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                        <ui:Button Content="تعديل" Appearance="Secondary" MinHeight="30" Padding="10,4" Margin="0,0,4,0"
-                                                                   Tag="{Binding}" Click="EditPayment_Click" />
-                                                        <ui:Button Content="حذف" Appearance="Danger" MinHeight="30" Padding="10,4"
-                                                                   Tag="{Binding}" Click="DeletePaymentConfirm_Click" />
+                                                        <ui:Button Appearance="Secondary" Padding="7,4" Margin="0,0,4,0"
+                                                                   ToolTip="تعديل الدفعة"
+                                                                   Tag="{Binding}" Click="EditPayment_Click">
+                                                            <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
+                                                        </ui:Button>
+                                                        <ui:Button Appearance="Secondary" Padding="7,4"
+                                                                   ToolTip="المزيد من الإجراءات"
+                                                                   Tag="{Binding}" Click="OpenPaymentActionsMenu_Click">
+                                                            <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
+                                                        </ui:Button>
                                                     </StackPanel>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
@@ -232,14 +241,20 @@
                                 <DataGridTextColumn Header="التكلفة" Binding="{Binding TotalCostReturned, StringFormat=N2}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="المخصوم من الأرضية" Binding="{Binding TotalSellReturned, StringFormat=N2}" Width="140" FontWeight="Bold" ElementStyle="{StaticResource LtrCellStyle}" />
                                 <DataGridTextColumn Header="كاش مسترد" Binding="{Binding CashRefunded, StringFormat=N2}" Width="100" ElementStyle="{StaticResource LtrCellStyle}" />
-                                <DataGridTemplateColumn Header="إجراءات" Width="142">
+                                <DataGridTemplateColumn Header="إجراءات" Width="86">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <ui:Button Content="تعديل" Appearance="Secondary" MinHeight="30" Padding="10,4" Margin="0,0,4,0"
-                                                           Tag="{Binding}" Click="EditReturnWizard_Click" />
-                                                <ui:Button Content="حذف" Appearance="Danger" MinHeight="30" Padding="10,4"
-                                                           Tag="{Binding}" Click="DeleteReturnConfirm_Click" />
+                                                <ui:Button Appearance="Secondary" Padding="7,4" Margin="0,0,4,0"
+                                                           ToolTip="تعديل السجل"
+                                                           Tag="{Binding}" Click="EditReturnWizard_Click">
+                                                    <ui:SymbolIcon Symbol="Edit24" FontSize="14" />
+                                                </ui:Button>
+                                                <ui:Button Appearance="Secondary" Padding="7,4"
+                                                           ToolTip="المزيد من الإجراءات"
+                                                           Tag="{Binding}" Click="OpenReturnActionsMenu_Click">
+                                                    <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14" />
+                                                </ui:Button>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>

@@ -49,24 +49,30 @@
         <GradientStop Color="#047857" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+    <LinearGradientBrush x:Key="BlueKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#EFF6FF" Offset="0" />
         <GradientStop Color="#FFFFFF" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+    <LinearGradientBrush x:Key="AmberKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#FFFBEB" Offset="0" />
         <GradientStop Color="#FFFFFF" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+    <LinearGradientBrush x:Key="CyanKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#ECFEFF" Offset="0" />
         <GradientStop Color="#FFFFFF" Offset="1" />
     </LinearGradientBrush>
 
-    <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="1,1">
+    <LinearGradientBrush x:Key="GreenKpiBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#ECFDF5" Offset="0" />
         <GradientStop Color="#FFFFFF" Offset="1" />
     </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="GreenKpiBorderBrush" Color="#6EE7B7" />
+    <SolidColorBrush x:Key="CyanKpiBorderBrush" Color="#67E8F9" />
+    <SolidColorBrush x:Key="AmberKpiBorderBrush" Color="#FCD34D" />
+    <SolidColorBrush x:Key="BlueKpiBorderBrush" Color="#93C5FD" />
+    <SolidColorBrush x:Key="FluentTopGlowBrush" Color="#E2E8F0" />
 
 </ResourceDictionary>

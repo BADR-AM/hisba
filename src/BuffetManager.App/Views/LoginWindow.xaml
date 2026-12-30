@@ -21,7 +21,9 @@
 
         <ui:TitleBar x:Name="LoginTitleBar" Title="حِسبة — حِسبتك صح، وأرباحك أوضح" Grid.Row="0" ShowMaximize="False" ShowMinimize="False" FlowDirection="RightToLeft" />
 
-        <Border Grid.Row="1" Margin="28,10,28,24" Style="{StaticResource ModernCardStyle}" FlowDirection="RightToLeft">
+        <Border Grid.Row="1" Margin="28,10,28,24" Style="{StaticResource ModernCardStyle}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1.2"
+                FlowDirection="RightToLeft">
             <Border.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
                     <BeginStoryboard>
@@ -35,7 +37,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel VerticalAlignment="Center">
                 <!-- شعار حِسبة الرسمي v1.2 -->
-                <controls:HisbaBrandLogo IconSize="74" HorizontalAlignment="Center" Margin="0,0,0,14" />
+                <controls:HisbaBrandLogo IconSize="84" HorizontalAlignment="Center" Margin="0,0,0,14" />
 
                 <TextBlock x:Name="TitleText"
                            Text="حِسبة | HISBA"
